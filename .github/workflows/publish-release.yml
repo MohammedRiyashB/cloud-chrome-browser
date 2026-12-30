@@ -9,7 +9,7 @@ on:
       release_tag:
         description: "Semantic-version tag with a matching release-trigger-<tag>.txt manifest on the selected ref"
         required: true
-        default: "v2027.1.10"
+        default: "v2027.1.11"
 
 permissions:
   contents: write
