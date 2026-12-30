@@ -85,5 +85,17 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn('socket.close(1013, "Cloud browser startup timed out")', source)
 
 
+    def test_render_image_uses_relay_only_dependencies(self):
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        relay_requirements = (ROOT / "requirements-relay.txt").read_text(encoding="utf-8")
+        self.assertIn("requirements-relay.txt", dockerfile)
+        self.assertIn("fastapi==", relay_requirements)
+        self.assertIn("uvicorn[standard]==", relay_requirements)
+        self.assertIn("websockets==", relay_requirements)
+        for browser_only in ("playwright", "aiortc", "numpy", "Pillow"):
+            self.assertNotIn(browser_only.lower(), relay_requirements.lower())
+
+
+
 if __name__ == "__main__":
     unittest.main()
