@@ -143,129 +143,184 @@ class BrowserSession:
         self.touch_cdp = None
         self.touch_page = None
 
+    async def _cleanup_unlocked(self):
+        if self.navigation_task and not self.navigation_task.done():
+            self.navigation_task.cancel()
+            await asyncio.gather(self.navigation_task, return_exceptions=True)
+        await self.stop_screencast()
+        if self.touch_cdp is not None:
+            try:
+                await self.touch_cdp.send("Input.dispatchTouchEvent", {
+                    "type": "touchCancel", "touchPoints": []
+                })
+                await self.touch_cdp.detach()
+            except Exception:
+                pass
+        self.touch_cdp = None
+        self.touch_page = None
+        try:
+            if self.browser:
+                await self.browser.close()
+        except Exception:
+            pass
+        try:
+            if self.playwright:
+                await self.playwright.stop()
+        except Exception:
+            pass
+        process = self.display_process
+        if process is not None and process.returncode is None:
+            try:
+                process.terminate()
+                await asyncio.wait_for(process.wait(), timeout=3)
+            except asyncio.TimeoutError:
+                try:
+                    process.kill()
+                except ProcessLookupError:
+                    pass
+                try:
+                    await process.wait()
+                except Exception:
+                    pass
+            except ProcessLookupError:
+                pass
+        self.display_process = None
+        self.display_name = None
+        self.started = False
+        self.navigation_started = False
+        self.navigation_task = None
+        self.browser = self.context = self.current = self.playwright = None
+        self.audio_enabled = False
+        self.zoom = 1.0
+
     async def start(self):
         async with self.lock:
             if self.started:
                 return
-            # Prefer an explicitly configured browser, then a system browser,
-            # and finally the Chromium binary installed by Playwright itself.
-            self.playwright = await async_playwright().start()
-            executable = (
-                os.getenv("CHROMIUM_PATH")
-                or shutil.which("chromium")
-                or shutil.which("chromium-browser")
-                or self.playwright.chromium.executable_path
-            )
-            if not os.path.isfile(executable):
-                await self.playwright.stop()
-                self.playwright = None
-                raise RuntimeError(f"Chromium executable not found: {executable}")
-            # Pick a per-process X display so stale Xvfb instances cannot collide.
-            display_num = 100 + (os.getpid() % 500)
-            self.display_name = f":{display_num}"
-            self.display_process = await asyncio.create_subprocess_exec(
-                "Xvfb", self.display_name, "-screen", "0",
-                str(WIDTH)+"x"+str(HEIGHT)+"x24",
-                "-ac", "+extension", "RANDR",
-                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
-            )
-            await asyncio.sleep(1.5)
-            if self.display_process.returncode is not None:
-                error = await self.display_process.stderr.read()
-                raise RuntimeError(
-                    "Virtual display failed: " + error.decode(errors="replace")[:300]
-                )
-            # PulseAudio is optional and disabled by default to save memory.
-            self.audio_enabled = await start_audio() if ENABLE_AUDIO else False
-            env = os.environ.copy()
-            env["DISPLAY"] = self.display_name
-            if self.audio_enabled:
-                env.update(pulse_env())
-                env["DISPLAY"] = self.display_name
-
-            # Only enable the hardware path when a real device is visible to Colab.
-            gpu_detail = ""
             try:
-                probe = subprocess.run(
-                    ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"],
-                    capture_output=True, text=True, timeout=5, check=False
+                # Prefer an explicitly configured browser, then a system browser,
+                # and finally the Chromium binary installed by Playwright itself.
+                self.playwright = await async_playwright().start()
+                executable = (
+                    os.getenv("CHROMIUM_PATH")
+                    or shutil.which("chromium")
+                    or shutil.which("chromium-browser")
+                    or self.playwright.chromium.executable_path
                 )
-                if probe.returncode == 0:
-                    gpu_detail = probe.stdout.strip().replace("\n", "; ")
-            except Exception:
-                pass
-            has_render_node = os.path.exists("/dev/dri/renderD128")
-            nvenc_device = os.path.exists("/dev/nvidia0")
-            # CUDA/NVENC visibility does not prove Chromium can access a display GPU.
-            # Require a real DRM render node before considering Chromium hardware rendering.
-            hardware_gpu = has_render_node and os.getenv("ENABLE_HARDWARE_GPU", "0").strip().lower() in ("1", "true", "yes", "on")
-            print(
-                "[GPU] browser renderer: " + ("hardware path explicitly enabled" if hardware_gpu else "stable software fallback (no usable DRM render node)") +
-                "; NVENC device: " + ("present" if nvenc_device else "not detected"),
-                flush=True
-            )
+                if not os.path.isfile(executable):
+                    await self.playwright.stop()
+                    self.playwright = None
+                    raise RuntimeError(f"Chromium executable not found: {executable}")
+                # Pick a per-process X display so stale Xvfb instances cannot collide.
+                display_num = 100 + (os.getpid() % 500)
+                self.display_name = f":{display_num}"
+                self.display_process = await asyncio.create_subprocess_exec(
+                    "Xvfb", self.display_name, "-screen", "0",
+                    str(WIDTH)+"x"+str(HEIGHT)+"x24",
+                    "-ac", "+extension", "RANDR",
+                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
+                )
+                await asyncio.sleep(1.5)
+                if self.display_process.returncode is not None:
+                    error = await self.display_process.stderr.read()
+                    raise RuntimeError(
+                        "Virtual display failed: " + error.decode(errors="replace")[:300]
+                    )
+                # PulseAudio is optional and disabled by default to save memory.
+                self.audio_enabled = await start_audio() if ENABLE_AUDIO else False
+                env = os.environ.copy()
+                env["DISPLAY"] = self.display_name
+                if self.audio_enabled:
+                    env.update(pulse_env())
+                    env["DISPLAY"] = self.display_name
 
-            cache_dir = os.getenv(
-                "BROWSER_CACHE_DIR",
-                "/content/.cloud-chrome-cache" if os.path.isdir("/content") else "/tmp/cloud-chrome-cache"
-            )
-            os.makedirs(cache_dir, exist_ok=True)
-            args = [
-                "--no-sandbox","--disable-dev-shm-usage","--no-first-run",
-                "--no-default-browser-check","--disable-background-networking",
-                "--disable-background-timer-throttling","--disable-renderer-backgrounding",
-                "--disable-backgrounding-occluded-windows","--disable-extensions",
-                "--disable-sync","--disable-default-apps","--disable-popup-blocking",
-                "--disable-component-update","--disable-breakpad","--disable-crash-reporter",
-                "--disable-domain-reliability",
-                "--autoplay-policy=no-user-gesture-required","--enable-webgl",
-                "--password-store=basic","--kiosk","--window-size="+str(WIDTH)+","+str(HEIGHT),
-                "--disk-cache-dir="+cache_dir,
-                "--disk-cache-size=268435456",
-                "--media-cache-size=67108864",
-                "--renderer-process-limit=4"
-            ]
-            if hardware_gpu:
-                args += ["--ignore-gpu-blocklist", "--enable-gpu-rasterization"]
-            else:
-                args += ["--use-gl=angle", "--use-angle=swiftshader"]
-                # This opt-in weakens Chromium's WebGL security boundary. Keep it
-                # disabled unless the user explicitly enables it for a trusted test.
-                if os.getenv("ALLOW_UNSAFE_SWIFTSHADER", "0").strip() == "1":
-                    args += ["--use-angle=swiftshader-webgl", "--enable-unsafe-swiftshader"]
-            self.browser = await self.playwright.chromium.launch(
-                executable_path=executable,headless=False,args=args,env=env
-            )
-            desktop_ua = (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                f"Chrome/{self.browser.version} Safari/537.36"
-            )
-            self.context = await self.browser.new_context(
-                viewport={"width":WIDTH,"height":HEIGHT},
-                device_scale_factor=1,
-                accept_downloads=True,
-                user_agent=desktop_ua,
-                locale="en-US",
-                is_mobile=False,
-                has_touch=False
-            )
-            await self.context.add_init_script(script="""
-                Object.defineProperty(navigator, "platform", {
-                    configurable: true, get: () => "Win32"
-                });
-                Object.defineProperty(navigator, "vendor", {
-                    configurable: true, get: () => "Google Inc."
-                });
-            """)
-            await self.context.add_init_script(script=GAMEPAD_SCRIPT)
-            self.context.on("page",self._page_opened)
-            self.current = await self.context.new_page()
-            start_url = os.getenv("START_URL", "https://play.geforcenow.com/").strip()
-            print("[browser] opening:", start_url, flush=True)
-            await self.current.goto(start_url, wait_until="domcontentloaded", timeout=60000)
-            await self._log_browser_capabilities(self.current)
-            self.started = True
+                # Only enable the hardware path when a real device is visible to Colab.
+                gpu_detail = ""
+                try:
+                    probe = subprocess.run(
+                        ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"],
+                        capture_output=True, text=True, timeout=5, check=False
+                    )
+                    if probe.returncode == 0:
+                        gpu_detail = probe.stdout.strip().replace("\n", "; ")
+                except Exception:
+                    pass
+                has_render_node = os.path.exists("/dev/dri/renderD128")
+                nvenc_device = os.path.exists("/dev/nvidia0")
+                # CUDA/NVENC visibility does not prove Chromium can access a display GPU.
+                # Require a real DRM render node before considering Chromium hardware rendering.
+                hardware_gpu = has_render_node and os.getenv("ENABLE_HARDWARE_GPU", "0").strip().lower() in ("1", "true", "yes", "on")
+                print(
+                    "[GPU] browser renderer: " + ("hardware path explicitly enabled" if hardware_gpu else "stable software fallback (no usable DRM render node)") +
+                    "; NVENC device: " + ("present" if nvenc_device else "not detected"),
+                    flush=True
+                )
+
+                cache_dir = os.getenv(
+                    "BROWSER_CACHE_DIR",
+                    "/content/.cloud-chrome-cache" if os.path.isdir("/content") else "/tmp/cloud-chrome-cache"
+                )
+                os.makedirs(cache_dir, exist_ok=True)
+                args = [
+                    "--no-sandbox","--disable-dev-shm-usage","--no-first-run",
+                    "--no-default-browser-check","--disable-background-networking",
+                    "--disable-background-timer-throttling","--disable-renderer-backgrounding",
+                    "--disable-backgrounding-occluded-windows","--disable-extensions",
+                    "--disable-sync","--disable-default-apps","--disable-popup-blocking",
+                    "--disable-component-update","--disable-breakpad","--disable-crash-reporter",
+                    "--disable-domain-reliability",
+                    "--autoplay-policy=no-user-gesture-required","--enable-webgl",
+                    "--password-store=basic","--kiosk","--window-size="+str(WIDTH)+","+str(HEIGHT),
+                    "--disk-cache-dir="+cache_dir,
+                    "--disk-cache-size=268435456",
+                    "--media-cache-size=67108864",
+                    "--renderer-process-limit=4"
+                ]
+                if hardware_gpu:
+                    args += ["--ignore-gpu-blocklist", "--enable-gpu-rasterization"]
+                else:
+                    args += ["--use-gl=angle", "--use-angle=swiftshader"]
+                    # This opt-in weakens Chromium's WebGL security boundary. Keep it
+                    # disabled unless the user explicitly enables it for a trusted test.
+                    if os.getenv("ALLOW_UNSAFE_SWIFTSHADER", "0").strip() == "1":
+                        args += ["--use-angle=swiftshader-webgl", "--enable-unsafe-swiftshader"]
+                self.browser = await self.playwright.chromium.launch(
+                    executable_path=executable,headless=False,args=args,env=env
+                )
+                desktop_ua = (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    f"Chrome/{self.browser.version} Safari/537.36"
+                )
+                self.context = await self.browser.new_context(
+                    viewport={"width":WIDTH,"height":HEIGHT},
+                    device_scale_factor=1,
+                    accept_downloads=True,
+                    user_agent=desktop_ua,
+                    locale="en-US",
+                    is_mobile=False,
+                    has_touch=False
+                )
+                await self.context.add_init_script(script="""
+                    Object.defineProperty(navigator, "platform", {
+                        configurable: true, get: () => "Win32"
+                    });
+                    Object.defineProperty(navigator, "vendor", {
+                        configurable: true, get: () => "Google Inc."
+                    });
+                """)
+                await self.context.add_init_script(script=GAMEPAD_SCRIPT)
+                self.context.on("page",self._page_opened)
+                self.current = await self.context.new_page()
+                start_url = os.getenv("START_URL", "https://play.geforcenow.com/").strip()
+                print("[browser] opening:", start_url, flush=True)
+                await self.current.goto(start_url, wait_until="domcontentloaded", timeout=60000)
+                await self._log_browser_capabilities(self.current)
+                self.started = True
+
+            except BaseException:
+                await self._cleanup_unlocked()
+                raise
 
     def _attach_page_diagnostics(self, page):
         def on_console(message):
@@ -569,42 +624,8 @@ class BrowserSession:
         return {"ok":True,"tabs":await self.tabs(),"url":self.page.url if self.page else ""}
 
     async def close(self):
-        if self.navigation_task and not self.navigation_task.done():
-            self.navigation_task.cancel()
-        await self.stop_screencast()
-        if self.touch_cdp is not None:
-            try:
-                await self.touch_cdp.send("Input.dispatchTouchEvent", {
-                    "type": "touchCancel", "touchPoints": []
-                })
-                await self.touch_cdp.detach()
-            except Exception:
-                pass
-            self.touch_cdp = None
-            self.touch_page = None
         async with self.lock:
-            try:
-                if self.browser:
-                    await self.browser.close()
-            except Exception:
-                pass
-            try:
-                if self.playwright:
-                    await self.playwright.stop()
-            except Exception:
-                pass
-            if self.display_process and self.display_process.returncode is None:
-                try:
-                    self.display_process.terminate()
-                    await asyncio.wait_for(self.display_process.wait(),timeout=3)
-                except Exception:
-                    pass
-            self.display_process = None
-            self.display_name = None
-            self.started = False
-            self.navigation_started = False
-            self.navigation_task = None
-            self.browser = self.context = self.current = self.playwright = None
+            await self._cleanup_unlocked()
 
 class BrowserVideoTrack(MediaStreamTrack):
     kind = "video"
