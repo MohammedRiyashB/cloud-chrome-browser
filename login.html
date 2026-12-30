@@ -321,7 +321,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       if (message.type === "stream-config") {
         if (message.mode === "mse" && startMse(message.mime || H264_MIME)) {
           $("sound").disabled = !message.audio;
-          $("sound").textContent = "SOUND OFF";
+          $("sound").textContent = "◖  Sound off";
           status(message.audio ? "T4 NVENC H.264 · AUDIO READY" : "T4 NVENC H.264 · CONNECTING");
         } else {
           startJpeg(); status("COMPATIBILITY MODE · JPEG");
@@ -407,10 +407,6 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   });
 
   function closeKeyboard() { keyboard.classList.remove("open"); activeScreen().focus({preventScroll:true}); }
-  $("menu-keyboard").addEventListener("click", () => {
-    keyboard.classList.add("open"); closeMenu();
-    const first = keyboard.querySelector("[data-key]"); if (first) first.focus({preventScroll:true});
-  });
   $("tv-close").addEventListener("click", closeKeyboard);
   let upperCase = false;
   keyboard.querySelectorAll("[data-key],[data-action]").forEach(button => button.addEventListener("click", () => {
@@ -458,35 +454,3 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       if (!ready) return; event.preventDefault(); screen.setPointerCapture(event.pointerId);
       const point = imagePoint(event);
       if (event.pointerType === "touch") { touchPointer = event.pointerId; cmd("touch",{action:"start",...point}); }
-      else cmd("pointer",{action:"down",...point,button:event.button});
-    });
-    screen.addEventListener("pointerup", event => {
-      if (!ready) return; event.preventDefault(); const point = imagePoint(event);
-      if (touchPointer === event.pointerId) { cmd("touch",{action:"end",...point}); touchPointer = null; }
-      else cmd("pointer",{action:"up",...point,button:event.button});
-    });
-    screen.addEventListener("pointercancel", event => {
-      if (touchPointer === event.pointerId) { cmd("touch",{action:"cancel",...imagePoint(event)}); touchPointer = null; }
-    });
-    screen.addEventListener("pointermove", event => {
-      if (!ready) return; const now = performance.now();
-      if (now - lastMove < 8) return; lastMove = now; const point = imagePoint(event);
-      if (touchPointer === event.pointerId) cmd("touch",{action:"move",...point});
-      else cmd("pointer",{action:"move",...point});
-    });
-    screen.addEventListener("wheel", event => {
-      if (!ready) return; event.preventDefault();
-      cmd("pointer",{action:"wheel",...imagePoint(event),deltaX:event.deltaX,deltaY:event.deltaY});
-    }, {passive:false});
-    screen.addEventListener("contextmenu", event => event.preventDefault());
-  });
-  document.addEventListener("keydown", event => {
-    if (keyboard.classList.contains("open") || !ready) return;
-    if (["Tab","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Backspace"," "].includes(event.key)) event.preventDefault();
-    cmd("keydown",{key:event.key === " " ? "Space" : event.key});
-  });
-  document.addEventListener("keyup", event => { if (ready) cmd("keyup",{key:event.key === " " ? "Space" : event.key}); });
-  window.addEventListener("beforeunload", () => send({type:"close"}));
-})();
-</script>
-</body>
