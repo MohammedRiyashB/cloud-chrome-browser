@@ -91,7 +91,11 @@ class NvencEncoder:
         input_args = [
             "-thread_queue_size","4","-f","mjpeg","-framerate",str(fps),"-i","pipe:0",
         ]
-        if display and await x11grab_available(display,width,height):
+        # Default to CDP page capture so only the GeForce NOW web page
+        # enters the stream. X11 capture includes browser tabs/address bars.
+        # Full desktop capture is an explicit opt-in for diagnostics only.
+        capture_preference = os.getenv("CAPTURE_MODE", "page").strip().lower()
+        if capture_preference in ("display", "x11", "x11grab") and display and await x11grab_available(display,width,height):
             capture_mode = "x11grab"
             input_args = [
                 "-thread_queue_size","4","-f","x11grab","-draw_mouse","0",
