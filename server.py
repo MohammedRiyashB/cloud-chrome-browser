@@ -317,6 +317,7 @@ class BrowserSession:
                 await page.evaluate(
                     "(p)=>{if(window.__cloudSetGamepad)window.__cloudSetGamepad(p)}",packet
                 )
+                return {"ok":True,"input":"gamepad"}
             elif kind == "zoom":
                 self.zoom = max(0.5,min(2.0,self.zoom+float(message.get("delta",0))))
                 await page.evaluate("(v)=>{document.documentElement.style.zoom=String(v)}",self.zoom)
