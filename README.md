@@ -1,60 +1,56 @@
 # Cloud Chrome
 
-Cloud Chrome runs Chromium in a Kaggle notebook and presents a normal web-browsing session to a TV or browser through a lightweight Render WebSocket relay. It opens Google as the default start page; users can navigate to any supported website.
+Cloud Chrome runs Chromium in a Kaggle notebook and streams the browser to a TV through a Render WebSocket relay.
 
-## Current architecture
+## Architecture
 
-- **Kaggle** runs Chromium and captures JPEG screenshots.
-- **Render** authenticates the Kaggle agent and the TV viewer, then relays JPEG frames and input commands.
-- **TV** displays the remote Chromium screen and accepts USB mouse, touchscreen, and keyboard / TV-remote input.
-- **Phone controller** opens `/controller`, enters the six-digit PIN shown on the TV, and sends a standard virtual Gamepad API state to Chromium.
-- No VNC/noVNC server is used.
+- **Kaggle** runs Chromium under Xvfb.
+- **Capture** uses Chromium DevTools Protocol (CDP) screencast frames instead of repeatedly taking Playwright screenshots.
+- **Render** forwards the newest JPEG frame and drops stale frames when the TV link is slower, preventing a seconds-long video backlog.
+- **TV** displays the stream and sends mouse, keyboard, click, wheel and native touch events back to Chromium.
+- **Phone controller** connects with the six-digit PIN and exposes a virtual Gamepad API with analog sticks, buttons, a swipeable D-pad and reconnect support.
 
-The current screen transport is WebSocket JPEG frame streaming, not WebRTC. Audio is disabled in the current Kaggle relay agent.
-
-## Phone gamepad
-
-1. Open the TV site and sign in with `BROWSER_PASSWORD`.
-2. The TV shows a six-digit phone-controller PIN.
-3. Open `https://YOUR-RENDER-HOST/controller` on the phone and enter the PIN.
-4. Rotate the phone to landscape. The virtual pad maps to the standard Gamepad API indices: A/B/X/Y, LB/RB, LT/RT, Back/Start, L3/R3, D-pad, both sticks, and Guide.
-5. The PIN is valid for the active TV session. Disconnecting the TV session invalidates it.
-
-The gamepad is software-emulated in the Chromium page. Game sites that require a physical USB/Bluetooth controller, trusted native Gamepad events, or a specific browser / operating-system feature may not accept it.
+Video transport is WebSocket JPEG, not WebRTC. A fixed frame rate is not guaranteed.
 
 ## Stream profiles
 
-Choose a profile on the TV login page:
-
-| Profile | Capture size | Target frame rate | Notes |
+| Profile | Resolution | Capture target | Notes |
 |---|---:|---:|---|
-| 720p | 1280 × 720 | 16 FPS | Lower bandwidth |
-| 1080p | 1920 × 1080 | 12 FPS | Recommended starting point |
-| 1440p | 2560 × 1440 | 9 FPS | Experimental |
-| 4K | 3840 × 2160 | 5 FPS | Experimental, high CPU / memory / bandwidth use |
+| 720p 60 | 1280 × 720 | 60 FPS | Smooth / lower bandwidth |
+| 1080p 60 | 1920 × 1080 | 60 FPS | Default balance |
+| 720p 120 | 1280 × 720 | 120 FPS | Experimental |
+| 1080p 120 | 1920 × 1080 | 120 FPS | Very high load |
+| 1080p 30 | 1920 × 1080 | 30 FPS | Higher JPEG quality |
+| 1440p 60 | 2560 × 1440 | 60 FPS | High load |
+| 4K 30 | 3840 × 2160 | 30 FPS | Extreme CPU / bandwidth use |
 
-These are capture targets, not guaranteed delivered frame rates. The Kaggle CPU, notebook limits, Chromium software rendering, Render relay, home uplink/downlink, TV browser decoding, and GeForce NOW browser compatibility all affect the actual result. A 0–1 ms cloud round-trip is not physically achievable over this internet path; check the phone page's relay RTT as a basic network measurement, not as total game-input latency.
+These are capture targets, not guaranteed delivered frame rates. Chromium's virtual display, Kaggle CPU limits, page complexity, Render relay, home internet and TV decoding determine the real result. 120 FPS is experimental and may run below 60 FPS. Internet round-trip time also remains.
 
 ## Render configuration
 
-Keep these environment variables configured in the Render service:
+Configure these environment variables on the Render service:
 
-- `BROWSER_PASSWORD`: password used by the TV viewer.
+- `BROWSER_PASSWORD`: password used to sign in on the TV.
 - `RELAY_SECRET`: shared secret used by the Kaggle agent.
 
-Render supplies `PORT` automatically. Deploy the Docker service from the repository's `Dockerfile`.
+Render supplies `PORT` automatically. Deploy the Docker service from this repository's `Dockerfile`.
 
-## Kaggle agent
+## Fresh Kaggle notebook
 
-Install the repository requirements, install Playwright Chromium and its system dependencies, then start `kaggle_agent.py` with:
+Use the fresh-notebook setup cell supplied in ChatGPT. It downloads the current `main` source ZIP, installs requirements, Xvfb, Chromium and Playwright system dependencies, then starts `kaggle_agent.py`.
 
-- `RENDER_URL=https://YOUR-RENDER-HOST`
-- `RELAY_SECRET` equal to the Render value.
+Set `RENDER_URL` to the Render service URL and `RELAY_SECRET` to the same secret configured on Render. Keep the cell running while using the TV.
 
-Keep the notebook cell running while using the TV. If the agent is restarted, pull the latest `main` branch first.
+## Phone controller
 
-## Browser compatibility and limitations
+1. Open the TV site and sign in with `BROWSER_PASSWORD`.
+2. Copy the six-digit PIN shown on the TV.
+3. Open `https://YOUR-RENDER-HOST/controller` on the phone and enter the PIN.
+4. Drag the analog sticks; swipe across the D-pad to change direction without lifting.
+5. A restarted TV session generates a new PIN.
 
-This is a remote Chromium browser prototype. Some websites may require DRM/CDM, hardware decoding, GPU features, or browser APIs unavailable in Kaggle. A Windows user-agent string cannot add those capabilities.
+The virtual gamepad is software-emulated. Some sites require a physical USB/Bluetooth controller or native browser/OS APIs and may not accept it.
 
-Kaggle sessions are temporary. Render Free services can sleep and have limited resources. Higher resolutions can reduce frame rate or cause memory / CPU pressure. Start with 1080p or 720p and move up only when the measured stream remains stable.
+## Compatibility and limits
+
+This is a remote Chromium browser, not a native TV browser or a gaming PC. DRM/CDM, hardware decoding, GPU features and some protected streaming services may not work in Kaggle. Kaggle sessions are temporary, and free cloud services have resource and sleep limits. Start with 720p60 or 1080p60 and increase the profile only while the measured stream remains stable.
