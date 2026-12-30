@@ -6,24 +6,6 @@ from server import session
 RENDER_URL = os.environ["RENDER_URL"].rstrip("/")
 RELAY_SECRET = os.environ["RELAY_SECRET"]
 
-# Fail closed unless Kaggle's real public egress IP geolocates to India.
-# No VPN, proxy, or alternate-region fallback is configured here.
-def verify_indian_egress():
-    import json
-    import urllib.request
-    endpoint = "https://ipwho.is/"
-    request = urllib.request.Request(endpoint, headers={"User-Agent": "CloudChrome/1.0"})
-    try:
-        with urllib.request.urlopen(request, timeout=12) as response:
-            info = json.loads(response.read().decode("utf-8"))
-    except Exception as exc:
-        raise RuntimeError("Could not verify Kaggle public IP country; refusing to connect.") from exc
-    if not info.get("success") or str(info.get("country_code", "")).upper() != "IN":
-        country = info.get("country_code", "unknown")
-        raise RuntimeError("Kaggle egress IP is not verified as India (country=" + str(country) + "). No VPN/proxy fallback. Stop.")
-    print("Verified Indian public egress IP. Country: India.", flush=True)
-
-
 async def run_session(ws):
     await ws.send(json.dumps({"type":"agent-ready"}))
     started = False
@@ -59,7 +41,7 @@ async def run_session(ws):
                     print("Selected stream profile:", profile, flush=True)
                     await session.start()
                     page = session.page
-                    await page.goto("https://play.geforcenow.com/mall/", wait_until="domcontentloaded", timeout=45000)
+                    await page.goto("https://www.google.com/", wait_until="domcontentloaded", timeout=45000)
                     started = True
                     await ws.send(json.dumps({"type":"agent-ready"}))
                     frame_task = asyncio.create_task(frames())
@@ -80,7 +62,6 @@ async def run_session(ws):
         await session.close()
 
 async def main():
-    verify_indian_egress()
     uri = RENDER_URL.replace("https://","wss://").replace("http://","ws://") + "/agent"
     delay = 2
     while True:
