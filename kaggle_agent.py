@@ -146,6 +146,13 @@ async def run_session(ws):
                     name="cloud-chrome-stream",
                 )
                 await send_json(ws,{"type":"agent-ready"})
+            elif kind == "stop" and started:
+                if stream_task:
+                    stream_task.cancel()
+                    await asyncio.gather(stream_task,return_exceptions=True)
+                    stream_task = None
+                await session.close()
+                started = False
             elif kind == "command" and started:
                 result = await session.command(msg)
                 if session.stream_page is not session.page:

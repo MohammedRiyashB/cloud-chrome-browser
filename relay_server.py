@@ -277,9 +277,11 @@ async def client_socket(ws: WebSocket):
         print("[viewer]", repr(exc)[:200], flush=True)
     finally:
         old_controller = None
+        stop_agent = False
         async with viewer_lock:
             if viewer is ws:
                 viewer = None
+                stop_agent = True
                 pair_pin = ""
                 pair_expires = 0.0
                 async with controller_lock:
@@ -294,6 +296,8 @@ async def client_socket(ws: WebSocket):
                 "type": "command", "command": "gamepad", "connected": False,
                 "axes": [0, 0, 0, 0], "buttons": [0] * 17
             })
+        if stop_agent and viewer is None:
+            await send_agent({"type":"stop"})
         try:
             await ws.close()
         except Exception:

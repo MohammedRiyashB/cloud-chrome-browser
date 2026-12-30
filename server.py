@@ -205,6 +205,11 @@ class BrowserSession:
                 flush=True
             )
 
+            cache_dir = os.getenv(
+                "BROWSER_CACHE_DIR",
+                "/content/.cloud-chrome-cache" if os.path.isdir("/content") else "/tmp/cloud-chrome-cache"
+            )
+            os.makedirs(cache_dir, exist_ok=True)
             args = [
                 "--no-sandbox","--disable-dev-shm-usage","--no-first-run",
                 "--no-default-browser-check","--disable-background-networking",
@@ -220,11 +225,6 @@ class BrowserSession:
                 "--media-cache-size=67108864",
                 "--renderer-process-limit=4"
             ]
-            cache_dir = os.getenv(
-                "BROWSER_CACHE_DIR",
-                "/content/.cloud-chrome-cache" if os.path.isdir("/content") else "/tmp/cloud-chrome-cache"
-            )
-            os.makedirs(cache_dir, exist_ok=True)
             if hardware_gpu:
                 args += ["--ignore-gpu-blocklist", "--enable-gpu-rasterization"]
             else:
