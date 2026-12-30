@@ -609,7 +609,11 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   function wheelPoint(event) {
     const screen = event.target && event.target.closest
       ? event.target.closest("#screen,#video-screen") : null;
-    return screen ? imagePoint({...event,currentTarget:screen}) : null;
+    return screen ? imagePoint({
+      currentTarget:screen,
+      clientX:Number(event.clientX || 0),
+      clientY:Number(event.clientY || 0)
+    }) : null;
   }
   function forwardWheel(event) {
     if (!ready) return;
