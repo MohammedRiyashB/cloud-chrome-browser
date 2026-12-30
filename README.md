@@ -1,10 +1,17 @@
-# GeForce NOW Cloud Stream (noVNC-free)
+# Cloud Chrome — Direct GeForce NOW Launcher
 
-The remote Linux Chromium opens GeForce NOW. A single authenticated WebSocket carries fragmented MP4 (H.264/AAC) desktop video to a Media Source Extensions player and carries keyboard, pointer and gamepad events back to xdotool. There is no VNC server, noVNC client, or VNC protocol.
+A lightweight launcher website for Samsung Tizen and other TV browsers.
 
-## Render environment
-Required: BROWSER_PASSWORD (strong password). BROWSER_USER defaults to browser.
-Optional: SCREEN_WIDTH=1366, SCREEN_HEIGHT=768, VIDEO_BITRATE=3500k.
+## What it does
+- Displays browser capability checks (MSE, EME, WebRTC, Gamepad API).
+- Opens the official GeForce NOW web player directly at https://play.geforcenow.com/mall/.
+- Does not proxy, embed, spoof, or relay GeForce NOW.
 
-## Important
-This is a software-rendered Linux Chromium desktop. Render Free has no dedicated GPU; encoding is CPU-based and this design adds capture/encode/decode latency. The target TV browser must support WebSocket, MSE fragmented MP4 with H.264/AAC, and autoplay after user interaction. NVIDIA may not support or permit this Linux Chromium environment. No performance or GeForce NOW certification is guaranteed.
+## What it does not do
+A website cannot add DRM/CDM support, hardware decoding, GPU features, browser APIs, or NVIDIA device certification that the TV browser does not have. The checks are informational only; NVIDIA makes the final compatibility decision.
+
+## Runtime
+A small Nginx container. No Chromium, FFmpeg, PulseAudio, Xvfb, VNC, Python, or WebSocket media server is installed or started.
+
+## Render
+Deploy the Dockerfile as a web service. The service listens on the Render-provided PORT (default 10000).

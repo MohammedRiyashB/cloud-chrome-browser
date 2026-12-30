@@ -1,1 +1,81 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080d18"><title>GeForce NOW Cloud Stream</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#080d18;color:#f5f7fb;font-family:Arial;padding:20px}.panel{width:min(560px,100%);padding:34px;background:#142235;border:1px solid #30445d;border-radius:20px;text-align:center}.brand{font-size:40px;font-weight:800}.brand span{color:#76b900}.sub{color:#bdc9d8;line-height:1.5}label{display:block;text-align:left;margin:16px 0 7px}input{width:100%;height:50px;padding:10px;font-size:18px;border-radius:8px;border:1px solid #657991}button{width:100%;height:56px;margin-top:22px;background:#76b900;border:0;border-radius:8px;font-size:20px;font-weight:bold}#err{display:none;color:#ffb4a9}</style><script>function init(){if(location.search.includes('error=1'))document.getElementById('err').style.display='block';fetch('/session').then(r=>{if(r.ok)location.href='/viewer'}).catch(()=>{})}</script></head><body onload="init()"><main class="panel"><div class="brand">GeForce <span>NOW</span></div><p class="sub">Dedicated cloud Chromium stream. Sign in to connect to your remote browser.</p><p id="err">Incorrect username or password.</p><form method="post" action="/login"><label>Browser username</label><input name="username" value="browser" autocomplete="username" required><label>Browser password</label><input name="password" type="password" autocomplete="current-password" required><button>Connect</button></form><p class="sub">Low-latency WebSocket video stream • Keyboard, touch and gamepad input</p></main></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080b09">
+<title>Cloud Chrome · GeForce NOW Launcher</title>
+<style>
+:root{color-scheme:dark;--bg:#080b09;--panel:#111713;--line:#26332a;--muted:#a6b2a8;--green:#76b900;--white:#f4f7f2}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:radial-gradient(ellipse at 78% 0%,#1b2b14 0,transparent 42%),var(--bg);color:var(--white);font-family:Arial,Helvetica,sans-serif}
+body{min-height:100vh;display:grid;place-items:center;padding:28px}
+main{width:min(900px,100%);border:1px solid var(--line);border-radius:26px;background:linear-gradient(145deg,#151e17ed,#0d120fee);padding:clamp(24px,5vw,58px);box-shadow:0 24px 90px #0008}
+.top{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.brand{font-size:clamp(25px,4vw,36px);font-weight:800;letter-spacing:-1.5px}.brand span{color:var(--green)}
+.pill{border:1px solid #3b5229;color:#b9e18b;border-radius:30px;padding:9px 13px;font-size:12px;letter-spacing:.7px;text-transform:uppercase}
+h1{font-size:clamp(38px,7vw,68px);line-height:.98;letter-spacing:-2.5px;margin:54px 0 18px;max-width:720px}
+h1 em{font-style:normal;color:var(--green)}
+.lead{max-width:650px;color:#b7c1b8;font-size:clamp(16px,2vw,19px);line-height:1.6;margin:0}
+.actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:34px 0 30px}
+.launch{display:inline-flex;align-items:center;justify-content:center;min-height:58px;padding:0 26px;background:var(--green);color:#10150b;border:0;border-radius:12px;font-size:18px;font-weight:800;text-decoration:none;cursor:pointer}
+.launch:focus-visible,.secondary:focus-visible{outline:3px solid white;outline-offset:4px}
+.secondary{color:#d8e2d8;text-decoration:none;padding:12px 4px;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:34px}
+.tile{background:#0b100d;border:1px solid #26332a;border-radius:14px;padding:16px;min-height:100px}
+.tile b{display:block;font-size:13px;margin-bottom:9px}.tile span{font-size:13px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere}
+#compat{margin-top:22px;border-top:1px solid var(--line);padding-top:18px}
+#compat h2{font-size:14px;margin:0 0 12px;color:#dbe5da}
+.checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.check{display:flex;justify-content:space-between;gap:12px;background:#0b100d;border-radius:9px;padding:11px 13px;font-size:13px;color:#b6c1b8}
+.value{color:#b9e18b;text-align:right}.note{margin:22px 0 0;color:#8f9b91;font-size:12px;line-height:1.6}
+@media(max-width:620px){.grid{grid-template-columns:1fr}.checks{grid-template-columns:1fr}h1{margin-top:40px}}
+</style>
+</head>
+<body>
+<main>
+ <div class="top"><div class="brand">CLOUD <span>CHROME</span></div><div class="pill">Direct browser mode</div></div>
+ <h1>Play beyond<br>the <em>browser.</em></h1>
+ <p class="lead">Open the official GeForce NOW web player directly on this device. No remote desktop, no VNC, no video relay and no cloud-PC streaming from this website.</p>
+ <div class="actions">
+  <a class="launch" id="launch" href="https://play.geforcenow.com/mall/">OPEN GEFORCE NOW ↗</a>
+  <a class="secondary" href="https://www.nvidia.com/en-us/geforce-now/system-reqs/" target="_blank" rel="noopener">Official requirements ↗</a>
+ </div>
+ <div class="grid">
+  <div class="tile"><b>DIRECT CONNECTION</b><span>Your TV browser connects to NVIDIA, not to a remote Chrome desktop.</span></div>
+  <div class="tile"><b>NO STREAM SERVER</b><span>Website only serves this launcher. FFmpeg, VNC and WebSocket video are removed.</span></div>
+  <div class="tile"><b>HONEST CHECKS</b><span>We report browser APIs detected here; detection does not guarantee NVIDIA approval.</span></div>
+ </div>
+ <section id="compat">
+  <h2>THIS DEVICE · BROWSER CHECK</h2>
+  <div class="checks">
+   <div class="check"><span>Browser</span><span class="value" id="browser">Detecting…</span></div>
+   <div class="check"><span>Screen</span><span class="value" id="screen">Detecting…</span></div>
+   <div class="check"><span>Media Source Extensions</span><span class="value" id="mse">Checking…</span></div>
+   <div class="check"><span>Encrypted Media Extensions</span><span class="value" id="eme">Checking…</span></div>
+   <div class="check"><span>WebRTC</span><span class="value" id="rtc">Checking…</span></div>
+   <div class="check"><span>Gamepad API</span><span class="value" id="pad">Checking…</span></div>
+  </div>
+ </section>
+ <p class="note">Important: This page cannot add missing DRM, codecs, GPU acceleration or browser features, and it does not spoof your browser identity. NVIDIA decides whether streaming is allowed. If the web player is blocked, use the official GeForce NOW app on a supported device/TV where available.</p>
+</main>
+<script>
+(()=> {
+ const $=id=>document.getElementById(id);
+ const ua=navigator.userAgent||"Unknown";
+ let browser="Unknown";
+ if(/Tizen/i.test(ua))browser="Samsung Tizen";
+ else if(/Chrome|Chromium/i.test(ua))browser="Chromium-based";
+ else if(/Firefox/i.test(ua))browser="Firefox";
+ else if(/Safari/i.test(ua))browser="Safari / WebKit";
+ $("browser").textContent=browser;
+ $("screen").textContent=screen.width+" × "+screen.height;
+ $("mse").textContent=window.MediaSource?"Available":"Not detected";
+ $("eme").textContent=navigator.requestMediaKeySystemAccess?"Available":"Not detected";
+ $("rtc").textContent=window.RTCPeerConnection?"Available":"Not detected";
+ $("pad").textContent=navigator.getGamepads?"Available":"Not detected";
+ // Keep the official destination in the current tab: TV browsers often block popups.
+ $("launch").addEventListener("click",e=>{e.preventDefault();window.location.assign("https://play.geforcenow.com/mall/")});
+})();
+</script>
+</body>
+</html>
