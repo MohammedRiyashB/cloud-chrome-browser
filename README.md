@@ -12,9 +12,9 @@
 Run Chromium in a Colab or Kaggle notebook, relay it through a lightweight Render service, and control the remote browser from a TV or paired phone.
 
 <p>
-  <a href="https://github.com/MohammedRiyashB/cloud-chrome-browser/releases/tag/v2027.1.10"><img src="https://img.shields.io/github/v/release/MohammedRiyashB/cloud-chrome-browser?display_name=tag&style=for-the-badge&color=76b900" alt="Latest release"></a>
+  <a href="https://github.com/MohammedRiyashB/cloud-chrome-browser/releases/tag/v2027.1.11"><img src="https://img.shields.io/github/v/release/MohammedRiyashB/cloud-chrome-browser?display_name=tag&style=for-the-badge&color=76b900" alt="Latest release"></a>
   <a href="https://github.com/MohammedRiyashB/cloud-chrome-browser/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/MohammedRiyashB/cloud-chrome-browser/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI status"></a>
-  <a href="https://github.com/users/MohammedRiyashB/packages/container/cloud-chrome-browser"><img src="https://img.shields.io/badge/GHCR-v2027.1.10-2496ed?style=for-the-badge&logo=docker&logoColor=white" alt="GitHub Container Registry package"></a>
+  <a href="https://github.com/users/MohammedRiyashB/packages/container/cloud-chrome-browser"><img src="https://img.shields.io/badge/GHCR-v2027.1.11-2496ed?style=for-the-badge&logo=docker&logoColor=white" alt="GitHub Container Registry package"></a>
   <img src="https://img.shields.io/badge/Python-3.12%20%7C%203.15-3776ab?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.12 and 3.15 validation">
   <img src="https://img.shields.io/badge/Platform-linux%2Famd64-24292f?style=for-the-badge&logo=linux&logoColor=white" alt="Linux AMD64">
 </p>
@@ -26,7 +26,7 @@ Run Chromium in a Colab or Kaggle notebook, relay it through a lightweight Rende
   &nbsp;·&nbsp;
   <a href="https://cloud-chrome-browser.onrender.com/healthz"><strong>Health check</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/MohammedRiyashB/cloud-chrome-browser/releases/tag/v2027.1.10"><strong>Release notes</strong></a>
+  <a href="https://github.com/MohammedRiyashB/cloud-chrome-browser/releases/tag/v2027.1.11"><strong>Release notes</strong></a>
 </p>
 
 <sub>These are illustrative context photos, not screenshots of the Cloud Chrome interface. Photos: <a href="https://unsplash.com/photos/television-screen-displaying-a-first-person-shooter-video-game-gHNUvoFxLwU">Andrey Matveev</a> · <a href="https://unsplash.com/photos/a-video-game-controller-sitting-in-front-of-a-tv-C6oEx8wBTw8">Jakub Żerdzicki</a> · <a href="https://unsplash.com/license">Unsplash License</a>.</sub>
@@ -225,7 +225,7 @@ Use a fresh Google Colab or Kaggle notebook. Select a GPU accelerator when one i
 Clone the release source:
 
 ```bash
-git clone --branch v2027.1.10 --depth 1 https://github.com/MohammedRiyashB/cloud-chrome-browser.git
+git clone --branch v2027.1.11 --depth 1 https://github.com/MohammedRiyashB/cloud-chrome-browser.git
 cd cloud-chrome-browser
 ```
 
@@ -288,22 +288,18 @@ The relay container is also published to GitHub Container Registry:
 
 | Tag | Meaning |
 |---|---|
-| `v2027.1.10` | Version-pinned release image |
+| `v2027.1.11` | Version-pinned release image |
 | `latest` | Most recently published image |
-| `sha-1336ecb7548e0a482feabe48935a109b0ab4ec31` | Immutable source-commit tag |
+| `sha-<source-commit>` | Immutable tag generated from the exact release commit |
 
-**Image digest**
-
-```text
-sha256:9c4c96c1d1e6b141aac76ebe6d582e261b295fd2cceef0571d17b2a9b3258d39
-```
+The release-specific image digest and its provenance are published with the GHCR image.
 
 **Platform:** `linux/amd64`
 
 Pull the versioned image:
 
 ```bash
-docker pull ghcr.io/mohammedriyashb/cloud-chrome-browser:v2027.1.10
+docker pull ghcr.io/mohammedriyashb/cloud-chrome-browser:v2027.1.11
 ```
 
 If the package is still private, authenticate first with a GitHub token that has `read:packages` access:
@@ -319,7 +315,7 @@ docker run --rm -p 10000:10000 \
   -e PORT=10000 \
   -e BROWSER_PASSWORD="replace-with-a-strong-password" \
   -e RELAY_SECRET="replace-with-a-separate-long-secret" \
-  ghcr.io/mohammedriyashb/cloud-chrome-browser:v2027.1.10
+  ghcr.io/mohammedriyashb/cloud-chrome-browser:v2027.1.11
 ```
 
 > [!NOTE]
@@ -377,11 +373,11 @@ It reports relay configuration and connection-state indicators; it does not cert
 
 ## ✅ Release and verification
 
-**Current release:** [`v2027.1.10`](https://github.com/MohammedRiyashB/cloud-chrome-browser/releases/tag/v2027.1.10) · **Release date:** 30 December 2026.
+**Current release:** [`v2027.1.11`](https://github.com/MohammedRiyashB/cloud-chrome-browser/releases/tag/v2027.1.11) · **Release date:** 31 December 2026.
 
 The release notes record successful automated validation of:
 
-- 27 Python contract and integration tests.
+- Python contract, relay-integration, release-manifest and legacy-hardening tests.
 - Python compilation.
 - JavaScript syntax checks for the TV page, phone controller and injected Gamepad API.
 - Production relay Docker image build.
@@ -391,7 +387,7 @@ The GitHub Actions workflow validates repository changes. CI cannot prove that a
 
 New release publishing dispatches the matching GHCR image workflow after source archives, SBOM, checksums, and attestations are uploaded. Existing release tags remain immutable; manual GHCR publishing remains available from the workflow's `workflow_dispatch` input.
 
-Useful links: [CI workflow](https://github.com/MohammedRiyashB/cloud-chrome-browser/actions/workflows/ci.yml) · [GHCR publishing workflow](https://github.com/MohammedRiyashB/cloud-chrome-browser/actions/workflows/publish-ghcr.yml) · [Changelog](CHANGELOG.md) · [Full release notes](docs/releases/v2027.1.10.md).
+Useful links: [CI workflow](https://github.com/MohammedRiyashB/cloud-chrome-browser/actions/workflows/ci.yml) · [GHCR publishing workflow](https://github.com/MohammedRiyashB/cloud-chrome-browser/actions/workflows/publish-ghcr.yml) · [Changelog](CHANGELOG.md) · [Full release notes](docs/releases/v2027.1.11.md).
 
 ## 🗂️ Project map
 
@@ -429,7 +425,7 @@ Useful links: [CI workflow](https://github.com/MohammedRiyashB/cloud-chrome-brow
 
 <div align="center">
 
-**Cloud Chrome · v2027.1.10**
+**Cloud Chrome · v2027.1.11**
 
 Built for experimentation. Be honest about the limits. Test on the device that matters.
 
