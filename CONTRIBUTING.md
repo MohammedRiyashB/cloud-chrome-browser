@@ -67,8 +67,8 @@ The repository also retains a separate legacy group: `auth_server.py`, `control_
 
 ### Prerequisites
 
-- Git and Python 3.12.
-- Node.js for the inline JavaScript syntax check.
+- Git and Python 3.12 or 3.15; CI validates both versions.
+- Node.js 24 for the inline JavaScript syntax checks.
 - FFmpeg, Xvfb, PulseAudio, and xdotool when running the notebook browser agent locally.
 - Docker only when building or testing the relay container.
 
