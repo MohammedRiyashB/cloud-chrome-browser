@@ -658,6 +658,56 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     },{capture:true,passive:false});
   }
 
+  // Fall back to MouseEvents when a TV browser exposes PointerEvent but
+  // its USB mouse does not actually dispatch pointer events.
+  const POINTER_MOUSE_DEDUPE_MS = 100;
+  const hasRecentPointerMouseEvent = timestamp =>
+    performance.now() - timestamp < POINTER_MOUSE_DEDUPE_MS;
+
+  [jpegScreen,videoScreen].forEach(screen => {
+    screen.addEventListener("mousedown", event => {
+      if (!ready || hasRecentPointerMouseEvent(lastPointerMouseDownAt)) return;
+      event.preventDefault();
+      legacyMouseDown = true;
+      legacyMouseButton = event.button;
+      legacyMouseScreen = screen;
+      const point = imagePoint(event);
+      lastPointerPoint = point;
+      cmd("pointer",{action:"move",...point});
+      cmd("pointer",{action:"down",button:legacyMouseButton,...point});
+    });
+  });
+
+  document.addEventListener("mousemove", event => {
+    if (!ready || hasRecentPointerMouseEvent(lastPointerMouseMoveAt)) return;
+    const eventScreen = event.target instanceof Element
+      ? event.target.closest("#screen,#video-screen") : null;
+    const screen = eventScreen || (legacyMouseDown ? legacyMouseScreen : null);
+    if (!screen) return;
+    const point = imagePoint({
+      currentTarget:screen,
+      clientX:event.clientX,
+      clientY:event.clientY
+    });
+    lastPointerPoint = point;
+    cmd("pointer",{action:"move",...point});
+  }, {capture:true});
+
+  document.addEventListener("mouseup", event => {
+    if (!ready || !legacyMouseDown || hasRecentPointerMouseEvent(lastPointerMouseUpAt)) return;
+    event.preventDefault();
+    const screen = legacyMouseScreen || activeScreen();
+    const point = imagePoint({
+      currentTarget:screen,
+      clientX:event.clientX,
+      clientY:event.clientY
+    });
+    lastPointerPoint = point;
+    cmd("pointer",{action:"up",button:legacyMouseButton,...point});
+    legacyMouseDown = false;
+    legacyMouseScreen = null;
+  }, {capture:true});
+
 
   const keyAliases = {
     " ":"Space",
