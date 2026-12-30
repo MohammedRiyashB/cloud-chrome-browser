@@ -106,11 +106,20 @@ class RelayWebSocketIntegrationTests(unittest.TestCase):
                             "type": "gamepad",
                             "axes": [0.75, -0.5, 0.25, -1],
                             "buttons": [1, 0, 1, 0] + [0] * 13,
+                            "seq": 12, "client_ts": 1234.5, "ack": True,
                         })
                         input_packet = agent.receive_json()
                         self.assertEqual(input_packet["command"], "gamepad")
                         self.assertEqual(input_packet["axes"], [0.75, -0.5, 0.25, -1])
                         self.assertEqual(input_packet["buttons"], [1, 0, 1, 0] + [0] * 13)
+                        self.assertEqual(input_packet["seq"], 12)
+                        self.assertEqual(input_packet["client_ts"], 1234.5)
+                        self.assertTrue(input_packet["ack"])
+                        agent.send_json({"type":"gamepad-ack","seq":12,"client_ts":1234.5})
+                        input_ack = phone.receive_json()
+                        self.assertEqual(input_ack["type"], "gamepad-ack")
+                        self.assertEqual(input_ack["seq"], 12)
+                        self.assertEqual(input_ack["client_ts"], 1234.5)
 
                         phone.close(code=1000)
                         disconnected_packet = agent.receive_json()
