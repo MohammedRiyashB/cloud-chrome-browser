@@ -11,6 +11,13 @@ AGENT_HEIGHT = max(360, min(720, int(os.getenv("AGENT_HEIGHT", "540"))))
 async def run_session(ws):
     await ws.send(json.dumps({"type":"agent-ready"}))
     started = False
+
+    async def heartbeat():
+        while True:
+            await asyncio.sleep(5)
+            await ws.send(json.dumps({"type":"heartbeat"}))
+
+    heartbeat_task = asyncio.create_task(heartbeat())
     async def frames():
         while True:
             page = session.page
@@ -42,6 +49,9 @@ async def run_session(ws):
                 result = await session.command(msg)
                 await ws.send(json.dumps({"type":"status","result":result}))
     finally:
+        heartbeat_task.cancel()
+        try: await heartbeat_task
+        except BaseException: pass
         if frame_task:
             frame_task.cancel()
             try: await frame_task
