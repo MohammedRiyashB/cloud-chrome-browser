@@ -431,3 +431,31 @@ Built for experimentation. Be honest about the limits. Test on the device that m
 <a href="https://github.com/MohammedRiyashB/cloud-chrome-browser/issues">Issues</a>
 
 </div>
+
+---
+
+## Project documentation
+
+- [Architecture](ARCHITECTURE.md) — system components, routes, data flows, and deployment boundaries.
+- [Threat model](THREAT_MODEL.md) — assets, trust boundaries, risks, and residual limitations.
+- [Roadmap](ROADMAP.md) — completed foundation and future priorities.
+- [Maintainers](MAINTAINERS.md) — current project responsibilities.
+- [Security policy](SECURITY.md) — vulnerability reporting and secret-handling guidance.
+- [Contributing](CONTRIBUTING.md) — contribution process and review expectations.
+- [Releases](https://github.com/MohammedRiyashB/cloud-chrome-browser/releases) — versioned source archives, SBOMs, checksums, and attestations for releases produced by the updated workflow.
+
+### Verify a release download
+
+After downloading an archive and its accompanying `SHA256SUMS` file, run:
+
+```bash
+sha256sum --check SHA256SUMS
+```
+
+Verify the provenance of an archive with GitHub CLI:
+
+```bash
+gh attestation verify cloud-chrome-browser-vX.Y.Z-source.tar.gz --repo MohammedRiyashB/cloud-chrome-browser
+```
+
+Replace `vX.Y.Z` with the release tag. Checksums detect accidental or malicious file changes only when the checksum file itself is trusted; artifact attestations provide separate build-origin evidence.

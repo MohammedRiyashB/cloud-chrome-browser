@@ -1,0 +1,59 @@
+# Cloud Chrome Roadmap
+
+This roadmap describes direction, not guaranteed delivery dates. Priorities may change as testing, reliability, security, and maintainer capacity become clearer.
+
+## Project status
+
+Cloud Chrome is an experimental remote Chromium prototype. It separates a notebook-hosted browser agent, a lightweight Render relay, a TV viewer, and a paired phone controller.
+
+## Completed foundation
+
+- [x] FastAPI/WebSocket relay with TV, controller, and authenticated agent paths.
+- [x] Playwright Chromium agent for Colab/Kaggle notebook runtimes.
+- [x] TV-oriented viewer with pointer, keyboard, touch, wheel, and remote-key forwarding.
+- [x] Phone touch controller using browser-level Gamepad API emulation.
+- [x] H.264/NVENC path when supported, with a JPEG compatibility fallback.
+- [x] Connection and frontend validation workflows.
+- [x] Project governance documents, issue templates, CODEOWNERS, and Dependabot configuration.
+
+## Current hardening work
+
+- [x] Add a Gitleaks workflow for repository-history and incoming-change secret checks.
+- [x] Generate SPDX JSON SBOMs for release source archives.
+- [x] Publish SHA-256 checksums for release assets.
+- [x] Create GitHub artifact attestations for release files and GHCR images.
+- [x] Automate versioned source archive and SBOM release uploads.
+- [ ] Review the first successful runs of the new secret-scan, release, and image-attestation workflows.
+- [ ] Enable and verify GitHub-native secret scanning and push protection in repository security settings where available.
+- [ ] Configure an appropriate main-branch ruleset after required checks have stable names and are verified.
+- [ ] Consider pinning third-party Actions to full commit SHAs, with Dependabot keeping the pins current.
+
+The checked items describe files and workflow definitions committed to the repository; they do not mean the new workflows have already completed successfully.
+
+## Next priorities
+
+1. **Real-device validation** — test video, audio, keyboard, remote keys, pointer movement, and controller behavior on the intended Samsung TV and browser versions.
+2. **Controller compatibility evidence** — separately document browser Gamepad API behavior and actual GeForce NOW game recognition. Do not describe browser emulation as a native Bluetooth/USB controller.
+3. **Release confidence** — verify the first downloadable archives, SHA-256 checksums, SPDX SBOM, and provenance attestations from a fresh release.
+4. **Operational reliability** — improve reconnect diagnostics, service health reporting, stale-agent handling, and bounded-buffer observability.
+5. **Configuration safety** — document required environment variables, safe secret rotation, and supported deployment combinations.
+
+## Longer-term exploration
+
+- Explicit session lifecycle and clean shutdown/restart behavior.
+- A designed multi-session architecture, with isolation and resource limits before any multi-user scaling claim.
+- More systematic stream adaptation and measured end-to-end latency telemetry.
+- Reproducible test coverage for TV-browser differences and failure recovery.
+- A native controller path only if the hosting platform and browser security model support it reliably.
+
+## Non-goals and constraints
+
+- No promise of zero-millisecond internet latency.
+- No claim of certified Samsung TV, DRM, or GeForce NOW compatibility.
+- No claim that the phone controller is a native HID or XInput device.
+- No promise of million-user or multi-tenant capacity from the current single-session prototype.
+- No 24/7 uptime guarantee from a free-tier Render deployment or an on-demand notebook runtime.
+
+## How to influence the roadmap
+
+Open a feature request with the user problem, target device/runtime, expected behavior, and a way to verify the result. See [SUPPORT.md](SUPPORT.md) and [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -3,60 +3,151 @@ name: Publish versioned release
 on:
   push:
     branches:
-      - "release/v2027.1.10"
+      - "release/v*.*.*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing or new semantic-version tag to publish (use vX.Y.Z)"
+        required: true
+        default: "v2027.1.10"
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
+  artifact-metadata: write
 
 concurrency:
-  group: cloud-chrome-release-v2027.1.10
+  group: cloud-chrome-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/release/v2027.1.10' && github.event.created != true
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/v')
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Check out release source
-        uses: actions/checkout@v4
+      - name: Check out main for release resolution
+        uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
 
-      - name: Create immutable annotated tag and GitHub release
+      - name: Resolve immutable release tag
+        id: release
         env:
-          GH_TOKEN: ${{ github.token }}
           RELEASE_BRANCH: ${{ github.ref_name }}
+          REQUESTED_TAG: ${{ inputs.release_tag }}
         run: |
           set -euo pipefail
-          test "$RELEASE_BRANCH" = "release/v2027.1.10"
-          TAG="${RELEASE_BRANCH#release/}"
 
-          git fetch origin main --no-tags
-          TARGET_SHA="$(git rev-parse origin/main)"
-          git cat-file -e "${TARGET_SHA}^{commit}"
-
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; nothing to do."
-            exit 0
-          fi
-
-          EXISTING_TAG="$(git ls-remote --tags origin "refs/tags/$TAG" | awk 'NR == 1 {print $1}')"
-          if [[ -n "$EXISTING_TAG" ]]; then
-            git fetch origin "refs/tags/$TAG:refs/tags/$TAG"
-            EXISTING_TARGET="$(git rev-parse "$TAG^{commit}")"
-            if [[ "$EXISTING_TARGET" != "$TARGET_SHA" ]]; then
-              echo "Tag $TAG already points to a different commit; refusing to move it." >&2
-              exit 1
-            fi
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            TAG="$REQUESTED_TAG"
           else
+            [[ "$RELEASE_BRANCH" == release/v* ]]
+            TAG="${RELEASE_BRANCH#release/}"
+          fi
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            git fetch origin "refs/tags/$TAG:refs/tags/$TAG"
+            TARGET_SHA="$(git rev-parse "$TAG^{commit}")"
+          else
+            git fetch origin main --no-tags
+            TARGET_SHA="$(git rev-parse origin/main)"
             git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$TAG" "$TARGET_SHA" -m "Cloud Chrome $TAG"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" "$TARGET_SHA" -m "Cloud Chrome $TAG"
             git push origin "refs/tags/$TAG"
           fi
 
-          gh release create "$TAG" \
-            --verify-tag \
-            --title "Cloud Chrome $TAG" \
-            --notes-file docs/releases/v2027.1.10.md
+          NOTES="docs/releases/$TAG.md"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            test -s "$NOTES" || {
+              echo "Missing release notes: $NOTES" >&2
+              exit 1
+            }
+            gh release create "$TAG" \
+              --verify-tag \
+              --title "Cloud Chrome $TAG" \
+              --notes-file "$NOTES"
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "target_sha=$TARGET_SHA" >> "$GITHUB_OUTPUT"
+          echo "Release tag $TAG resolves to $TARGET_SHA"
+
+      - name: Check out the exact tagged source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.release.outputs.target_sha }}
+          fetch-depth: 0
+
+      - name: Build versioned source archives
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          PREFIX="cloud-chrome-browser-$RELEASE_TAG"
+          git archive --format=tar.gz --prefix="$PREFIX/" HEAD > "dist/$PREFIX-source.tar.gz"
+          git archive --format=zip --prefix="$PREFIX/" --output="dist/$PREFIX-source.zip" HEAD
+          test -s "dist/$PREFIX-source.tar.gz"
+          test -s "dist/$PREFIX-source.zip"
+
+      - name: Generate SPDX JSON source SBOM
+        uses: anchore/sbom-action@v0.24.3
+        with:
+          path: .
+          format: spdx-json
+          output-file: dist/cloud-chrome-browser-${{ steps.release.outputs.tag }}-sbom.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Generate SHA-256 checksums
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          PREFIX="cloud-chrome-browser-$RELEASE_TAG"
+          cd dist
+          sha256sum "$PREFIX-source.tar.gz" "$PREFIX-source.zip" "$PREFIX-sbom.spdx.json" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+
+      - name: Create signed SBOM attestation
+        id: sbom_attestation
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            dist/cloud-chrome-browser-${{ steps.release.outputs.tag }}-source.tar.gz
+            dist/cloud-chrome-browser-${{ steps.release.outputs.tag }}-source.zip
+          sbom-path: dist/cloud-chrome-browser-${{ steps.release.outputs.tag }}-sbom.spdx.json
+
+      - name: Create signed build provenance for release assets
+        id: provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            dist/cloud-chrome-browser-${{ steps.release.outputs.tag }}-source.tar.gz
+            dist/cloud-chrome-browser-${{ steps.release.outputs.tag }}-source.zip
+            dist/cloud-chrome-browser-${{ steps.release.outputs.tag }}-sbom.spdx.json
+            dist/SHA256SUMS
+
+      - name: Stage Sigstore attestation bundles
+        env:
+          SBOM_BUNDLE: ${{ steps.sbom_attestation.outputs.bundle-path }}
+          PROVENANCE_BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          cp "$SBOM_BUNDLE" "dist/cloud-chrome-browser-$RELEASE_TAG-sbom-attestation.sigstore.json"
+          cp "$PROVENANCE_BUNDLE" "dist/cloud-chrome-browser-$RELEASE_TAG-provenance.sigstore.json"
+          ls -lh dist
+
+      - name: Upload release assets
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release upload "$RELEASE_TAG" dist/* --clobber

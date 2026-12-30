@@ -109,3 +109,17 @@ The maintainer will make a reasonable effort to acknowledge and assess a report,
 *Thank you for helping improve Cloud Chrome responsibly.*
 
 </div>
+
+## Automated repository secret scanning
+
+The repository includes a Gitleaks workflow at `.github/workflows/secret-scan.yml`. It scans the Git history on pushes to `main` and `release/**`, on pull requests targeting `main`, and when manually dispatched. The workflow fetches full history so that a secret removed in a later commit is not silently treated as never exposed.
+
+A scanner result is a detection signal, not a credential revocation mechanism. If a real credential is found:
+
+1. Revoke or rotate it immediately with the issuing provider.
+2. Replace it in deployment/notebook secret settings and restart affected services.
+3. Review access logs and relevant account activity.
+4. Remove the credential from the working tree and assess whether history cleanup is needed.
+5. Do not paste the live value into a public issue, PR, discussion, or log.
+
+This Gitleaks workflow is separate from GitHub-native secret scanning and push protection. Review **Settings → Code security and analysis** to confirm which native controls are available and enabled for this repository. A workflow being present does not prove that native push protection is enabled.
