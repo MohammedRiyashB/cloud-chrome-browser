@@ -25,3 +25,11 @@ Environment: BROWSER_USER, BROWSER_PASSWORD, SCREEN_WIDTH=1366, SCREEN_HEIGHT=76
 
 ## Limitations
 This is a remote Chrome desktop, not a browser installed on the TV. DRM media, hardware GPU acceleration, Chrome Sync, some extensions and device APIs may be limited. Touch input is translated to mouse/wheel events because VNC itself does not provide native touch events.
+
+
+## Gesture crash and latency tuning (2026-12-30)
+- noVNC 1.7.0 GestureHandler now safely ignores duplicate/stale touchend/touchcancel IDs rather than dereferencing an undefined touch record.
+- noVNC defaults: JPEG quality 5, compression level 1, local viewport scaling and quick reconnect. These prioritize lower server CPU and quicker screen updates at some image-quality/bandwidth cost.
+- x11vnc no longer disables XDamage. It uses a 10 ms polling wait, faster user-input polling and urgent update deferral.
+- Chrome background renderer/timer throttling is disabled for the active remote desktop session.
+- Real zero-millisecond latency is not possible: the screen still has to be captured, encoded, transferred over the network and decoded by the client. The Render Free plan has limited CPU and no hardware GPU; a larger paid instance may be needed for materially smoother sustained use.

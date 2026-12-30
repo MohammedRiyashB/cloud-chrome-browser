@@ -24,7 +24,7 @@ fluxbox >/tmp/fluxbox.log 2>&1 &
 sleep 1
 
 # Bind VNC and the WebSocket bridge to loopback only. Never expose port 5900.
-x11vnc -display :0 -forever -shared -listen 127.0.0.1 -localhost -rfbport 5900 -nopw -xkb -noxdamage >/tmp/x11vnc.log 2>&1 &
+x11vnc -display :0 -forever -shared -listen 127.0.0.1 -localhost -rfbport 5900 -nopw -xkb -wait 10 -wait_ui 2 -setdefer 2 >/tmp/x11vnc.log 2>&1 &
 sleep 1
 websockify --web=/opt/novnc 127.0.0.1:6080 127.0.0.1:5900 >/tmp/websockify.log 2>&1 &
 sleep 1
@@ -38,6 +38,9 @@ google-chrome-stable \
   --disable-background-networking \
   --disable-component-update \
   --disable-sync \
+  --disable-renderer-backgrounding \
+  --disable-background-timer-throttling \
+  --disable-backgrounding-occluded-windows \
   --enable-gpu \
   --ignore-gpu-blocklist \
   --use-gl=angle \

@@ -35,6 +35,8 @@ COPY auth_server.py /auth_server.py
 # Install the Tizen-compatible viewer and touch bridge into the actual image.
 COPY vnc_lite.html /opt/novnc/vnc_lite.html
 COPY core/input/mouse.js /opt/novnc/core/input/mouse.js
+COPY modern/core/input/gesturehandler.js /opt/modern/core/input/gesturehandler.js
+COPY modern-defaults.json /opt/modern/defaults.json
 RUN chmod +x /start.sh
 
 EXPOSE 10000

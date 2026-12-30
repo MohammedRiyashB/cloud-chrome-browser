@@ -71,7 +71,7 @@ class Handler(BaseHTTPRequestHandler):
                 if legacy_tizen:
                     location = "/vnc_lite.html?v=tv-compat-20261230&encrypt=1&path=websockify&scale=true&title=Cloud%20Chrome"
                 else:
-                    location = "/modern/vnc.html?host=cloud-chrome-browser.onrender.com&port=443&encrypt=1&path=websockify&autoconnect=1&resize=scale"
+                    location = "/modern/vnc.html?host=cloud-chrome-browser.onrender.com&port=443&encrypt=1&path=websockify&autoconnect=1&resize=scale&quality=5&compression=1&reconnect=1&reconnect_delay=1500&v=gesture-fix-20261230"
                 self.send_header("Location", location)
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
