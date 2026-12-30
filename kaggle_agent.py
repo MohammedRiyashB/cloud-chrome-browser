@@ -1,4 +1,4 @@
-import asyncio, json, os, random, time
+import asyncio, base64, json, os, random, time
 import websockets
 import server
 from server import session
@@ -17,17 +17,38 @@ async def run_session(ws):
 
     heartbeat_task = asyncio.create_task(heartbeat())
     async def frames():
+        last_error = 0.0
         while True:
-            frame_started = time.monotonic()
-            page = session.page
-            if page and not page.is_closed():
-                try:
-                    frame = await page.screenshot(type="jpeg", quality=server.QUALITY, timeout=7000)
-                    await ws.send(frame)
-                except Exception as exc:
-                    await ws.send(json.dumps({"type":"status","message":"Frame capture: "+str(exc)[:120]}))
-            interval = 1.0 / max(2, min(20, server.FPS))
-            await asyncio.sleep(max(0.0, interval - (time.monotonic() - frame_started)))
+            try:
+                if session.stream_cdp is not None:
+                    encoded = await asyncio.wait_for(session.next_screencast_frame(), timeout=3.0)
+                    if encoded:
+                        await ws.send(base64.b64decode(encoded))
+                else:
+                    page = session.page
+                    if page and not page.is_closed():
+                        frame = await page.screenshot(
+                            type="jpeg", quality=server.QUALITY, timeout=5000
+                        )
+                        await ws.send(frame)
+                    await asyncio.sleep(1.0 / max(2, min(60, server.FPS)))
+            except asyncio.TimeoutError:
+                # Send a periodic keyframe when Chromium has no compositor damage.
+                page = session.page
+                if page and not page.is_closed():
+                    try:
+                        frame = await page.screenshot(
+                            type="jpeg", quality=server.QUALITY, timeout=5000
+                        )
+                        await ws.send(frame)
+                    except Exception:
+                        pass
+            except Exception as exc:
+                now = time.monotonic()
+                if now - last_error > 5:
+                    last_error = now
+                    print("Frame stream warning:", str(exc)[:180], flush=True)
+                await asyncio.sleep(0.05)
     frame_task = None
     try:
         async for raw in ws:
@@ -40,8 +61,7 @@ async def run_session(ws):
                     profile = server.configure_stream_profile(msg.get("profile", "1080p"))
                     print("Selected stream profile:", profile, flush=True)
                     await session.start()
-                    page = session.page
-                    await page.goto("https://duckduckgo.com/", wait_until="domcontentloaded", timeout=45000)
+                    await session.start_screencast()
                     started = True
                     await ws.send(json.dumps({"type":"agent-ready"}))
                     frame_task = asyncio.create_task(frames())
@@ -49,7 +69,9 @@ async def run_session(ws):
                     await ws.send(json.dumps({"type":"agent-error","message":"Browser startup failed: "+str(exc)[:180]}))
             elif kind == "command" and started:
                 result = await session.command(msg)
-                if msg.get("command") not in ("gamepad", "pointer", "keydown", "keyup", "text"):
+                if session.stream_page is not session.page:
+                    await session.start_screencast()
+                if msg.get("command") not in ("gamepad", "pointer", "touch", "keydown", "keyup", "text"):
                     await ws.send(json.dumps({"type":"status","result":result}))
     finally:
         heartbeat_task.cancel()
@@ -66,7 +88,15 @@ async def main():
     delay = 2
     while True:
         try:
-            async with websockets.connect(uri, max_size=8*1024*1024, ping_interval=20, ping_timeout=20) as ws:
+            async with websockets.connect(
+                uri,
+                max_size=32 * 1024 * 1024,
+                max_queue=1,
+                write_limit=1024 * 1024,
+                compression=None,
+                ping_interval=15,
+                ping_timeout=20,
+            ) as ws:
                 await ws.send(json.dumps({"secret":RELAY_SECRET}))
                 print("Authenticated to Render relay", flush=True)
                 delay = 2
