@@ -229,6 +229,8 @@ async def client_socket(ws: WebSocket):
                 await old_viewer.close(code=4001, reason="Replaced by a new TV session")
             except Exception:
                 pass
+            # Force a fresh codec/profile handshake for the replacement TV viewer.
+            await send_agent({"type": "stop"})
         if local_controller:
             try:
                 await local_controller.close(code=4001, reason="TV session restarted")
