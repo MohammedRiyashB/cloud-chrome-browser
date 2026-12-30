@@ -185,13 +185,19 @@ button{font:inherit;cursor:pointer}
     if(!savedPin) return;
     manualDisconnect = false;
     if(retryTimer){clearTimeout(retryTimer);retryTimer=0;}
-    if(ws && !retry) try{ws.close();}catch(e){}
+    if(ws && !retry){
+      const previous=ws;ws=null;
+      try{previous.close(1000,"Replaced by a new controller connection");}catch(_){}
+    }
+    linked=false;
     $("pair-connect").disabled=true;$("pair-connect").textContent=retry?"RECONNECTING…":"CONNECTING…";
     if(!retry) $("pair-error").textContent="";
     const proto=location.protocol==="https:"?"wss:":"ws:";
-    ws=new WebSocket(proto+"//"+location.host+"/controller/ws");
-    ws.onopen=()=>ws.send(JSON.stringify({pin:savedPin}));
-    ws.onmessage=e=>{
+    const socket=new WebSocket(proto+"//"+location.host+"/controller/ws");
+    ws=socket;
+    socket.onopen=()=>{if(ws===socket)socket.send(JSON.stringify({pin:savedPin}));};
+    socket.onmessage=e=>{
+      if(ws!==socket)return;
       let m;try{m=JSON.parse(e.data)}catch(_){return;}
       if(m.type==="connected"){
         linked=true;retryDelay=1000;$("pair-screen").classList.add("hide");$("controller-stage").classList.add("live");
@@ -204,8 +210,10 @@ button{font:inherit;cursor:pointer}
         manualDisconnect=true;
       }
     };
-    ws.onerror=()=>{status("NETWORK INTERRUPTED · RETRYING");};
-    ws.onclose=()=>{
+    socket.onerror=()=>{if(ws===socket)status("NETWORK INTERRUPTED · RETRYING");};
+    socket.onclose=()=>{
+      if(ws!==socket)return;
+      ws=null;
       linked=false;buttons.fill(0);axes.fill(0);dirty=false;
       if(manualDisconnect){
         $("controller-stage").classList.remove("live");$("pair-screen").classList.remove("hide");

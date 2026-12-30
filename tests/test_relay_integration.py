@@ -13,6 +13,17 @@ import relay_server
 
 
 class RelayWebSocketIntegrationTests(unittest.TestCase):
+    def test_tv_password_login_is_rate_limited(self):
+        with TestClient(relay_server.app) as client:
+            relay_server.browser_login_attempts.clear()
+            for _ in range(10):
+                with client.websocket_connect("/ws") as ws:
+                    ws.send_json({"password": "wrong-password"})
+                    self.assertIn("Incorrect access password", ws.receive_json()["message"])
+            with client.websocket_connect("/ws") as ws:
+                ws.send_json({"password": "wrong-password"})
+                self.assertIn("Too many password attempts", ws.receive_json()["message"])
+
     def test_agent_tv_stream_duplicate_protection_and_disconnect_recovery(self):
         with TestClient(relay_server.app) as client:
             with client.websocket_connect("/agent") as agent:

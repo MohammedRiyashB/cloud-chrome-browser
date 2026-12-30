@@ -123,10 +123,27 @@ class ConnectionContractTests(unittest.TestCase):
         ):
             self.assertIn(marker, source)
 
+    def test_jpeg_frames_do_not_steal_focus_from_controls(self):
+        source = (ROOT / "login.html").read_text(encoding="utf-8")
+        self.assertIn("const wasReady = ready;", source)
+        self.assertIn("if (!wasReady) activeScreen().focus({preventScroll:true});", source)
+
+    def test_controller_ignores_callbacks_from_replaced_sockets(self):
+        source = (ROOT / "controller.html").read_text(encoding="utf-8")
+        self.assertIn("const socket=new WebSocket", source)
+        self.assertIn("if(ws!==socket)return;", source)
+        self.assertIn("socket.onclose=()=>", source)
+
     def test_agent_stop_always_closes_browser_after_stream_failure(self):
         source = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
         self.assertIn('elif kind == "stop":', source)
         self.assertNotIn('elif kind == "stop" and started:', source)
+
+    def test_browser_login_attempts_are_rate_limited(self):
+        source = (ROOT / "relay_server.py").read_text(encoding="utf-8")
+        self.assertIn("def browser_login_blocked(ip):", source)
+        self.assertIn("def record_browser_login_failure(ip):", source)
+        self.assertIn("Too many password attempts. Wait one minute and try again.", source)
 
     def test_render_image_uses_relay_only_dependencies(self):
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")

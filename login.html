@@ -179,13 +179,14 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   const activeScreen = () => streamMode === "mse" ? videoScreen : jpegScreen;
 
   function setConnected() {
+    const wasReady = ready;
     ready = true;
     retryDelay = 1000;
     if (retryTimer) clearTimeout(retryTimer);
     if (startupTimer) clearTimeout(startupTimer);
     retryTimer = null; startupTimer = null;
     if (!$("login").classList.contains("hide")) $("login").classList.add("hide");
-    activeScreen().focus({preventScroll:true});
+    if (!wasReady) activeScreen().focus({preventScroll:true});
   }
   function cleanMedia() {
     if (mediaSource && mediaSource.readyState === "open") {
@@ -338,7 +339,6 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
             try { socket.close(1013,"TV codec compatibility fallback"); } catch (_) {}
           }
         } else {
-          forceJpeg = false;
           startJpeg(); status("COMPATIBILITY MODE · JPEG");
         }
       }

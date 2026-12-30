@@ -20,6 +20,19 @@ agent_ready = asyncio.Event()
 agent_last_seen = 0.0
 AGENT_STALE_SECONDS = max(15, int(os.getenv("AGENT_STALE_SECONDS", "30")))
 pin_attempts = {}
+browser_login_attempts = {}
+
+def browser_login_blocked(ip):
+    now = time.time()
+    entries = [stamp for stamp in browser_login_attempts.get(ip, []) if now - stamp < 60]
+    browser_login_attempts[ip] = entries
+    return len(entries) >= 10
+
+def record_browser_login_failure(ip):
+    now = time.time()
+    entries = [stamp for stamp in browser_login_attempts.get(ip, []) if now - stamp < 60]
+    entries.append(now)
+    browser_login_attempts[ip] = entries
 
 async def send_agent(payload):
     async with agent_send_lock:
@@ -300,11 +313,19 @@ async def client_socket(ws: WebSocket):
     try:
         auth = await asyncio.wait_for(ws.receive_json(), timeout=20)
         supplied = str(auth.get("password", "")) if isinstance(auth, dict) else ""
+        ip = ws.client.host if ws.client else "unknown"
+        if browser_login_blocked(ip):
+            print("[viewer] blocked repeated password attempts from", ip, flush=True)
+            await ws.send_json({"type": "error", "message": "Too many password attempts. Wait one minute and try again."})
+            await ws.close(code=1008)
+            return
         if not BROWSER_PASSWORD or not hmac.compare_digest(supplied, BROWSER_PASSWORD):
+            record_browser_login_failure(ip)
             print("[viewer] rejected login: invalid browser password", flush=True)
             await ws.send_json({"type": "error", "message": "Incorrect access password or gateway not configured."})
             await ws.close(code=1008)
             return
+        browser_login_attempts.pop(ip, None)
         current_agent = agent
         if current_agent is None:
             print("[viewer] login blocked: no agent connected", flush=True)
