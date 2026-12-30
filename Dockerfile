@@ -21,4 +21,4 @@ COPY server.py /app/server.py
 COPY login.html /app/login.html
 
 EXPOSE 10000
-CMD ["sh","-c","uvicorn server:app --host 0.0.0.0 --port $PORT --workers 1"]
+CMD ["sh","-c","exec uvicorn server:app --host 0.0.0.0 --port $PORT --workers 1 --no-access-log"]
