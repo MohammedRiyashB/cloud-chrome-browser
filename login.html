@@ -74,6 +74,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   const $=id=>document.getElementById(id);
   let ws=null,url=null,ready=false,lastMove=0;
   const status=s=>$("status").textContent=s;
+  $("controller-url").textContent=location.origin+"/controller";
   const send=o=>{if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(o));};
   const cmd=(command,extra={})=>send({type:"command",command,...extra});
 
