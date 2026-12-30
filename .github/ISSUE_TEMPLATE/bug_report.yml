@@ -68,8 +68,8 @@ body:
     id: version
     attributes:
       label: Project version
-      description: For example, v2027.1.10.
-      placeholder: v2027.1.10
+      description: For example, v2027.1.11.
+      placeholder: v2027.1.11
     validations:
       required: true
   - type: textarea
