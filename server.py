@@ -110,6 +110,8 @@ class BrowserSession:
         self.audio_enabled = False
         self.zoom = 1.0
         self.display_process = None
+        self.navigation_started = False
+        self.navigation_task = None
 
     async def start(self):
         async with self.lock:
@@ -172,10 +174,17 @@ class BrowserSession:
             self.context.on("page",self._page_opened)
             self.current = await self.context.new_page()
             self.started = True
-            try:
-                await self.current.goto("https://play.geforcenow.com/mall/",wait_until="domcontentloaded",timeout=45000)
-            except Exception as exc:
-                print("[browser] initial navigation:",str(exc)[:220],flush=True)
+
+    async def open_geforce_now(self):
+        page = self.page
+        if not page:
+            print("[browser] cannot navigate: no active page",flush=True)
+            return
+        try:
+            await page.goto("https://play.geforcenow.com/mall/",wait_until="domcontentloaded",timeout=45000)
+            print("[browser] GeForce NOW navigation complete:",page.url,flush=True)
+        except Exception as exc:
+            print("[browser] initial navigation:",str(exc)[:220],flush=True)
 
     def _page_opened(self,page):
         self.current = page
@@ -302,6 +311,8 @@ class BrowserSession:
         return {"ok":True,"tabs":await self.tabs(),"url":self.page.url if self.page else ""}
 
     async def close(self):
+        if self.navigation_task and not self.navigation_task.done():
+            self.navigation_task.cancel()
         async with self.lock:
             try:
                 if self.browser:
@@ -434,7 +445,10 @@ async def websocket_endpoint(ws:WebSocket):
             except Exception:
                 pass
 
+        await ws.send_json({"type":"progress","message":"Starting cloud Chromium…"})
+        print("[ws] starting cloud browser",flush=True)
         await session.start()
+        print("[ws] cloud browser ready",flush=True)
         pc = RTCPeerConnection(RTCConfiguration(iceServers=get_ice_servers()))
         video = BrowserVideoTrack(session)
         pc.addTrack(video)
@@ -452,6 +466,9 @@ async def websocket_endpoint(ws:WebSocket):
             "turnConfigured":bool(TURN_URL and TURN_USER and TURN_SECRET),
             "resolution":{"width":WIDTH,"height":HEIGHT},"fps":FPS
         })
+        if not session.navigation_started:
+            session.navigation_started = True
+            session.navigation_task = asyncio.create_task(session.open_geforce_now())
         while True:
             message = await ws.receive_json()
             if not isinstance(message,dict):
