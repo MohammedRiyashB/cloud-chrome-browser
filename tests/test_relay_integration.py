@@ -64,6 +64,36 @@ class RelayWebSocketIntegrationTests(unittest.TestCase):
                     self.assertEqual(len(pairing["pin"]), 6)
                     self.assertEqual(progress["type"], "progress")
 
+                    # Exercise the complete phone PIN -> relay -> agent gamepad path.
+                    relay_server.pin_attempts.clear()
+                    with client.websocket_connect("/controller/ws") as phone:
+                        phone.send_json({"pin": pairing["pin"]})
+                        self.assertEqual(phone.receive_json()["type"], "connected")
+
+                        connected_packet = agent.receive_json()
+                        self.assertEqual(connected_packet["type"], "command")
+                        self.assertEqual(connected_packet["command"], "gamepad")
+                        self.assertTrue(connected_packet["connected"])
+                        self.assertEqual(connected_packet["axes"], [0, 0, 0, 0])
+                        self.assertEqual(connected_packet["buttons"], [0] * 17)
+                        self.assertEqual(tv.receive_json()["type"], "controller-status")
+
+                        phone.send_json({
+                            "type": "gamepad",
+                            "axes": [0.75, -0.5, 0.25, -1],
+                            "buttons": [1, 0, 1, 0] + [0] * 13,
+                        })
+                        input_packet = agent.receive_json()
+                        self.assertEqual(input_packet["command"], "gamepad")
+                        self.assertEqual(input_packet["axes"], [0.75, -0.5, 0.25, -1])
+                        self.assertEqual(input_packet["buttons"], [1, 0, 1, 0] + [0] * 13)
+
+                        phone.close(code=1000)
+                        disconnected_packet = agent.receive_json()
+                        self.assertEqual(disconnected_packet["command"], "gamepad")
+                        self.assertFalse(disconnected_packet["connected"])
+                        self.assertEqual(tv.receive_json()["type"], "controller-status")
+
                     agent.send_json({
                         "type": "stream-config",
                         "mode": "jpeg",
