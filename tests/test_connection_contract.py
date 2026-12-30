@@ -205,7 +205,7 @@ class ConnectionContractTests(unittest.TestCase):
     def test_gamepad_packets_are_queued_during_startup_and_replayed(self):
         source = (ROOT / "server.py").read_text(encoding="utf-8")
         command = source.split("    async def command(self,message):", 1)[1].split(
-            "\\n    async def close", 1
+            "\n    async def close", 1
         )[0]
         gamepad_handler = command.split(
             "        if not self.started or not self.page:", 1
@@ -221,7 +221,7 @@ class ConnectionContractTests(unittest.TestCase):
         )
 
         startup = source.split("    async def start(self):", 1)[1].split(
-            "\\n    def _attach_page_diagnostics", 1
+            "\n    def _attach_page_diagnostics", 1
         )[0]
         self.assertLess(
             startup.index("self.started = True"),
