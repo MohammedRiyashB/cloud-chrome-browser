@@ -134,9 +134,19 @@ class BrowserSession:
         async with self.lock:
             if self.started:
                 return
-            executable = shutil.which("chromium") or shutil.which("chromium-browser")
-            if not executable:
-                raise RuntimeError("Chromium is not installed.")
+            # Prefer an explicitly configured browser, then a system browser,
+            # and finally the Chromium binary installed by Playwright itself.
+            self.playwright = await async_playwright().start()
+            executable = (
+                os.getenv("CHROMIUM_PATH")
+                or shutil.which("chromium")
+                or shutil.which("chromium-browser")
+                or self.playwright.chromium.executable_path
+            )
+            if not os.path.isfile(executable):
+                await self.playwright.stop()
+                self.playwright = None
+                raise RuntimeError(f"Chromium executable not found: {executable}")
             self.display_process = await asyncio.create_subprocess_exec(
                 "Xvfb", ":99", "-screen", "0", str(WIDTH)+"x"+str(HEIGHT)+"x24",
                 "-ac", "+extension", "RANDR",
@@ -147,7 +157,6 @@ class BrowserSession:
                 raise RuntimeError("Virtual display failed to start.")
             # PulseAudio is optional and disabled by default to save memory.
             self.audio_enabled = await start_audio() if ENABLE_AUDIO else False
-            self.playwright = await async_playwright().start()
             env = os.environ.copy()
             env["DISPLAY"] = ":99"
             if self.audio_enabled:
