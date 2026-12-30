@@ -47,17 +47,32 @@ This is a logical view; it is not a deployment diagram for a horizontally scaled
 | Path | Responsibility |
 |---|---|
 | `relay_server.py` | FastAPI relay process used by the Docker image. |
-| `Dockerfile` | Builds the lightweight Python 3.12 relay container. |
+| `Dockerfile` | Builds the lightweight Python 3.15.3 slim Bookworm relay container. |
 | `requirements-relay.txt` | Relay runtime dependencies. |
 | `kaggle_agent.py` | Notebook-side Playwright/Chromium agent and relay connection. |
 | `nvenc_stream.py` | Optional hardware-encoder path and stream helpers. |
 | `requirements.txt` | Notebook/agent Python dependencies. |
-| `login.html` | TV viewer/login experience served by the relay. |
-| `viewer.html` | TV stream viewer client. |
-| `controller.html` | Phone touch controller. |
+| `login.html` | Current TV login, playback, and browser-input client served by the relay. |
+| `controller.html` | Current phone pairing and touch-controller client. |
+| `server.py` | Notebook-side Playwright Chromium lifecycle, browser input, capture, and Gamepad API emulation. |
+| `tests/` | Contract, relay integration, release-manifest, legacy-hardening, and frontend syntax tests. |
+| `scripts/release_target.py` | Strict parser for the exact source SHA recorded in release trigger manifests. |
 | `tests/` | Contract, relay integration, and frontend syntax checks. |
 
-The production Dockerfile installs `requirements-relay.txt`, copies the relay and its client pages, exposes port `10000`, and starts one Uvicorn worker. The notebook agent is launched separately.
+The production Dockerfile uses `python:3.15.3-slim-bookworm`, installs `requirements-relay.txt`, copies `relay_server.py`, `login.html`, and `controller.html`, exposes port `10000`, and starts one Uvicorn worker. The notebook agent is launched separately.
+
+### Legacy standalone files
+
+The following files are retained as historical/standalone components. They are **not** part of the current Render Docker image and are not connected to its routes:
+
+| Path | Legacy behavior | Current status |
+|---|---|---|
+| `auth_server.py` | Separate cookie-authentication HTTP server on `127.0.0.1:9000`. | Standalone legacy service; hardened but not used by Render. |
+| `control_server.py` | Separate FFmpeg/WebSocket/Xdotool stream and input service on `127.0.0.1:9001`. | Standalone legacy service; hardened but not used by Render. |
+| `viewer.html` | Older viewer connects to `/stream`. | Incompatible with the current relay, which exposes TV streaming on `/ws`; not served by the production Dockerfile. |
+| `start.sh` and `nginx.conf.template` | Older Nginx startup path; the script expects `/etc/nginx/templates/default.conf.template`. | Not used by the current Dockerfile, which starts Uvicorn directly. |
+
+Do not combine the legacy files with the current relay or advertise them as supported deployment paths without adding route, packaging, and integration tests. Their presence in the source tree does not mean they are deployed.
 
 ## 4. Network interfaces
 
@@ -105,9 +120,11 @@ This does not create a physical USB/Bluetooth HID device or native XInput contro
 - The notebook agent authenticates with `RELAY_SECRET`.
 - Phone pairing uses a six-digit PIN and rate limiting.
 - The relay forwards data between the connected clients and the active agent.
-- The current deployment is a single-relay-process, experimental session design. It is not a multi-tenant service with per-user isolated browser containers.
+- The current deployment is a single-relay-process, experimental session design. It is not a multi-tenant service with per-user isolated browser containers. Pairing state, active-agent state, and rate-limit counters are held in process memory; keep one Uvicorn worker and one relay instance unless shared state and routing are implemented.
 
 Secrets belong in Render environment settings or notebook secret facilities. They must not be committed, placed in URLs, or printed in logs.
+
+The current notebook browser adds Chromium's `--no-sandbox` flag only when its process runs as root. Non-root runs retain Chromium's normal sandbox. Root-run notebook environments still operate without the Chromium sandbox; treat loaded websites and the notebook runtime as mutually exposed trust domains.
 
 ## 7. Runtime and deployment boundaries
 
