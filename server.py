@@ -399,11 +399,10 @@ class BrowserSession:
                 await self.context.add_init_script(script=GAMEPAD_SCRIPT)
                 self.context.on("page",self._page_opened)
                 existing_pages = self.context.pages
-                if existing_pages:
-                    self.current = existing_pages[0]
-                    self._page_opened(self.current)
-                else:
-                    self.current = await self.context.new_page()
+                if not existing_pages:
+                    raise RuntimeError("Chromium did not create its chromeless app page; refusing to open a normal Chrome window.")
+                self.current = existing_pages[0]
+                self._page_opened(self.current)
                 print("[browser] opening GeForce NOW chromeless app window:", start_url, flush=True)
                 try:
                     await self.current.goto(start_url, wait_until="domcontentloaded", timeout=60000)
