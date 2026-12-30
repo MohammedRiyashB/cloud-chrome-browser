@@ -178,6 +178,10 @@ async def client_socket(ws: WebSocket):
                 await local_controller.close(code=4001, reason="TV session restarted")
             except Exception:
                 pass
+            await send_agent({
+                "type": "command", "command": "gamepad", "connected": False,
+                "axes": [0, 0, 0, 0], "buttons": [0] * 17
+            })
 
         profile = str(auth.get("profile", "1080p")).lower()
         if profile not in ("720p", "1080p", "1440p", "4k"):
@@ -221,6 +225,10 @@ async def client_socket(ws: WebSocket):
                 await old_controller.close(code=4001, reason="TV session ended")
             except Exception:
                 pass
+            await send_agent({
+                "type": "command", "command": "gamepad", "connected": False,
+                "axes": [0, 0, 0, 0], "buttons": [0] * 17
+            })
         try:
             await ws.close()
         except Exception:
