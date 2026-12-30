@@ -67,6 +67,9 @@ button{height:48px;width:100%;margin-top:12px;border:0;border-radius:8px;backgro
  }
  function connect(secret){
   $("error").textContent="";status("Connecting…");
+  if(socket){try{socket.close(1000,"Starting a fresh connection")}catch(_){}socket=null;}
+  if(peer){try{peer.close()}catch(_){}peer=null;}
+  authenticated=false;
   const protocol=location.protocol==="https:"?"wss:":"ws:";
   socket=new WebSocket(protocol+"//"+location.host+"/ws");
   socket.onopen=()=>send({type:"auth",password:secret});
@@ -80,7 +83,7 @@ button{height:48px;width:100%;margin-top:12px;border:0;border-radius:8px;backgro
    if(m.type==="answer"&&peer)peer.setRemoteDescription({type:m.descriptionType||"answer",sdp:m.sdp}).catch(()=>{});
   };
   socket.onerror=()=>{$("error").textContent="Cloud connection failed. Check the Render deployment.";};
-  socket.onclose=()=>{authenticated=false;status("Disconnected");};
+  socket.onclose=ev=>{authenticated=false;if(peer){try{peer.close()}catch(_){}peer=null;}status(ev.code===4001?"Reconnected from this device":"Disconnected");};
  }
  $("panel").addEventListener("submit",e=>{
   e.preventDefault();const secret=$("password").value;if(!secret)return;
