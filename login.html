@@ -435,6 +435,23 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     };
   }
 
+  function requestTvFullscreen() {
+    const root = document.documentElement;
+    if (document.fullscreenElement) return;
+    try {
+      if (root.requestFullscreen) {
+        const result = root.requestFullscreen({navigationUI:"hide"});
+        if (result && typeof result.catch === "function") result.catch(error => {
+          console.warn("TV fullscreen request was rejected:", error);
+        });
+      } else if (root.webkitRequestFullscreen) {
+        root.webkitRequestFullscreen();
+      }
+    } catch (error) {
+      console.warn("TV fullscreen request failed:", error);
+    }
+  }
+
   $("panel").addEventListener("submit", event => {
     event.preventDefault();
     const enteredPassword = $("password").value;
@@ -443,6 +460,9 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       $("password").focus();
       return;
     }
+    // Enter browser fullscreen during the Connect user gesture so Smart TV
+    // browsers can hide their own tabs and address controls.
+    requestTvFullscreen();
     connect(enteredPassword);
   });
   $("gamepad-option").addEventListener("click", () => $("gamepad-help").classList.toggle("hide"));
