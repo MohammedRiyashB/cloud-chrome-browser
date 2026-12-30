@@ -523,40 +523,18 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       y:Math.max(0,Math.min(1,(event.clientY-top)/height))
     };
   }
-  let mousePointer = null, mouseButton = 0;
+  let mousePointer = null, mouseButton = 0, lastPointerPoint = {x:0,y:0};
   const pressedKeys = new Set();
 
-  // The TV displays a remote desktop inside an image/video element. Keep the
-  // pointer coordinates relative to the actual rendered video, not the TV page.
-  // A visible local marker also makes pointer movement obvious on TVs whose
-  // native cursor is not included in the captured Chromium frame.
-  const remoteCursor = document.createElement("div");
-  remoteCursor.id = "remote-cursor";
-  remoteCursor.setAttribute("aria-hidden", "true");
-  Object.assign(remoteCursor.style, {
-    position:"fixed", left:"0", top:"0", width:"18px", height:"18px",
-    margin:"-2px 0 0 -2px", border:"2px solid #fff",
-    borderRadius:"50%", background:"rgba(118,185,0,.25)",
-    boxShadow:"0 1px 5px #000,0 0 0 1px #111",
-    zIndex:"2", pointerEvents:"none", display:"none"
-  });
-  document.body.appendChild(remoteCursor);
-  let cursorHideTimer = null;
-  function showRemoteCursor(event) {
-    remoteCursor.style.left = event.clientX + "px";
-    remoteCursor.style.top = event.clientY + "px";
-    remoteCursor.style.display = "block";
-    if (cursorHideTimer) clearTimeout(cursorHideTimer);
-    cursorHideTimer = setTimeout(() => { remoteCursor.style.display = "none"; }, 1800);
-  }
-
+  // Let the Samsung TV's native USB-mouse cursor remain the only visible
+  // pointer. The X11 stream is configured not to draw its stale virtual cursor.
   [jpegScreen,videoScreen].forEach(screen => {
     screen.addEventListener("pointerdown", event => {
       if (!ready) return;
       event.preventDefault();
-      showRemoteCursor(event);
       try { screen.setPointerCapture(event.pointerId); } catch (_) {}
       const point = imagePoint(event);
+      lastPointerPoint = point;
       if (event.pointerType === "touch") {
         if (touchPointer !== null) return;
         touchPointer = event.pointerId;
@@ -571,11 +549,11 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
 
     screen.addEventListener("pointermove", event => {
       if (!ready) return;
-      showRemoteCursor(event);
       const now = performance.now();
-      if (now - lastMove < 12) return;
+      if (now - lastMove < 24) return;
       lastMove = now;
       const point = imagePoint(event);
+      lastPointerPoint = point;
       if (event.pointerType === "touch") {
         if (touchPointer === event.pointerId) cmd("touch",{action:"move",...point});
       } else {
@@ -585,7 +563,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
 
     const finishPointer = (event, cancelled = false) => {
       const point = imagePoint(event);
-      if (touchPointer === event.pointerId) {
+      lastPointerPoint = point;
+      if (touchPointer === event.pointerId)
         cmd("touch",{action:cancelled ? "cancel" : "end",...point});
         touchPointer = null;
       } else if (mousePointer === event.pointerId) {
@@ -602,7 +581,6 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     screen.addEventListener("wheel", event => {
       if (!ready) return;
       event.preventDefault();
-      showRemoteCursor(event);
       const point = imagePoint(event);
       cmd("pointer",{action:"wheel",deltaX:event.deltaX,deltaY:event.deltaY,...point});
     },{passive:false});
@@ -614,7 +592,6 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     [jpegScreen,videoScreen].forEach(screen => {
       screen.addEventListener("mousemove", event => {
         if (!ready) return;
-        showRemoteCursor(event);
         cmd("pointer",{action:"move",...imagePoint(event)});
       });
       screen.addEventListener("mousedown", event => {
@@ -674,7 +651,10 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       cmd("touch",{action:"cancel",x:0,y:0});
       touchPointer = null;
     }
-    mousePointer = null;
+    if (mousePointer !== null) {
+      cmd("pointer",{action:"up",button:mouseButton,...lastPointerPoint});
+      mousePointer = null;
+    }
   }
   window.addEventListener("blur",releaseRemoteKeys);
   document.addEventListener("visibilitychange",() => {
