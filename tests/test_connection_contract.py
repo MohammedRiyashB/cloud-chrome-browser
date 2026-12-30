@@ -239,7 +239,7 @@ class ConnectionContractTests(unittest.TestCase):
         notes = ROOT / "docs" / "releases" / "v2027.1.10.md"
         self.assertTrue(notes.is_file())
         workflow = (ROOT / ".github" / "workflows" / "publish-release.yml").read_text(encoding="utf-8")
-        for marker in ("release/v2027.1.10", "contents: write", "git tag -a", "gh release create"):
+        for marker in ("release/v*.*.*", "contents: write", "git tag -a", "gh release create", "actions/attest@v4", "gh release upload"):
             self.assertIn(marker, workflow)
 
 if __name__ == "__main__":
