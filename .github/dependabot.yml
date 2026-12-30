@@ -8,6 +8,8 @@ updates:
       time: "08:00"
       timezone: Asia/Kolkata
     open-pull-requests-limit: 10
+    labels:
+      - dependencies
     commit-message:
       prefix: deps
 
@@ -19,6 +21,8 @@ updates:
       time: "08:00"
       timezone: Asia/Kolkata
     open-pull-requests-limit: 10
+    labels:
+      - github_actions
     commit-message:
       prefix: ci
 
@@ -30,5 +34,7 @@ updates:
       time: "08:00"
       timezone: Asia/Kolkata
     open-pull-requests-limit: 5
+    labels:
+      - dependencies
     commit-message:
       prefix: docker
