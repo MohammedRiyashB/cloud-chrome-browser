@@ -41,7 +41,7 @@ async def run_session(ws):
                     print("Selected stream profile:", profile, flush=True)
                     await session.start()
                     page = session.page
-                    await page.goto("https://www.google.com/", wait_until="domcontentloaded", timeout=45000)
+                    await page.goto("https://duckduckgo.com/", wait_until="domcontentloaded", timeout=45000)
                     started = True
                     await ws.send(json.dumps({"type":"agent-ready"}))
                     frame_task = asyncio.create_task(frames())
