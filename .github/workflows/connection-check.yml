@@ -23,3 +23,5 @@ jobs:
         run: python -m unittest discover -s tests -p "test_*.py" -v
       - name: Check deployed frontend JavaScript syntax
         run: python tests/check_frontend_js.py
+      - name: Build the production Render relay image
+        run: docker build --pull -t cloud-chrome-relay:ci .
