@@ -73,6 +73,9 @@ pactl set-default-sink cloudsink >>/tmp/pulse-info.log 2>&1 || true
 pactl list short sinks >/tmp/pulse-sinks.log 2>&1 || true
 echo "[startup] PulseAudio setup checked; cloudsink monitor is required by FFmpeg"
 
+# Remove stale encoders left by the previous WebSocket handler.
+pkill -TERM -x ffmpeg 2>/dev/null || true
+sleep 1
 pkill -TERM -f 'python3 /control_server.py' 2>/dev/null || true
 sleep 1
 python3 /control_server.py >/tmp/control.log 2>&1 &
