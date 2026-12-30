@@ -62,5 +62,26 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn("agent_last_seen = time.monotonic()", source)
 
 
+    def test_browser_start_failure_runs_partial_resource_cleanup(self):
+        source = (ROOT / "server.py").read_text(encoding="utf-8")
+        self.assertIn("async def _cleanup_unlocked(self):", source)
+        self.assertIn("except BaseException:", source)
+        self.assertIn("await self._cleanup_unlocked()", source)
+        self.assertIn("await process.wait()", source)
+
+    def test_relay_notifies_and_releases_viewer_after_agent_disconnect(self):
+        source = (ROOT / "relay_server.py").read_text(encoding="utf-8")
+        self.assertIn("if lost_current_agent:", source)
+        self.assertIn('"type": "error"', source)
+        self.assertIn('current_viewer.close(code=1013', source)
+
+    def test_frontend_reconnect_is_bounded_and_ignores_stale_sockets(self):
+        source = (ROOT / "login.html").read_text(encoding="utf-8")
+        self.assertIn("const socket = new WebSocket", source)
+        self.assertIn("if (ws !== socket) return", source)
+        self.assertIn("[1006, 1011, 1012, 1013]", source)
+        self.assertIn("Math.min(retryDelay * 2, 10000)", source)
+
+
 if __name__ == "__main__":
     unittest.main()
