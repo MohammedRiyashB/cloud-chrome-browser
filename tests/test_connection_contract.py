@@ -169,6 +169,14 @@ class ConnectionContractTests(unittest.TestCase):
 
 
 
+    def test_controller_resets_visual_and_pointer_state_after_disconnect(self):
+        source = (ROOT / "controller.html").read_text(encoding="utf-8")
+        self.assertIn("function resetControls(){", source)
+        self.assertIn('document.querySelectorAll("[data-button]").forEach(el => el.classList.remove("down"))', source)
+        self.assertIn("stickResetters.forEach(reset => reset())", source)
+        self.assertIn("stickResetters.push(center)", source)
+        self.assertIn("linked=false;resetControls();", source)
+
     def test_gfn_runs_in_a_chromeless_app_window_and_streams_page_only(self):
         server = (ROOT / "server.py").read_text(encoding="utf-8")
         encoder = (ROOT / "nvenc_stream.py").read_text(encoding="utf-8")
