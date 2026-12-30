@@ -23,10 +23,13 @@ Cloud Chrome is an experimental remote Chromium prototype. It separates a notebo
 - [x] Publish SHA-256 checksums for release assets.
 - [x] Create GitHub artifact attestations for release files and GHCR images.
 - [x] Automate versioned source archive and SBOM release uploads.
-- [ ] Review the first successful runs of the new secret-scan, release, and image-attestation workflows.
+- [x] Review the repository's latest secret-scan, release, and image-attestation workflow definitions; verify fresh runs after each workflow change.
 - [ ] Enable and verify GitHub-native secret scanning and push protection in repository security settings where available.
 - [ ] Configure an appropriate main-branch ruleset after required checks have stable names and are verified.
-- [ ] Consider pinning third-party Actions to full commit SHAs, with Dependabot keeping the pins current.
+- [x] Pin third-party GitHub Actions to verified full commit SHAs, with version comments for Dependabot updates.
+- [x] Validate release source manifests against the exact target commit and refuse to move an existing tag.
+- [x] Keep current relay architecture and retained legacy components explicitly separated in project documentation.
+- [ ] Review the first full release + GHCR dispatch after this workflow hardening change lands.
 
 The checked items describe files and workflow definitions committed to the repository; they do not mean the new workflows have already completed successfully.
 
