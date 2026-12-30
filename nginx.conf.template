@@ -2,30 +2,86 @@ server {
     listen ${PORT};
     server_name _;
 
-    auth_basic "Cloud Chrome";
-    auth_basic_user_file /etc/nginx/.htpasswd;
+    client_max_body_size 20m;
 
     location = /healthz {
-        auth_basic off;
+        auth_request off;
         default_type text/plain;
+        add_header Cache-Control "no-store";
         return 200 "ok";
     }
 
-    location = / {
-        return 302 /vnc.html?autoconnect=true&resize=remote&path=websockify;
+    # Plain HTML form login: avoids browser-native Basic Auth prompts on Tizen.
+    location = /login {
+        proxy_pass http://127.0.0.1:9000/login;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Content-Length $content_length;
+        proxy_set_header Content-Type $content_type;
     }
 
-    location /websockify {
+    location = /session {
+        proxy_pass http://127.0.0.1:9000/session;
+        proxy_set_header Cookie $http_cookie;
+    }
+
+    location = /browser {
+        proxy_pass http://127.0.0.1:9000/browser;
+        proxy_set_header Cookie $http_cookie;
+    }
+
+    location = /_auth {
+        internal;
+        proxy_pass http://127.0.0.1:9000/auth;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Cookie $http_cookie;
+    }
+
+    location = / {
+        root /opt/novnc;
+        try_files /login.html =404;
+        add_header Cache-Control "no-store";
+    }
+
+    location = /vnc_lite.html {
+        auth_request /_auth;
+        root /opt/novnc;
+        try_files $uri =404;
+    }
+
+    location ^~ /websockify {
+        auth_request /_auth;
         proxy_pass http://127.0.0.1:6080/websockify;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header Cookie $http_cookie;
         proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
         proxy_buffering off;
     }
 
+    location ^~ /core/ {
+        auth_request /_auth;
+        root /opt/novnc;
+        try_files $uri =404;
+    }
+
+    location ^~ /app/ {
+        auth_request /_auth;
+        root /opt/novnc;
+        try_files $uri =404;
+    }
+
+    location ^~ /vendor/ {
+        auth_request /_auth;
+        root /opt/novnc;
+        try_files $uri =404;
+    }
+
     location / {
-        root /usr/share/novnc;
-        try_files $uri $uri/ =404;
+        return 302 /;
     }
 }

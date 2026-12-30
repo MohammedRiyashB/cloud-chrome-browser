@@ -5,7 +5,7 @@ ENV DISPLAY=:0
 ENV PORT=10000
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl wget gnupg tar x11vnc xvfb fluxbox websockify nginx apache2-utils gettext-base \
+    ca-certificates curl wget gnupg tar python3 x11vnc xvfb fluxbox websockify nginx gettext-base \
     fonts-liberation fonts-noto-color-emoji dbus-x11 \
     && install -d -m 0755 /etc/apt/keyrings \
     && wget -qO- https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /etc/apt/keyrings/google-chrome.gpg \
@@ -23,7 +23,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN mkdir -p /config/chrome /run/nginx /var/log/nginx
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY start.sh /start.sh
-COPY index.html /opt/novnc/index.html
+COPY login.html /opt/novnc/login.html
+COPY auth_server.py /auth_server.py
 RUN chmod +x /start.sh
 
 EXPOSE 10000
