@@ -290,7 +290,7 @@ The relay container is also published to GitHub Container Registry:
 |---|---|
 | `v2027.1.11` | Version-pinned release image |
 | `latest` | Most recently published image |
-| `sha-<source-commit>` | Immutable tag generated from the exact release commit |
+| `sha-<commit>` | Immutable source-commit tag generated for each release |
 
 The release-specific image digest and its provenance are published with the GHCR image.
 
