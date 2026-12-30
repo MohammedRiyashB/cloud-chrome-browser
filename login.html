@@ -135,7 +135,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     <div id="logo">CLOUD <span>CHROME</span></div>
     <p>Your cloud gaming browser. Connect to your live Chromium session and continue on the big screen.</p>
     <label for="password">ACCESS PASSWORD</label>
-    <input id="password" type="password" placeholder="Enter access password" autocomplete="current-password" required>
+    <input id="password" type="password" placeholder="Enter access password" autocomplete="current-password" autocapitalize="off" spellcheck="false">
     <label for="profile">STREAM PROFILE</label>
     <select id="profile">
       <option value="720p60" selected>720p · 60 FPS — Balanced</option>
@@ -276,6 +276,14 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   });
 
   function connect(password, automatic = false) {
+    if (!password) {
+      $("login").classList.remove("hide");
+      $("error").textContent = "Enter the access password to connect.";
+      $("password").focus();
+      return;
+    }
+    // Keep the password visible in the form when reconnecting or returning from an error.
+    $("password").value = password;
     if (!automatic) {
       lastPassword = password;
       retryDelay = 1000;
@@ -382,7 +390,16 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     };
   }
 
-  $("panel").addEventListener("submit", event => { event.preventDefault(); connect($("password").value); });
+  $("panel").addEventListener("submit", event => {
+    event.preventDefault();
+    const enteredPassword = $("password").value;
+    if (!enteredPassword) {
+      $("error").textContent = "Enter the access password to connect.";
+      $("password").focus();
+      return;
+    }
+    connect(enteredPassword);
+  });
   $("gamepad-option").addEventListener("click", () => $("gamepad-help").classList.toggle("hide"));
   $("sound").addEventListener("click", () => {
     videoScreen.muted = !videoScreen.muted;
