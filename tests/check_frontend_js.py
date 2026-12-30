@@ -31,7 +31,25 @@ def main():
                         f"{result.stdout}{result.stderr}"
                     )
                 checked += 1
-    print(f"JavaScript syntax check passed: {checked} scripts across {len(FILES)} deployed pages")
+        server_source = (ROOT / "server.py").read_text(encoding="utf-8")
+        match = re.search(r'GAMEPAD_SCRIPT\s*=\s*r"""([\s\S]*?)"""', server_source)
+        if not match:
+            raise SystemExit("server.py: GAMEPAD_SCRIPT was not found")
+        candidate = temp / "server-gamepad.js"
+        candidate.write_text(match.group(1), encoding="utf-8")
+        result = subprocess.run(
+            ["node", "--check", str(candidate)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode:
+            raise SystemExit(
+                f"JavaScript syntax error in server.py GAMEPAD_SCRIPT:\n"
+                f"{result.stdout}{result.stderr}"
+            )
+        checked += 1
+    print(f"JavaScript syntax check passed: {checked} scripts across the two pages and injected gamepad")
 
 
 if __name__ == "__main__":
