@@ -43,13 +43,51 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
 #pair-pin span{font-size:9px;color:#e1e8d9;letter-spacing:.12em}
 .hide{display:none!important}
 @media(max-width:520px){#panel{padding:20px}#logo{font-size:22px}}
+
+#tv-keyboard{width:min(900px,98vw);bottom:8px;padding:10px;background:#10170ff5;max-height:70dvh}
+#tv-key-layout{gap:7px}
+.tv-key-row{gap:5px}
+.tv-key{min-height:46px;font-size:clamp(13px,2.1vw,19px);border-radius:8px}
+.tv-key.wide{flex:1.7}
+.tv-key.space{flex:4}
+#tv-symbol-row{display:none}
+#tv-keyboard.symbols #tv-symbol-row{display:flex}
+#tv-keyboard.upper .letter{text-transform:uppercase}
+#tv-keyboard .tv-key:focus{outline:3px solid #d1ff91;outline-offset:1px;background:#496a31}
+@media(max-height:520px){#tv-keyboard{max-height:82dvh;padding:6px}.tv-key{min-height:34px}.tv-key-row{gap:3px}}
 </style>
 </head>
 <body>
 <main id="stage">
   <img id="screen" alt="Remote cloud browser" tabindex="0">
   <div id="pair-pin"><span>PHONE GAMEPAD · ENTER THIS PIN</span><strong id="pair-code">------</strong></div>
-  <div id="bar"><span id="status">Disconnected</span><button id="keyboard-toggle" type="button">⌨ KEYBOARD</button><button id="full" type="button">⛶</button></div>\n  <form id="tv-keyboard" autocomplete="off"><div id="tv-keyboard-head"><input id="tv-text" type="text" readonly placeholder="Use the buttons below to type…"><button id="tv-send" type="submit">SEND</button><button id="tv-close" type="button">×</button></div><div id="tv-key-layout"><div class="tv-key-row"><button class="tv-key" type="button" data-key="1">1</button><button class="tv-key" type="button" data-key="2">2</button><button class="tv-key" type="button" data-key="3">3</button><button class="tv-key" type="button" data-key="4">4</button><button class="tv-key" type="button" data-key="5">5</button><button class="tv-key" type="button" data-key="6">6</button><button class="tv-key" type="button" data-key="7">7</button><button class="tv-key" type="button" data-key="8">8</button><button class="tv-key" type="button" data-key="9">9</button><button class="tv-key" type="button" data-key="0">0</button></div><div class="tv-key-row"><button class="tv-key" type="button" data-key="Q">Q</button><button class="tv-key" type="button" data-key="W">W</button><button class="tv-key" type="button" data-key="E">E</button><button class="tv-key" type="button" data-key="R">R</button><button class="tv-key" type="button" data-key="T">T</button><button class="tv-key" type="button" data-key="Y">Y</button><button class="tv-key" type="button" data-key="U">U</button><button class="tv-key" type="button" data-key="I">I</button><button class="tv-key" type="button" data-key="O">O</button><button class="tv-key" type="button" data-key="P">P</button></div><div class="tv-key-row"><button class="tv-key wide" type="button" data-key="shift">⇧</button><button class="tv-key" type="button" data-key="A">A</button><button class="tv-key" type="button" data-key="S">S</button><button class="tv-key" type="button" data-key="D">D</button><button class="tv-key" type="button" data-key="F">F</button><button class="tv-key" type="button" data-key="G">G</button><button class="tv-key" type="button" data-key="H">H</button><button class="tv-key" type="button" data-key="J">J</button><button class="tv-key" type="button" data-key="K">K</button><button class="tv-key" type="button" data-key="L">L</button></div><div class="tv-key-row"><button class="tv-key" type="button" data-key="Z">Z</button><button class="tv-key" type="button" data-key="X">X</button><button class="tv-key" type="button" data-key="C">C</button><button class="tv-key" type="button" data-key="V">V</button><button class="tv-key" type="button" data-key="B">B</button><button class="tv-key" type="button" data-key="N">N</button><button class="tv-key" type="button" data-key="M">M</button><button class="tv-key wide" type="button" data-key="backspace">⌫</button></div><div class="tv-key-row"><button class="tv-key wide" type="button" data-key="clear">CLEAR</button><button class="tv-key space" type="button" data-key=" ">SPACE</button><button class="tv-key wide" type="button" data-key=".">.</button><button class="tv-key wide" type="button" data-key="-">-</button></div></div></form>
+  <div id="bar"><span id="status">Disconnected</span><button id="keyboard-toggle" type="button">⌨ KEYBOARD</button><button id="full" type="button">⛶</button></div>\n  <form id="tv-keyboard" autocomplete="off">
+  <div id="tv-keyboard-head">
+    <input id="tv-text" type="text" readonly placeholder="Type a website, email or search…">
+    <button id="tv-send" type="submit">ENTER</button>
+    <button id="tv-close" type="button">CLOSE</button>
+  </div>
+  <div id="tv-key-layout">
+    <div class="tv-key-row">
+      <button class="tv-key" type="button" data-key="1">1</button><button class="tv-key" type="button" data-key="2">2</button><button class="tv-key" type="button" data-key="3">3</button><button class="tv-key" type="button" data-key="4">4</button><button class="tv-key" type="button" data-key="5">5</button><button class="tv-key" type="button" data-key="6">6</button><button class="tv-key" type="button" data-key="7">7</button><button class="tv-key" type="button" data-key="8">8</button><button class="tv-key" type="button" data-key="9">9</button><button class="tv-key" type="button" data-key="0">0</button>
+    </div>
+    <div class="tv-key-row">
+      <button class="tv-key letter" type="button" data-key="q">q</button><button class="tv-key letter" type="button" data-key="w">w</button><button class="tv-key letter" type="button" data-key="e">e</button><button class="tv-key letter" type="button" data-key="r">r</button><button class="tv-key letter" type="button" data-key="t">t</button><button class="tv-key letter" type="button" data-key="y">y</button><button class="tv-key letter" type="button" data-key="u">u</button><button class="tv-key letter" type="button" data-key="i">i</button><button class="tv-key letter" type="button" data-key="o">o</button><button class="tv-key letter" type="button" data-key="p">p</button>
+    </div>
+    <div class="tv-key-row">
+      <button class="tv-key letter" type="button" data-key="a">a</button><button class="tv-key letter" type="button" data-key="s">s</button><button class="tv-key letter" type="button" data-key="d">d</button><button class="tv-key letter" type="button" data-key="f">f</button><button class="tv-key letter" type="button" data-key="g">g</button><button class="tv-key letter" type="button" data-key="h">h</button><button class="tv-key letter" type="button" data-key="j">j</button><button class="tv-key letter" type="button" data-key="k">k</button><button class="tv-key letter" type="button" data-key="l">l</button>
+    </div>
+    <div class="tv-key-row">
+      <button class="tv-key wide" type="button" data-action="shift">⇧ SHIFT</button><button class="tv-key letter" type="button" data-key="z">z</button><button class="tv-key letter" type="button" data-key="x">x</button><button class="tv-key letter" type="button" data-key="c">c</button><button class="tv-key letter" type="button" data-key="v">v</button><button class="tv-key letter" type="button" data-key="b">b</button><button class="tv-key letter" type="button" data-key="n">n</button><button class="tv-key letter" type="button" data-key="m">m</button><button class="tv-key wide" type="button" data-action="backspace">⌫</button>
+    </div>
+    <div class="tv-key-row">
+      <button class="tv-key wide" type="button" data-action="symbols">?123</button><button class="tv-key" type="button" data-key="@">@</button><button class="tv-key" type="button" data-key=".">.</button><button class="tv-key" type="button" data-key=",">,</button><button class="tv-key" type="button" data-key="-">-</button><button class="tv-key" type="button" data-key="_">_</button><button class="tv-key space" type="button" data-key=" ">SPACE</button><button class="tv-key wide" type="button" data-action="clear">CLEAR</button>
+    </div>
+    <div class="tv-key-row" id="tv-symbol-row">
+      <button class="tv-key" type="button" data-key="/">/</button><button class="tv-key" type="button" data-key=":">:</button><button class="tv-key" type="button" data-key=";">;</button><button class="tv-key" type="button" data-key="?">?</button><button class="tv-key" type="button" data-key="!">!</button><button class="tv-key" type="button" data-key="#">#</button><button class="tv-key" type="button" data-key="&amp;">&amp;</button><button class="tv-key" type="button" data-key="+">+</button><button class="tv-key" type="button" data-key="=">=</button><button class="tv-key" type="button" data-key="'">'</button><button class="tv-key" type="button" data-key='"'>"</button>
+    </div>
+  </div>
+</form>
 </main>
 
 <section id="login">
@@ -137,18 +175,28 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     if(first)first.focus({preventScroll:true});
   });
   $("tv-close").addEventListener("click",closeKeyboard);
-  keyboard.querySelectorAll("[data-key]").forEach(button=>button.addEventListener("click",()=>{
+  let upperCase=false;
+  keyboard.querySelectorAll("[data-key],[data-action]").forEach(button=>button.addEventListener("click",()=>{
+    const action=button.dataset.action;
     const key=button.dataset.key;
-    if(key==="clear")tvText.value="";
-    else if(key==="backspace")tvText.value=tvText.value.slice(0,-1);
-    else if(key==="shift")return;
-    else tvText.value+=key;
+    if(action==="clear") tvText.value="";
+    else if(action==="backspace") tvText.value=tvText.value.slice(0,-1);
+    else if(action==="shift"){
+      upperCase=!upperCase;
+      keyboard.classList.toggle("upper",upperCase);
+      button.classList.toggle("active",upperCase);
+    } else if(action==="symbols"){
+      keyboard.classList.toggle("symbols");
+      button.textContent=keyboard.classList.contains("symbols")?"ABC":"?123";
+    } else if(typeof key==="string"){
+      tvText.value+= key.length===1 && /[a-z]/i.test(key) ? (upperCase?key.toUpperCase():key.toLowerCase()) : key;
+    }
     tvText.scrollLeft=tvText.scrollWidth;
   }));
   keyboard.addEventListener("submit",e=>{
     e.preventDefault();
     const value=tvText.value;
-    if(value && ready){cmd("text",{text:value});tvText.value="";}
+    if(value && ready){cmd("text",{text:value});tvText.value="";closeKeyboard();}
   });
   keyboard.addEventListener("keydown",e=>{
     if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeKeyboard();}
