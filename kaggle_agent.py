@@ -75,7 +75,8 @@ async def h264_stream(ws, profile, audio_requested):
     await send_json(ws, {
         "type":"stream-config", "mode":"mse", "mime":encoder.mime,
         "encoder":"NVIDIA T4 H.264 NVENC", "capture":encoder.capture_mode,
-        "audio":encoder.audio_enabled, "bitrate":encoder.bitrate
+        "audio":encoder.audio_enabled, "bitrate":encoder.bitrate,
+        "profile":profile["profile"]
     })
 
     async def feed_frames():
@@ -130,7 +131,7 @@ async def stream_session(ws, profile_name, video_mode, audio_mode):
         else:
             print("[nvenc] not requested or unavailable; using JPEG fallback",flush=True)
         await session.start_screencast()
-        await send_json(ws,{"type":"stream-config","mode":"jpeg","encoder":"JPEG fallback"})
+        await send_json(ws,{"type":"stream-config","mode":"jpeg","encoder":"JPEG fallback","profile":profile["profile"]})
         await jpeg_stream(ws)
     except asyncio.CancelledError:
         raise
@@ -146,6 +147,9 @@ async def run_session(ws):
     await send_json(ws,{"type":"agent-ready"})
     started = False
     stream_task = None
+    profile_name = "720p60"
+    video_mode = "jpeg"
+    audio_mode = False
 
     async def heartbeat():
         while True:
@@ -172,14 +176,30 @@ async def run_session(ws):
             kind = msg.get("type")
             if kind == "start" and not started:
                 started = True
+                profile_name = msg.get("profile","720p60")
+                video_mode = msg.get("videoMode","jpeg")
+                audio_mode = bool(msg.get("audioMode",False))
                 stream_task = asyncio.create_task(
-                    stream_session(
-                        ws,msg.get("profile","720p60"),
-                        msg.get("videoMode","jpeg"),msg.get("audioMode",False)
-                    ),
+                    stream_session(ws,profile_name,video_mode,audio_mode),
                     name="cloud-chrome-stream",
                 )
                 stream_task.add_done_callback(stream_finished)
+            elif kind == "quality" and started:
+                requested = str(msg.get("profile","")).lower()
+                if requested in ("720p30","720p60") and requested != profile_name:
+                    previous_task = stream_task
+                    stream_task = None
+                    if previous_task is not None:
+                        previous_task.cancel()
+                        await asyncio.gather(previous_task,return_exceptions=True)
+                    await session.stop_screencast()
+                    profile_name = requested
+                    print("[agent] adaptive stream profile:",profile_name,flush=True)
+                    stream_task = asyncio.create_task(
+                        stream_session(ws,profile_name,video_mode,audio_mode),
+                        name="cloud-chrome-stream",
+                    )
+                    stream_task.add_done_callback(stream_finished)
             elif kind == "stop":
                 if stream_task:
                     if not stream_task.done():
@@ -190,6 +210,12 @@ async def run_session(ws):
                 started = False
             elif kind == "command" and started:
                 result = await session.command(msg)
+                if msg.get("command") == "gamepad" and msg.get("ack"):
+                    await send_json(ws,{
+                        "type":"gamepad-ack",
+                        "seq":msg.get("seq"),
+                        "client_ts":msg.get("client_ts")
+                    })
                 if session.stream_cdp is not None and session.stream_page is not session.page:
                     await session.start_screencast()
                 if msg.get("command") not in ("gamepad","pointer","touch","keydown","keyup","text"):
