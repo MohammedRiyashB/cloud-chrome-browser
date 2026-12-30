@@ -7,7 +7,12 @@
 - Updated the relay container to the Python 3.15.3 slim Bookworm image.
 - Added a dedicated test requirements file and updated HTTPX to 0.29.0.
 - Expanded validation to Python 3.12 and 3.15, use Node.js 24, and verify the notebook-agent dependency set.
-- Removed the unavailable Dependabot `dependencies` label so update PRs no longer emit label-creation warnings.
+- Restored the Dependabot `dependencies` and `github_actions` labels after confirming both repository labels exist; the configuration matches the repository label set.
+- Pinned all external GitHub Actions to verified full commit SHAs, retaining version comments so Dependabot can maintain the pins.
+- Locked release publishing to a manifest-recorded commit SHA, added immutable-tag mismatch checks, source metadata, and automatic GHCR workflow dispatch.
+- Added regression tests for release-manifest parsing, action pinning, legacy login rate limiting, and legacy control-input validation.
+- Hardened the legacy authentication and control services with bounded login failures, strict message validation, command throttling, bounded subprocess concurrency, and timeout cleanup.
+- Kept legacy standalone components explicitly separate from the current Render relay deployment.
 
 ## [v2027.1.10] — 2026-12-30
 

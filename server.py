@@ -381,7 +381,7 @@ class BrowserSession:
                         print("[browser] ignoring non-GeForce NOW START_URL; locked to GeForce NOW", flush=True)
 
                 args = [
-                    "--no-sandbox","--disable-dev-shm-usage","--no-first-run",
+                    "--disable-dev-shm-usage","--no-first-run",
                     "--no-default-browser-check","--disable-background-networking",
                     "--disable-background-timer-throttling","--disable-renderer-backgrounding",
                     "--disable-backgrounding-occluded-windows","--disable-extensions",
@@ -400,6 +400,17 @@ class BrowserSession:
                     "--media-cache-size=67108864",
                     "--renderer-process-limit=4"
                 ]
+                # Chromium's sandbox works for non-root processes. Notebook runtimes
+                # commonly run as root, where Chromium refuses to start with its
+                # sandbox enabled; keep the exception explicit and visible.
+                if getattr(os, "geteuid", lambda: 1)() == 0:
+                    args.insert(0, "--no-sandbox")
+                    print(
+                        "[security] Chromium sandbox disabled because the agent runs as root.",
+                        flush=True,
+                    )
+                else:
+                    print("[security] Chromium sandbox remains enabled for non-root execution.", flush=True)
                 if hardware_gpu:
                     args += ["--ignore-gpu-blocklist", "--enable-gpu-rasterization"]
                 else:

@@ -57,15 +57,18 @@ flowchart LR
 | `kaggle_agent.py` | Authenticated notebook agent, streaming loop, and reconnect logic. |
 | `server.py` | Playwright Chromium lifecycle, browser commands, input, and browser Gamepad API emulation. |
 | `nvenc_stream.py` | FFmpeg H.264 NVENC capability probe and streaming path. |
-| `tests/` | Contract, integration, and JavaScript syntax checks. |
-| `.github/workflows/` | Continuous integration and release automation. |
+| `scripts/release_target.py` | Strict parser for release target commit manifests. |
+| `tests/` | Relay, release-manifest, legacy-hardening, and JavaScript syntax checks. |
+| `.github/workflows/` | Static checks, relay integration, secret scanning, source release, and GHCR publishing. |
+
+The repository also retains a separate legacy group: `auth_server.py`, `control_server.py`, `viewer.html`, `start.sh`, and `nginx.conf.template`. These are not deployed by the current Dockerfile. In particular, `viewer.html` expects the obsolete `/stream` endpoint; the active relay uses `/ws`. Do not treat the legacy group as a supported deployment without dedicated end-to-end tests.
 
 ## 🧰 Development setup
 
 ### Prerequisites
 
-- Git and Python 3.12.
-- Node.js for the inline JavaScript syntax check.
+- Git and Python 3.12 or 3.15; CI validates both versions.
+- Node.js 24 for the inline JavaScript syntax checks.
 - FFmpeg, Xvfb, PulseAudio, and xdotool when running the notebook browser agent locally.
 - Docker only when building or testing the relay container.
 
@@ -111,7 +114,13 @@ Build the relay container when your change affects relay packaging or runtime de
 docker build -t cloud-chrome-relay:dev .
 ```
 
-> **CI note:** The current `ci.yml` workflow compiles the core Python modules and validates embedded browser JavaScript with Node.js. Run the unit and integration test command locally as well; do not assume that a green CI run executed every test.
+> **CI workflow map:**
+ >
+ > - `.github/workflows/ci.yml` compiles the core modules on Python 3.12 and 3.15, validates embedded TV/controller JavaScript with Node.js 24, and installs/checks the pinned notebook-agent dependency set.
+ > - `.github/workflows/connection-check.yml` is a separate test job: it installs relay/test dependencies, runs `pip check`, compiles the repository, runs the Python unit and integration suite on Python 3.12 and 3.15, validates frontend JavaScript, and builds the production Docker image on Python 3.15.
+ > - `.github/workflows/secret-scan.yml` checks repository history and incoming changes with Gitleaks.
+ >
+ > A green `ci.yml` run alone is not evidence that the relay integration suite or Docker image build ran; check the separate Connection integrity workflow too.
 
 ## 🔁 Recommended contribution workflow
 

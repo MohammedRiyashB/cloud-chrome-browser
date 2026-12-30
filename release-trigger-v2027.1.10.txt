@@ -1,2 +1,6 @@
 Release trigger for v2027.1.10.
-Target main commit: a53cc91ea922b4ecb8e1b62adf088126e676c19e
+Target commit: 1336ecb7548e0a482feabe48935a109b0ab4ec31
+Original requested main commit: a53cc91ea922b4ecb8e1b62adf088126e676c19e
+
+Integrity note: the published immutable v2027.1.10 tag resolves to Target commit.
+The original requested SHA is retained for audit history. Do not move or recreate the published tag.
