@@ -191,7 +191,7 @@ class BrowserSession:
                     capture_output=True, text=True, timeout=5, check=False
                 )
                 if probe.returncode == 0:
-                    gpu_detail = probe.stdout.strip().replace("\\n", "; ")
+                    gpu_detail = probe.stdout.strip().replace("\n", "; ")
             except Exception:
                 pass
             has_render_node = os.path.exists("/dev/dri/renderD128")
@@ -249,7 +249,6 @@ class BrowserSession:
             await self.context.add_init_script(script=GAMEPAD_SCRIPT)
             self.context.on("page",self._page_opened)
             self.current = await self.context.new_page()
-            self._attach_page_diagnostics(self.current)
             start_url = os.getenv("START_URL", "https://play.geforcenow.com/").strip()
             print("[browser] opening:", start_url, flush=True)
             await self.current.goto(start_url, wait_until="domcontentloaded", timeout=60000)
