@@ -154,11 +154,11 @@ async def agent_socket(ws: WebSocket):
                     await frame_queue.put(message["bytes"])
                 else:
                     # JPEG frames are independent: retain only the newest frame.
-                    if frame_queue.full():
+                    while not frame_queue.empty():
                         try:
                             frame_queue.get_nowait()
                         except asyncio.QueueEmpty:
-                            pass
+                            break
                     try:
                         frame_queue.put_nowait(message["bytes"])
                     except asyncio.QueueFull:
