@@ -1,6 +1,7 @@
 import asyncio, hmac, json, os, secrets, time
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
+from starlette.websockets import WebSocketState
 
 app = FastAPI(docs_url=None, redoc_url=None)
 SECRET = os.getenv("RELAY_SECRET", "")
@@ -16,6 +17,8 @@ controller_lock = asyncio.Lock()
 agent_send_lock = asyncio.Lock()
 viewer_send_lock = asyncio.Lock()
 agent_ready = asyncio.Event()
+agent_last_seen = 0.0
+AGENT_STALE_SECONDS = max(15, int(os.getenv("AGENT_STALE_SECONDS", "30")))
 pin_attempts = {}
 
 async def send_agent(payload):
@@ -90,6 +93,7 @@ async def health():
         "browser_password_configured": bool(BROWSER_PASSWORD),
         "agent_connected": agent is not None,
         "agent_ready": agent_ready.is_set(),
+        "agent_age_seconds": None if not agent_last_seen else round(max(0.0, time.monotonic() - agent_last_seen), 1),
         "viewer_connected": viewer is not None,
         "controller_connected": controller is not None,
         "pairing_active": bool(pair_pin and time.time() < pair_expires)
@@ -105,26 +109,61 @@ async def controller_home():
 
 @app.websocket("/agent")
 async def agent_socket(ws: WebSocket):
-    global agent
+    global agent, agent_last_seen
     await ws.accept()
     forward_task = None
+    registered = False
     frame_queue = asyncio.Queue(maxsize=8)
     stream_mode = "jpeg"
     try:
         auth = await asyncio.wait_for(ws.receive_json(), timeout=15)
         supplied = str(auth.get("secret", "")) if isinstance(auth, dict) else ""
         if not SECRET or not hmac.compare_digest(supplied, SECRET):
-            await ws.close(code=1008, reason="Invalid agent secret")
-            return
-        async with agent_lock:
-            old = agent
-            agent = ws
-            agent_ready.clear()
-        if old and old is not ws:
+            print("[relay] rejected agent authentication: secret mismatch", flush=True)
             try:
-                await old.close(code=4001)
+                await ws.send_json({
+                    "type": "agent-error",
+                    "message": "Render relay rejected the agent: RELAY_SECRET does not match."
+                })
             except Exception:
                 pass
+            await ws.close(code=1008, reason="Invalid agent secret")
+            return
+
+        old = None
+        busy = False
+        async with agent_lock:
+            current = agent
+            age = (time.monotonic() - agent_last_seen) if agent_last_seen else float("inf")
+            if current is not None and current is not ws and age < AGENT_STALE_SECONDS:
+                busy = True
+            else:
+                old = current
+                agent = ws
+                agent_last_seen = time.monotonic()
+                agent_ready.clear()
+                registered = True
+
+        if busy:
+            print("[relay] rejected competing agent; active connection age:", round(age, 1), "seconds", flush=True)
+            try:
+                await ws.send_json({
+                    "type": "agent-error",
+                    "message": "Another Cloud Chrome agent is already connected. Stop the old Colab/Kaggle agent first."
+                })
+            except Exception:
+                pass
+            await ws.close(code=4009, reason="Agent already connected")
+            return
+
+        if old and old is not ws:
+            try:
+                await old.close(code=4001, reason="Stale agent connection replaced")
+            except Exception:
+                pass
+
+        remote = ws.client.host if ws.client else "unknown"
+        print("[relay] agent authenticated from", remote, flush=True)
         await ws.send_json({"type": "agent-authenticated"})
 
         async def forward_latest_frames():
@@ -140,15 +179,17 @@ async def agent_socket(ws: WebSocket):
                 except Exception as exc:
                     print("[relay] frame forwarding:", str(exc)[:140], flush=True)
 
-        forward_task = asyncio.create_task(forward_latest_frames())
+        forward_task = asyncio.create_task(forward_latest_frames(), name="relay-frame-forwarder")
         while True:
             message = await ws.receive()
             if message.get("type") == "websocket.disconnect":
                 break
-            current = viewer
-            if current is None:
-                continue
+            agent_last_seen = time.monotonic()
+
+            # Control/status messages must be processed even before a TV viewer connects.
             if message.get("bytes") is not None:
+                if viewer is None:
+                    continue
                 if stream_mode == "mse":
                     # H.264/MP4 chunks are ordered media data: never drop arbitrary chunks.
                     await frame_queue.put(message["bytes"])
@@ -168,32 +209,43 @@ async def agent_socket(ws: WebSocket):
                     payload = json.loads(message["text"])
                 except Exception:
                     continue
-                if payload.get("type") == "agent-ready":
+                kind = payload.get("type")
+                if kind == "agent-ready":
                     agent_ready.set()
-                elif payload.get("type") == "stream-config":
+                    print("[relay] agent control channel ready", flush=True)
+                elif kind == "stream-config":
                     stream_mode = "mse" if payload.get("mode") == "mse" else "jpeg"
+                    print("[relay] stream configured:", stream_mode, flush=True)
                     while not frame_queue.empty():
                         try:
                             frame_queue.get_nowait()
                         except asyncio.QueueEmpty:
                             break
                     await send_viewer(payload)
-                elif payload.get("type") in ("agent-error", "status"):
+                elif kind in ("agent-error", "status"):
+                    if kind == "agent-error":
+                        print("[relay] agent reported:", str(payload.get("message", ""))[:220], flush=True)
                     await send_viewer(payload)
+                elif kind == "heartbeat":
+                    pass
     except (WebSocketDisconnect, asyncio.TimeoutError):
         pass
     except Exception as exc:
-        print("[agent]", repr(exc)[:200], flush=True)
+        print("[agent]", repr(exc)[:220], flush=True)
     finally:
         if forward_task is not None:
             forward_task.cancel()
             await asyncio.gather(forward_task, return_exceptions=True)
-        async with agent_lock:
-            if agent is ws:
-                agent = None
-                agent_ready.clear()
+        if registered:
+            async with agent_lock:
+                if agent is ws:
+                    agent = None
+                    agent_last_seen = 0.0
+                    agent_ready.clear()
+        # The old connection may already have been closed during stale-agent takeover.
         try:
-            await ws.close()
+            if ws.application_state == WebSocketState.CONNECTED:
+                await ws.close()
         except Exception:
             pass
 
@@ -206,12 +258,29 @@ async def client_socket(ws: WebSocket):
         auth = await asyncio.wait_for(ws.receive_json(), timeout=20)
         supplied = str(auth.get("password", "")) if isinstance(auth, dict) else ""
         if not BROWSER_PASSWORD or not hmac.compare_digest(supplied, BROWSER_PASSWORD):
+            print("[viewer] rejected login: invalid browser password", flush=True)
             await ws.send_json({"type": "error", "message": "Incorrect access password or gateway not configured."})
             await ws.close(code=1008)
             return
         current_agent = agent
         if current_agent is None:
-            await ws.send_json({"type": "error", "message": "Kaggle agent is offline. Start the Kaggle notebook agent and reconnect."})
+            print("[viewer] login blocked: no agent connected", flush=True)
+            await ws.send_json({"type": "error", "message": "Cloud Chrome agent is offline. Start the Colab notebook agent and reconnect."})
+            await ws.close(code=1013)
+            return
+        if not agent_ready.is_set():
+            try:
+                await asyncio.wait_for(agent_ready.wait(), timeout=10)
+            except asyncio.TimeoutError:
+                print("[viewer] login blocked: agent control handshake timed out", flush=True)
+                await ws.send_json({
+                    "type": "error",
+                    "message": "Cloud Chrome agent connected but did not complete its control-channel handshake. Check the Colab agent output."
+                })
+                await ws.close(code=1013)
+                return
+        if agent is not current_agent or not agent_ready.is_set():
+            await ws.send_json({"type": "error", "message": "Cloud Chrome agent connection changed. Reconnect once the notebook agent is ready."})
             await ws.close(code=1013)
             return
 
@@ -241,6 +310,7 @@ async def client_socket(ws: WebSocket):
                 "axes": [0, 0, 0, 0], "buttons": [0] * 17
             })
 
+        print("[viewer] TV client authenticated; preparing browser session", flush=True)
         profile = str(auth.get("profile", "720p60")).lower()
         allowed_profiles = (
             "720p60", "720p120", "1080p30", "1080p60",
@@ -250,10 +320,15 @@ async def client_socket(ws: WebSocket):
             profile = "720p60"
         video_mode = "mse" if auth.get("videoMode") == "mse" else "jpeg"
         audio_mode = bool(auth.get("audioMode")) and video_mode == "mse"
-        await send_agent({
+        started = await send_agent({
             "type": "start", "profile": profile,
             "videoMode": video_mode, "audioMode": audio_mode
         })
+        if not started:
+            print("[viewer] failed to deliver browser start command to agent", flush=True)
+            await send_client(ws, {"type": "error", "message": "Could not send browser start command to the Cloud Chrome agent. Check the agent connection and reconnect."})
+            await ws.close(code=1013)
+            return
         await send_client(ws, {
             "type": "pairing",
             "pin": pair_pin,
@@ -261,7 +336,8 @@ async def client_socket(ws: WebSocket):
             "expires_in": 21600,
             "profile": profile
         })
-        await send_client(ws, {"type": "progress", "message": "Starting Kaggle Chromium…"})
+        print("[viewer] browser start command delivered; profile:", profile, "video mode:", video_mode, flush=True)
+        await send_client(ws, {"type": "progress", "message": "Starting Cloud Chrome browser…"})
         while True:
             message = await ws.receive_json()
             if message.get("type") == "command":

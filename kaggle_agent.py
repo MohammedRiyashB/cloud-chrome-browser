@@ -14,8 +14,16 @@ RENDER_URL = os.environ["RENDER_URL"].rstrip("/")
 RELAY_SECRET = os.environ["RELAY_SECRET"]
 
 
+SEND_LOCK = asyncio.Lock()
+
+
+async def send_packet(ws, payload):
+    async with SEND_LOCK:
+        await ws.send(payload)
+
+
 async def send_json(ws, payload):
-    await ws.send(json.dumps(payload, separators=(",", ":")))
+    await send_packet(ws, json.dumps(payload, separators=(",", ":")))
 
 
 async def jpeg_stream(ws):
@@ -25,17 +33,17 @@ async def jpeg_stream(ws):
             if session.stream_cdp is not None:
                 encoded = await asyncio.wait_for(session.next_screencast_frame(), timeout=2.0)
                 if encoded:
-                    await ws.send(base64.b64decode(encoded))
+                    await send_packet(ws, base64.b64decode(encoded))
             else:
                 page = session.page
                 if page and not page.is_closed():
-                    await ws.send(await page.screenshot(type="jpeg", quality=server.QUALITY, timeout=5000))
+                    await send_packet(ws, await page.screenshot(type="jpeg", quality=server.QUALITY, timeout=5000))
                 await asyncio.sleep(1.0 / max(2, min(60, server.FPS)))
         except asyncio.TimeoutError:
             page = session.page
             if page and not page.is_closed():
                 try:
-                    await ws.send(await page.screenshot(type="jpeg", quality=server.QUALITY, timeout=5000))
+                    await send_packet(ws, await page.screenshot(type="jpeg", quality=server.QUALITY, timeout=5000))
                 except Exception:
                     pass
         except asyncio.CancelledError:
@@ -77,7 +85,7 @@ async def h264_stream(ws, profile, audio_requested):
 
     async def send_encoded():
         async for chunk in encoder.read_chunks():
-            await ws.send(chunk)
+            await send_packet(ws, chunk)
         raise RuntimeError("FFmpeg NVENC output ended unexpectedly")
 
     tasks = [asyncio.create_task(send_encoded(),name="nvenc-mp4-output")]
@@ -153,7 +161,6 @@ async def run_session(ws):
                     ),
                     name="cloud-chrome-stream",
                 )
-                await send_json(ws,{"type":"agent-ready"})
             elif kind == "stop" and started:
                 if stream_task:
                     stream_task.cancel()
@@ -177,23 +184,43 @@ async def run_session(ws):
 
 
 async def main():
-    uri = RENDER_URL.replace("https://","wss://").replace("http://","ws://") + "/agent"
+    uri = RENDER_URL.replace("https://", "wss://").replace("http://", "ws://") + "/agent"
     delay = 2
     while True:
         try:
             async with websockets.connect(
-                uri,max_size=32*1024*1024,max_queue=1,
-                write_limit=256*1024,compression=None,
-                ping_interval=15,ping_timeout=20,
+                uri,
+                max_size=32 * 1024 * 1024,
+                max_queue=1,
+                write_limit=256 * 1024,
+                compression=None,
+                ping_interval=15,
+                ping_timeout=20,
+                open_timeout=15,
+                close_timeout=5,
             ) as ws:
-                await ws.send(json.dumps({"secret":RELAY_SECRET}))
-                print("Authenticated to Render relay",flush=True)
+                await send_json(ws, {"secret": RELAY_SECRET})
+                try:
+                    raw_ack = await asyncio.wait_for(ws.recv(), timeout=12)
+                except asyncio.TimeoutError as exc:
+                    raise RuntimeError("Render relay did not confirm the agent handshake within 12 seconds") from exc
+                if isinstance(raw_ack, bytes):
+                    raise RuntimeError("Render relay returned an invalid binary authentication response")
+                try:
+                    ack = json.loads(raw_ack)
+                except Exception as exc:
+                    raise RuntimeError("Render relay returned an invalid authentication response") from exc
+                if ack.get("type") != "agent-authenticated":
+                    raise RuntimeError(ack.get("message") or "Render relay rejected the Cloud Chrome agent")
+                print("Authenticated to Render relay; control channel ready", flush=True)
                 delay = 2
                 await run_session(ws)
+        except asyncio.CancelledError:
+            raise
         except Exception as exc:
-            print("Relay connection lost:",str(exc)[:200],flush=True)
+            print("Relay connection failed:", str(exc)[:240], flush=True)
         await asyncio.sleep(delay)
-        delay = min(delay*2,30)
+        delay = min(delay * 2, 30)
 
 
 if __name__ == "__main__":
