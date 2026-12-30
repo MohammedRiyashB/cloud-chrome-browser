@@ -64,7 +64,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/browser"):
             if self.valid_session():
                 self.send_response(302)
-                self.send_header("Location", "/vnc_lite.html?encrypt=1&path=websockify&scale=true&title=Cloud%20Chrome")
+                self.send_header("Location", "/vnc_lite.html?v=tv-fix-20261230-2&encrypt=1&path=websockify&scale=true&title=Cloud%20Chrome")
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
             else:

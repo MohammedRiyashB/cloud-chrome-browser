@@ -48,6 +48,7 @@ server {
         auth_request /_auth;
         root /opt/novnc;
         try_files $uri =404;
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
     }
 
     location ^~ /websockify {
@@ -67,18 +68,21 @@ server {
         auth_request /_auth;
         root /opt/novnc;
         try_files $uri =404;
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
     }
 
     location ^~ /app/ {
         auth_request /_auth;
         root /opt/novnc;
         try_files $uri =404;
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
     }
 
     location ^~ /vendor/ {
         auth_request /_auth;
         root /opt/novnc;
         try_files $uri =404;
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
     }
 
     location / {
