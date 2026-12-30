@@ -47,7 +47,8 @@ async def run_session(ws):
                     await ws.send(json.dumps({"type":"agent-error","message":"Browser startup failed: "+str(exc)[:180]}))
             elif kind == "command" and started:
                 result = await session.command(msg)
-                await ws.send(json.dumps({"type":"status","result":result}))
+                if msg.get("command") != "gamepad":
+                    await ws.send(json.dumps({"type":"status","result":result}))
     finally:
         heartbeat_task.cancel()
         try: await heartbeat_task
