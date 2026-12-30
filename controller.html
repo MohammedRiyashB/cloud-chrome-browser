@@ -96,7 +96,15 @@ button{font:inherit;cursor:pointer}
   const axes = [0,0,0,0];
   let ws = null, linked = false, dirty = false, raf = 0, pingAt = 0, lastSent = 0;
   let savedPin = "", manualDisconnect = false, retryTimer = 0, retryDelay = 1000;
+  let dpadPointer = null;
+  const stickResetters = [];
   const status = text => { $("top-status").textContent = text; };
+  function resetControls(){
+    buttons.fill(0); axes.fill(0); dpadPointer = null; dirty = false;
+    document.querySelectorAll("[data-button]").forEach(el => el.classList.remove("down"));
+    stickResetters.forEach(reset => reset());
+    if(raf){ cancelAnimationFrame(raf); raf = 0; }
+  }
   const send = data => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); };
   function markChanged(){ dirty = true; if(!raf) raf = requestAnimationFrame(flush); }
   function flush(){
@@ -129,7 +137,6 @@ button{font:inherit;cursor:pointer}
   });
 
   // Thumb can swipe across D-pad directions without lifting.
-  let dpadPointer = null;
   document.querySelectorAll("#dpad .dpad-key").forEach(el => {
     el.addEventListener("pointerdown", e => { dpadPointer = e.pointerId; }, true);
   });
@@ -165,10 +172,14 @@ button{font:inherit;cursor:pointer}
       knob.style.top=(50+y*36)+"%";
       markChanged();
     }
+    function center(){
+      pointer=null; axes[axis]=0; axes[axis+1]=0;
+      knob.style.left="50%";knob.style.top="50%";
+    }
+    stickResetters.push(center);
     function reset(e){
       if(pointer!==null && e.pointerId!==pointer) return;
-      pointer=null; axes[axis]=0; axes[axis+1]=0;
-      knob.style.left="50%";knob.style.top="50%";markChanged();
+      center();markChanged();
     }
     el.addEventListener("pointerdown",e=>{
       e.preventDefault();pointer=e.pointerId;el.setPointerCapture(pointer);update(e);
@@ -183,6 +194,7 @@ button{font:inherit;cursor:pointer}
   function connect(pin, retry=false){
     savedPin = pin || savedPin;
     if(!savedPin) return;
+    resetControls();
     manualDisconnect = false;
     if(retryTimer){clearTimeout(retryTimer);retryTimer=0;}
     if(ws && !retry){
@@ -214,7 +226,7 @@ button{font:inherit;cursor:pointer}
     socket.onclose=()=>{
       if(ws!==socket)return;
       ws=null;
-      linked=false;buttons.fill(0);axes.fill(0);dirty=false;
+      linked=false;resetControls();
       if(manualDisconnect){
         $("controller-stage").classList.remove("live");$("pair-screen").classList.remove("hide");
         $("pair-connect").disabled=false;$("pair-connect").textContent="CONNECT PHONE";
