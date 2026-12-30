@@ -18,10 +18,12 @@ from playwright.async_api import async_playwright
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PASSWORD = os.getenv("BROWSER_PASSWORD", "")
-WIDTH = max(640, min(1920, int(os.getenv("BROWSER_WIDTH", "1280"))))
-HEIGHT = max(360, min(1080, int(os.getenv("BROWSER_HEIGHT", "720"))))
-FPS = max(5, min(20, int(os.getenv("STREAM_FPS", "12"))))
-QUALITY = max(35, min(85, int(os.getenv("STREAM_JPEG_QUALITY", "58"))))
+# Conservative defaults for Render's 512 MB instance. All can be raised via env vars.
+WIDTH = max(640, min(1920, int(os.getenv("BROWSER_WIDTH", "960"))))
+HEIGHT = max(360, min(1080, int(os.getenv("BROWSER_HEIGHT", "540"))))
+FPS = max(4, min(20, int(os.getenv("STREAM_FPS", "6"))))
+QUALITY = max(30, min(85, int(os.getenv("STREAM_JPEG_QUALITY", "42"))))
+ENABLE_AUDIO = os.getenv("ENABLE_AUDIO", "0").strip().lower() in ("1", "true", "yes", "on")
 TURN_URL = os.getenv("TURN_URL", "").strip()
 TURN_USER = os.getenv("TURN_USERNAME", "").strip()
 TURN_SECRET = os.getenv("TURN_CREDENTIAL", "").strip()
@@ -128,7 +130,8 @@ class BrowserSession:
             await asyncio.sleep(0.6)
             if self.display_process.returncode is not None:
                 raise RuntimeError("Virtual display failed to start.")
-            self.audio_enabled = await start_audio()
+            # PulseAudio is optional and disabled by default to save memory.
+            self.audio_enabled = await start_audio() if ENABLE_AUDIO else False
             self.playwright = await async_playwright().start()
             env = os.environ.copy()
             env["DISPLAY"] = ":99"
@@ -141,6 +144,8 @@ class BrowserSession:
                 "--disable-background-timer-throttling","--disable-renderer-backgrounding",
                 "--disable-backgrounding-occluded-windows","--disable-extensions",
                 "--disable-sync","--disable-default-apps","--disable-popup-blocking",
+                "--disable-component-update","--disable-breakpad","--disable-crash-reporter",
+                "--disable-domain-reliability","--renderer-process-limit=2",
                 "--autoplay-policy=no-user-gesture-required","--enable-webgl",
                 "--ignore-gpu-blocklist","--use-gl=angle","--use-angle=swiftshader",
                 "--password-store=basic","--window-size="+str(WIDTH)+","+str(HEIGHT)
@@ -240,8 +245,8 @@ class BrowserSession:
             elif kind == "reload":
                 await page.reload(wait_until="domcontentloaded",timeout=25000)
             elif kind == "newtab":
-                if len(self.context.pages) >= 8:
-                    return {"ok":False,"error":"Maximum 8 tabs per session."}
+                if len(self.context.pages) >= 2:
+                    return {"ok":False,"error":"Maximum 2 tabs on the low-memory server."}
                 self.current = await self.context.new_page()
             elif kind == "switchtab":
                 index = int(message.get("index",0))
@@ -332,6 +337,8 @@ class BrowserSession:
                     pass
             self.display_process = None
             self.started = False
+            self.navigation_started = False
+            self.navigation_task = None
             self.browser = self.context = self.current = self.playwright = None
 
 class BrowserVideoTrack(MediaStreamTrack):
@@ -504,10 +511,16 @@ async def websocket_endpoint(ws:WebSocket):
             video.stop()
         if audio:
             audio.stop()
+        should_close_browser = False
         if reserved:
             async with active_lock:
                 if active_ws is ws:
                     active_ws = None
+                    should_close_browser = True
+        # Release Chromium/Xvfb as soon as the viewer disconnects.
+        # A replacement connection owns the shared session and must not be closed here.
+        if should_close_browser:
+            await session.close()
         try:
             await ws.close()
         except Exception:
