@@ -63,8 +63,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path.startswith("/browser"):
             if self.valid_session():
+                user_agent = self.headers.get("User-Agent", "").lower()
+                legacy_tizen = any(token in user_agent for token in (
+                    "tizenbrowser", "smart-tv", "smarttv", "tizen"
+                ))
                 self.send_response(302)
-                self.send_header("Location", "/vnc_lite.html?v=tv-fix-20261230-2&encrypt=1&path=websockify&scale=true&title=Cloud%20Chrome")
+                if legacy_tizen:
+                    location = "/vnc_lite.html?v=tv-compat-20261230&encrypt=1&path=websockify&scale=true&title=Cloud%20Chrome"
+                else:
+                    location = "/modern/vnc.html?host=cloud-chrome-browser.onrender.com&port=443&encrypt=1&path=websockify&autoconnect=1&resize=scale"
+                self.send_header("Location", location)
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
             else:

@@ -18,6 +18,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && test -f /opt/novnc/vnc_lite.html \
     && test -f /opt/novnc/vendor/promise.js \
     && rm -f /tmp/novnc-legacy.tar.gz \
+    && mkdir -p /opt/modern \
+    && wget -qO /tmp/novnc-modern.tar.gz https://github.com/novnc/noVNC/archive/refs/tags/v1.7.0.tar.gz \
+    && tar -xzf /tmp/novnc-modern.tar.gz --strip-components=1 -C /opt/modern \
+    && test -f /opt/modern/vnc.html \
+    && test -f /opt/modern/app/ui.js \
+    && test -f /opt/modern/core/rfb.js \
+    && rm -f /tmp/novnc-modern.tar.gz \
     && rm -rf /var/lib/apt/lists/*
 
 RUN mkdir -p /config/chrome /run/nginx /var/log/nginx
