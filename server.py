@@ -61,28 +61,36 @@ GAMEPAD_SCRIPT = r"""
   gamepad:null
  };
 
- const makeButton = value => ({
-  value:Number.isFinite(value)?Math.max(0,Math.min(1,value)):0,
-  pressed:value>0.5,
-  touched:value>0
- });
+ const makeButton = () => ({value:0,pressed:false,touched:false});
+ state.gamepad = {
+  id:"Xbox 360 Controller (XInput STANDARD GAMEPAD)",
+  index:0,
+  connected:false,
+  mapping:"standard",
+  timestamp:0,
+  axes:[0,0,0,0],
+  buttons:Array.from({length:17},makeButton),
+  vibrationActuator:undefined,
+  hapticActuators:[]
+ };
 
+ // Keep the same Gamepad and GamepadButton objects for the whole connection.
+ // Games can retain these references between navigator.getGamepads() polls.
  const refresh = () => {
-  const buttons=state.buttons.slice(0,17);
-  while(buttons.length<17) buttons.push(0);
-  const axes=state.axes.slice(0,4);
-  while(axes.length<4) axes.push(0);
-  state.gamepad={
-   id:"Xbox 360 Controller (XInput STANDARD GAMEPAD)",
-   index:0,
-   connected:state.connected,
-   mapping:"standard",
-   timestamp:state.timestamp,
-   axes,
-   buttons:buttons.map(makeButton),
-   vibrationActuator:undefined,
-   hapticActuators:[]
-  };
+  const pad=state.gamepad;
+  pad.connected=state.connected;
+  pad.timestamp=state.timestamp;
+  for(let i=0;i<4;i++){
+   const value=Number(state.axes[i] ?? 0);
+   pad.axes[i]=Number.isFinite(value)?Math.max(-1,Math.min(1,value)):0;
+  }
+  for(let i=0;i<17;i++){
+   const value=Number(state.buttons[i] ?? 0);
+   const safe=Number.isFinite(value)?Math.max(0,Math.min(1,value)):0;
+   pad.buttons[i].value=safe;
+   pad.buttons[i].pressed=safe>0.5;
+   pad.buttons[i].touched=safe>0;
+  }
  };
 
  const getPads = () => {
@@ -105,9 +113,8 @@ GAMEPAD_SCRIPT = r"""
  window.__cloudSetGamepad = packet => {
   const was=state.connected;
   state.connected=!!packet.connected;
-  state.axes=Array.isArray(packet.axes)?packet.axes.slice(0,4).map(v=>Math.max(-1,Math.min(1,Number(v)||0))):[0,0,0,0];
-  state.buttons=Array.isArray(packet.buttons)?packet.buttons.slice(0,17).map(v=>Math.max(0,Math.min(1,Number(v)||0))):Array(17).fill(0);
-  while(state.buttons.length<17) state.buttons.push(0);
+  state.axes=Array.isArray(packet.axes)?packet.axes.slice(0,4):[0,0,0,0];
+  state.buttons=Array.isArray(packet.buttons)?packet.buttons.slice(0,17):Array(17).fill(0);
   state.timestamp=performance.now();
   refresh();
 
@@ -130,8 +137,7 @@ GAMEPAD_SCRIPT = r"""
   axes:state.gamepad.axes.slice(),
   buttons:state.gamepad.buttons.length
  });
-})();
-"""
+})();"""
 
 def get_ice_servers():
     servers = [RTCIceServer(urls="stun:stun.l.google.com:19302")]
