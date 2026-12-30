@@ -50,7 +50,9 @@ jobs:
               exit 1
             fi
           else
-            git tag -a "$TAG" "$TARGET_SHA" -m "Cloud Chrome $TAG"
+            git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" "$TARGET_SHA" -m "Cloud Chrome $TAG"
             git push origin "refs/tags/$TAG"
           fi
 
