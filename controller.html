@@ -94,14 +94,16 @@ button{font:inherit;cursor:pointer}
   const $ = id => document.getElementById(id);
   const buttons = Array(17).fill(0);
   const axes = [0,0,0,0];
-  let ws = null, linked = false, dirty = false, raf = 0, pingAt = 0;
+  let ws = null, linked = false, dirty = false, raf = 0, pingAt = 0, lastSent = 0;
   const status = text => { $("top-status").textContent = text; };
   const send = data => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); };
   function markChanged(){ dirty = true; if(!raf) raf = requestAnimationFrame(flush); }
   function flush(){
     raf = 0;
     if(!linked || !dirty) return;
-    dirty = false;
+    const now = performance.now();
+    if(now - lastSent < 24){ raf = requestAnimationFrame(flush); return; }
+    dirty = false; lastSent = now;
     send({type:"gamepad",axes:axes,buttons:buttons});
   }
   function setButton(index,on){
@@ -166,7 +168,7 @@ button{font:inherit;cursor:pointer}
         linked=true;$("pair-screen").classList.add("hide");$("controller-stage").classList.add("live");
         status("PHONE GAMEPAD · CONNECTED");markChanged();
       }else if(m.type==="pong" && pingAt){
-        const ms=Math.max(0,Math.round(performance.now()-pingAt));status("GAMEPAD LINK · "+ms+" ms");pingAt=0;
+        const ms=Math.max(0,Math.round(performance.now()-pingAt));status("RELAY RTT · "+ms+" ms");pingAt=0;
       }else if(m.type==="error"){
         $("pair-error").textContent=m.message||"Could not connect.";
         $("pair-connect").disabled=false;$("pair-connect").textContent="TRY AGAIN";
