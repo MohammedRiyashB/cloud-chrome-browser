@@ -20,10 +20,10 @@ from playwright.async_api import async_playwright
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PASSWORD = os.getenv("BROWSER_PASSWORD", "")
 # Conservative defaults for Render's 512 MB instance. All can be raised via env vars.
-WIDTH = max(640, min(3840, int(os.getenv("BROWSER_WIDTH", "1920"))))
-HEIGHT = max(360, min(2160, int(os.getenv("BROWSER_HEIGHT", "1080"))))
+WIDTH = max(640, min(3840, int(os.getenv("BROWSER_WIDTH", "1280"))))
+HEIGHT = max(360, min(2160, int(os.getenv("BROWSER_HEIGHT", "720"))))
 FPS = max(5, min(120, int(os.getenv("STREAM_FPS", "60"))))
-QUALITY = max(35, min(90, int(os.getenv("STREAM_JPEG_QUALITY", "68"))))
+QUALITY = max(35, min(90, int(os.getenv("STREAM_JPEG_QUALITY", "70"))))
 
 # FPS values are capture targets. Chromium emits compositor frames when it can;
 # Kaggle CPU, network throughput and TV decoding determine delivered FPS.
@@ -214,8 +214,12 @@ class BrowserSession:
                 "--disable-component-update","--disable-breakpad","--disable-crash-reporter",
                 "--disable-domain-reliability",
                 "--autoplay-policy=no-user-gesture-required","--enable-webgl",
-                "--password-store=basic","--window-size="+str(WIDTH)+","+str(HEIGHT)
+                "--password-store=basic","--window-size="+str(WIDTH)+","+str(HEIGHT),
+                "--disk-cache-dir=/tmp/cloud-chrome-cache",
+                "--disk-cache-size=268435456",
+                "--media-cache-size=67108864"
             ]
+            os.makedirs("/tmp/cloud-chrome-cache", exist_ok=True)
             if hardware_gpu:
                 args += ["--ignore-gpu-blocklist", "--enable-gpu-rasterization"]
             else:
