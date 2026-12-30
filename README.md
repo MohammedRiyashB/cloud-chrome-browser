@@ -24,7 +24,7 @@ Configure BROWSER_PASSWORD and RELAY_SECRET on the Render service. Render suppli
 
 Use a fresh Colab notebook, select a T4 GPU runtime when available, download the current repository source, install the full `requirements.txt`, Xvfb/Chromium and FFmpeg, then start `kaggle_agent.py`. Set RENDER_URL and RELAY_SECRET to the Render URL and matching shared secret. Keep the notebook cell running.
 
-The agent checks /dev/nvidia0, FFmpeg h264_nvenc and a real short encode before selecting NVENC. It probes direct Xvfb `x11grab` capture; if unsupported, it falls back to CDP JPEG input. Chromium GPU display rendering requires `/dev/dri/renderD128` and remains disabled on this runtime.
+The agent checks /dev/nvidia0, FFmpeg h264_nvenc and a real short encode before selecting NVENC. It uses page-only CDP capture by default so no Chromium UI enters the TV stream. Set `CAPTURE_MODE=display` only when you explicitly need the complete Xvfb desktop for diagnostics. Chromium GPU display rendering requires `/dev/dri/renderD128` and remains disabled on this runtime.
 
 ## TV and phone controls
 
