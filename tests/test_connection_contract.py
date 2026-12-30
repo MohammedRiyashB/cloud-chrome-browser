@@ -241,7 +241,7 @@ class ConnectionContractTests(unittest.TestCase):
 
     def test_release_metadata_is_present_and_matches_tag(self):
         version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
-        self.assertRegex(version, r"^v[0-9]+\\.[0-9]+\\.[0-9]+$")
+        self.assertRegex(version, r"^v[0-9]+\.[0-9]+\.[0-9]+$")
         notes = ROOT / "docs" / "releases" / f"{version}.md"
         self.assertTrue(notes.is_file())
         workflow = (ROOT / ".github" / "workflows" / "publish-release.yml").read_text(encoding="utf-8")
