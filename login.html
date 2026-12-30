@@ -584,7 +584,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     const finishPointer = (event, cancelled = false) => {
       const point = imagePoint(event);
       lastPointerPoint = point;
-      if (touchPointer === event.pointerId)
+      if (touchPointer === event.pointerId) {
         cmd("touch",{action:cancelled ? "cancel" : "end",...point});
         touchPointer = null;
       } else if (mousePointer === event.pointerId) {
