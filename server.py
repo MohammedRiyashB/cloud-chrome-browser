@@ -53,24 +53,83 @@ TURN_SECRET = os.getenv("TURN_CREDENTIAL", "").strip()
 
 GAMEPAD_SCRIPT = r"""
 (() => {
- const state = {connected:false,axes:[],buttons:[],timestamp:0};
- const snapshot = () => ({
-  id:"Cloud Chrome Virtual Gamepad",index:0,connected:state.connected,
-  mapping:"standard",timestamp:state.timestamp,
-  axes:state.axes.slice(),
-  buttons:state.buttons.map(v=>({value:v,pressed:v>0.5,touched:v>0})),
-  vibrationActuator:null,hapticActuators:[]
+ const state = {
+  connected:false,
+  axes:[0,0,0,0],
+  buttons:Array(17).fill(0),
+  timestamp:0,
+  gamepad:null
+ };
+
+ const makeButton = value => ({
+  value:Number.isFinite(value)?Math.max(0,Math.min(1,value)):0,
+  pressed:value>0.5,
+  touched:value>0
  });
- try { Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>state.connected?[snapshot()]:[]}); } catch(e) {}
+
+ const refresh = () => {
+  const buttons=state.buttons.slice(0,17);
+  while(buttons.length<17) buttons.push(0);
+  const axes=state.axes.slice(0,4);
+  while(axes.length<4) axes.push(0);
+  state.gamepad={
+   id:"Xbox 360 Controller (XInput STANDARD GAMEPAD)",
+   index:0,
+   connected:state.connected,
+   mapping:"standard",
+   timestamp:state.timestamp,
+   axes,
+   buttons:buttons.map(makeButton),
+   vibrationActuator:undefined,
+   hapticActuators:[]
+  };
+ };
+
+ const getPads = () => {
+  refresh();
+  const pads=[];
+  if(state.connected) pads[0]=state.gamepad;
+  return pads;
+ };
+
+ try {
+  Object.defineProperty(navigator,"getGamepads",{
+   configurable:true,
+   enumerable:true,
+   value:getPads
+  });
+ } catch(e) {
+  console.warn("[Cloud Chrome] Gamepad API override failed",e);
+ }
+
  window.__cloudSetGamepad = packet => {
   const was=state.connected;
   state.connected=!!packet.connected;
-  state.axes=Array.isArray(packet.axes)?packet.axes.slice(0,8):[];
-  state.buttons=Array.isArray(packet.buttons)?packet.buttons.slice(0,32):[];
+  state.axes=Array.isArray(packet.axes)?packet.axes.slice(0,4).map(v=>Math.max(-1,Math.min(1,Number(v)||0))):[0,0,0,0];
+  state.buttons=Array.isArray(packet.buttons)?packet.buttons.slice(0,17).map(v=>Math.max(0,Math.min(1,Number(v)||0))):Array(17).fill(0);
+  while(state.buttons.length<17) state.buttons.push(0);
   state.timestamp=performance.now();
-  if(state.connected&&!was){const e=new Event("gamepadconnected");Object.defineProperty(e,"gamepad",{value:snapshot()});window.dispatchEvent(e);}
-  if(!state.connected&&was){const e=new Event("gamepaddisconnected");Object.defineProperty(e,"gamepad",{value:snapshot()});window.dispatchEvent(e);}
+  refresh();
+
+  if(state.connected&&!was){
+   const event=new Event("gamepadconnected");
+   Object.defineProperty(event,"gamepad",{value:state.gamepad});
+   window.dispatchEvent(event);
+  } else if(!state.connected&&was){
+   const event=new Event("gamepaddisconnected");
+   Object.defineProperty(event,"gamepad",{value:state.gamepad});
+   window.dispatchEvent(event);
+  }
  };
+
+ refresh();
+ window.__cloudGamepadStatus=()=>({
+  connected:state.connected,
+  id:state.gamepad.id,
+  mapping:state.gamepad.mapping,
+  axes:state.gamepad.axes.slice(),
+  buttons:state.gamepad.buttons.length
+ });
 })();
 """
 
