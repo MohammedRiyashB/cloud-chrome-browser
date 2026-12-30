@@ -18,18 +18,26 @@ async def run_session(ws):
     heartbeat_task = asyncio.create_task(heartbeat())
     async def frames():
         last_error = 0.0
+        sent_frames = 0
         while True:
             try:
                 if session.stream_cdp is not None:
                     encoded = await asyncio.wait_for(session.next_screencast_frame(), timeout=3.0)
                     if encoded:
-                        await ws.send(base64.b64decode(encoded))
+                        frame = base64.b64decode(encoded)
+                        sent_frames += 1
+                        if sent_frames <= 3:
+                            print("[stream] CDP JPEG sent:", len(frame), "bytes", flush=True)
+                        await ws.send(frame)
                 else:
                     page = session.page
                     if page and not page.is_closed():
                         frame = await page.screenshot(
                             type="jpeg", quality=server.QUALITY, timeout=5000
                         )
+                        sent_frames += 1
+                        if sent_frames <= 3:
+                            print("[stream] screenshot JPEG sent:", len(frame), "bytes", flush=True)
                         await ws.send(frame)
                     await asyncio.sleep(1.0 / max(2, min(60, server.FPS)))
             except asyncio.TimeoutError:
@@ -66,6 +74,7 @@ async def run_session(ws):
                     await ws.send(json.dumps({"type":"agent-ready"}))
                     frame_task = asyncio.create_task(frames())
                 except Exception as exc:
+                    print("[agent] browser startup failed:", repr(exc), flush=True)
                     await ws.send(json.dumps({"type":"agent-error","message":"Browser startup failed: "+str(exc)[:180]}))
             elif kind == "command" and started:
                 result = await session.command(msg)
