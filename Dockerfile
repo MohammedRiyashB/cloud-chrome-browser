@@ -1,7 +1,7 @@
 FROM debian:bookworm-slim
 ENV DEBIAN_FRONTEND=noninteractive DISPLAY=:0 PORT=10000 PYTHONUNBUFFERED=1
 RUN apt-get update && apt-get install -y --no-install-recommends \
- ca-certificates curl wget gnupg ffmpeg python3 python3-pip pulseaudio xdotool xvfb fluxbox nginx gettext-base \
+ ca-certificates curl wget gnupg ffmpeg python3 python3-pip pulseaudio xdotool xvfb fluxbox nginx gettext-base procps \
  fonts-liberation fonts-noto-color-emoji dbus-x11 && \
  install -d -m 0755 /etc/apt/keyrings && \
  wget -qO- https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /etc/apt/keyrings/google-chrome.gpg && \
