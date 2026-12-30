@@ -97,6 +97,8 @@ async def controller_home():
 async def agent_socket(ws: WebSocket):
     global agent
     await ws.accept()
+    forward_task = None
+    frame_queue = asyncio.Queue(maxsize=1)
     try:
         auth = await asyncio.wait_for(ws.receive_json(), timeout=15)
         supplied = str(auth.get("secret", "")) if isinstance(auth, dict) else ""
@@ -113,6 +115,21 @@ async def agent_socket(ws: WebSocket):
             except Exception:
                 pass
         await ws.send_json({"type": "agent-authenticated"})
+
+        async def forward_latest_frames():
+            while True:
+                frame = await frame_queue.get()
+                current_viewer = viewer
+                if current_viewer is None:
+                    continue
+                try:
+                    async with viewer_send_lock:
+                        if viewer is current_viewer:
+                            await current_viewer.send_bytes(frame)
+                except Exception as exc:
+                    print("[relay] frame forwarding:", str(exc)[:140], flush=True)
+
+        forward_task = asyncio.create_task(forward_latest_frames())
         while True:
             message = await ws.receive()
             if message.get("type") == "websocket.disconnect":
@@ -121,9 +138,16 @@ async def agent_socket(ws: WebSocket):
             if current is None:
                 continue
             if message.get("bytes") is not None:
-                async with viewer_send_lock:
-                    if viewer is current:
-                        await current.send_bytes(message["bytes"])
+                # One pending frame maximum: discard old frames under load.
+                if frame_queue.full():
+                    try:
+                        frame_queue.get_nowait()
+                    except asyncio.QueueEmpty:
+                        pass
+                try:
+                    frame_queue.put_nowait(message["bytes"])
+                except asyncio.QueueFull:
+                    pass
             elif message.get("text") is not None:
                 try:
                     payload = json.loads(message["text"])
@@ -138,6 +162,9 @@ async def agent_socket(ws: WebSocket):
     except Exception as exc:
         print("[agent]", repr(exc)[:200], flush=True)
     finally:
+        if forward_task is not None:
+            forward_task.cancel()
+            await asyncio.gather(forward_task, return_exceptions=True)
         async with agent_lock:
             if agent is ws:
                 agent = None
@@ -189,9 +216,13 @@ async def client_socket(ws: WebSocket):
                 "axes": [0, 0, 0, 0], "buttons": [0] * 17
             })
 
-        profile = str(auth.get("profile", "1080p")).lower()
-        if profile not in ("720p", "1080p", "1440p", "4k"):
-            profile = "1080p"
+        profile = str(auth.get("profile", "1080p60")).lower()
+        allowed_profiles = (
+            "720p60", "720p120", "1080p30", "1080p60",
+            "1080p120", "1440p60", "4k30"
+        )
+        if profile not in allowed_profiles:
+            profile = "1080p60"
         await send_agent({"type": "start", "profile": profile})
         await ws.send_json({
             "type": "pairing",
