@@ -195,13 +195,13 @@ class BrowserSession:
             except Exception:
                 pass
             has_render_node = os.path.exists("/dev/dri/renderD128")
-            gpu_available = bool(gpu_detail or has_render_node)
-            # Colab/Kaggle may expose a CUDA device without a working Chromium display GPU.
-            # Keep the known-stable software renderer by default; opt in only for testing.
-            hardware_gpu = gpu_available and os.getenv("ENABLE_HARDWARE_GPU", "0").strip().lower() in ("1", "true", "yes", "on")
+            nvenc_device = os.path.exists("/dev/nvidia0")
+            # CUDA/NVENC visibility does not prove Chromium can access a display GPU.
+            # Require a real DRM render node before considering Chromium hardware rendering.
+            hardware_gpu = has_render_node and os.getenv("ENABLE_HARDWARE_GPU", "0").strip().lower() in ("1", "true", "yes", "on")
             print(
-                "[GPU] " + ("hardware device detected: " + (gpu_detail or "/dev/dri/renderD128")
-                            if hardware_gpu else "no GPU device detected; using CPU renderer"),
+                "[GPU] browser renderer: " + ("hardware path explicitly enabled" if hardware_gpu else "stable software fallback (no usable DRM render node)") +
+                "; NVENC device: " + ("present" if nvenc_device else "not detected"),
                 flush=True
             )
 
@@ -682,7 +682,7 @@ async def health():
         "chromium_available":bool(shutil.which("chromium") or shutil.which("chromium-browser")),
         "browser_started":session.started,
         "turn_configured":bool(TURN_URL and TURN_USER and TURN_SECRET),
-        "stream":"CDP screencast over WebSocket JPEG",
+        "stream":"H.264 NVENC fragmented MP4 when supported; JPEG compatibility fallback",
         "fps_target":FPS,
         "resolution":{"width":WIDTH,"height":HEIGHT}
     })
