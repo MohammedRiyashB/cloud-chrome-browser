@@ -138,7 +138,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     <input id="password" type="password" placeholder="Enter access password" autocomplete="current-password" autocapitalize="off" spellcheck="false">
     <label for="profile">STREAM PROFILE</label>
     <select id="profile">
-      <option value="720p60" selected>720p · 60 FPS — Balanced</option>
+      <option value="auto" selected>Auto · Network adaptive (recommended)</option>
+      <option value="720p60">720p · 60 FPS — Balanced</option>
       <option value="720p30">720p · 30 FPS — TV compatibility</option>
       <option value="1080p60">1080p · 60 FPS — High quality</option>
       <option value="720p120">720p · 120 FPS — Experimental</option>
@@ -147,7 +148,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       <option value="1440p60">1440p · 60 FPS — High load</option>
       <option value="4k30">4K · 30 FPS — Extreme load</option>
     </select>
-    <div id="profile-note">720p60 is the balanced default. Actual frame rate depends on network, capture and TV decoding.</div>
+    <div id="profile-note">Auto starts at 720p60 and drops to 720p30 when the TV falls behind; it restores 60 FPS when stable.</div>
     <button id="connect" type="submit">CONNECT TO TV&nbsp; →</button>
     <button id="gamepad-option" type="button">🎮&nbsp; SET UP PHONE GAMEPAD</button>
     <div id="gamepad-help" class="hide">
@@ -169,6 +170,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   let frameCount = 0, fpsStart = performance.now();
   let streamMode = "jpeg", mediaSource = null, sourceBuffer = null, forceJpeg = false;
   let mseQueue = [], mseQueuedBytes = 0, mseFallbackTimer = null, mseFrameSeen = false;
+  let autoQuality = true, activeProfile = "720p60", qualityBadWindows = 0, qualityGoodWindows = 0, lastQualityChange = 0;
   const H264_MIME = 'video/mp4; codecs="avc1.4D002A"';
   const H264_AAC_MIME = 'video/mp4; codecs="avc1.4D002A,mp4a.40.2"';
   const canMse = !!(window.MediaSource && MediaSource.isTypeSupported(H264_MIME));
@@ -223,9 +225,44 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     videoScreen.classList.add("inactive"); jpegScreen.classList.remove("inactive");
     $("sound").disabled = true; $("sound").textContent = "◖  Sound off";
   }
+  function syncMseToLiveEdge() {
+    if (!sourceBuffer || !sourceBuffer.buffered.length) return;
+    try {
+      const end = sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1);
+      const ahead = end - videoScreen.currentTime;
+      if (ahead > 0.9) {
+        const target = Math.max(sourceBuffer.buffered.start(sourceBuffer.buffered.length - 1), end - 0.22);
+        if (target > videoScreen.currentTime + 0.35) videoScreen.currentTime = target;
+      }
+      videoScreen.playbackRate = ahead > 0.35 ? 1.05 : 1.0;
+    } catch (_) {}
+  }
+  function requestAutoProfile(profile) {
+    if (!autoQuality || !ws || ws.readyState !== WebSocket.OPEN || profile === activeProfile) return;
+    activeProfile = profile;
+    lastQualityChange = performance.now();
+    qualityBadWindows = 0; qualityGoodWindows = 0;
+    status("NETWORK ADAPT · " + profile.toUpperCase());
+    send({type:"quality",profile});
+  }
+  function monitorNetworkQuality() {
+    if (!autoQuality || streamMode !== "mse" || !sourceBuffer || !sourceBuffer.buffered.length) return;
+    const now = performance.now();
+    if (now - lastQualityChange < 18000) return;
+    let ahead = 0;
+    try { ahead = sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1) - videoScreen.currentTime; } catch (_) { return; }
+    const overloaded = ahead > 0.9 || mseQueuedBytes > 512 * 1024;
+    const healthy = ahead < 0.38 && mseQueuedBytes < 96 * 1024;
+    qualityBadWindows = overloaded ? qualityBadWindows + 1 : 0;
+    qualityGoodWindows = healthy ? qualityGoodWindows + 1 : 0;
+    if (qualityBadWindows >= 2 && activeProfile === "720p60") requestAutoProfile("720p30");
+    else if (qualityGoodWindows >= 5 && activeProfile === "720p30") requestAutoProfile("720p60");
+  }
+  setInterval(monitorNetworkQuality, 4000);
   function drainMse() {
     if (!sourceBuffer || sourceBuffer.updating || !mediaSource || mediaSource.readyState !== "open") return;
     try {
+      syncMseToLiveEdge();
       if (sourceBuffer.buffered.length && videoScreen.currentTime > 3) {
         const cutoff = videoScreen.currentTime - 2;
         if (sourceBuffer.buffered.start(0) < cutoff) {
@@ -244,6 +281,9 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   function appendMse(data) {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
     mseQueue.push(bytes); mseQueuedBytes += bytes.byteLength;
+    if (mseQueuedBytes > 1024 * 1024 && autoQuality && activeProfile === "720p60") {
+      requestAutoProfile("720p30");
+    }
     if (mseQueuedBytes > 2 * 1024 * 1024) {
       switchToJpeg("TV cannot consume the H.264 stream quickly enough.");
       return;
@@ -347,8 +387,11 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     }, 120000);
     socket.onopen = () => {
       if (ws !== socket) return;
+      autoQuality = $("profile").value === "auto";
+      activeProfile = autoQuality ? "720p60" : $("profile").value;
+      qualityBadWindows = 0; qualityGoodWindows = 0; lastQualityChange = performance.now();
       socket.send(JSON.stringify({
-        password, profile:$("profile").value,
+        password, profile:activeProfile,
         videoMode:canMse && !forceJpeg ? "mse" : "jpeg", audioMode:canMseAudio && !forceJpeg
       }));
     };
@@ -362,6 +405,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       }
       let message; try { message = JSON.parse(event.data); } catch (_) { return; }
       if (message.type === "stream-config") {
+        if (message.profile === "720p30" || message.profile === "720p60") activeProfile = message.profile;
         if (message.mode === "mse") {
           if (startMse(message.mime || H264_MIME)) {
             $("sound").disabled = !message.audio;
