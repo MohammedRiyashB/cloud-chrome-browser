@@ -13,8 +13,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get update \
     && apt-get install -y --no-install-recommends google-chrome-stable \
     && mkdir -p /opt/novnc \
-    && wget -qO /tmp/novnc-legacy.tar.gz https://github.com/lenovo/noVNC/archive/refs/heads/master.tar.gz \
+    && wget -qO /tmp/novnc-legacy.tar.gz https://github.com/novnc/noVNC/archive/refs/tags/v1.0.0.tar.gz \
     && tar -xzf /tmp/novnc-legacy.tar.gz --strip-components=1 -C /opt/novnc \
+    && test -f /opt/novnc/vnc_lite.html \
+    && test -f /opt/novnc/vendor/promise.js \
     && rm -f /tmp/novnc-legacy.tar.gz \
     && rm -rf /var/lib/apt/lists/*
 

@@ -20,7 +20,7 @@ button:focus,.launch:focus{outline:5px solid #ffd54a;outline-offset:5px}
 </style>
 <script type="text/javascript">
 function startBrowser(){
-  window.location.href="/vnc_lite.html?encrypt=1&path=websockify&scale=true&title=Cloud%20Chrome";
+  window.location.href="/vnc_lite.html?host="+encodeURIComponent(window.location.hostname)+"&port="+(window.location.port||"443")+"&encrypt=1&path=websockify&scale=true&title=Cloud%20Chrome";
 }
 function checkServer(){
   var req;
@@ -50,7 +50,7 @@ window.onload=function(){
     <div id="status" class="status">Checking browser server…</div>
     <button id="start" type="button" onclick="startBrowser()">Start Browser</button>
     <p class="note">TV remote: use the arrow keys to move, press OK to select, and focus the browser screen to type or navigate.<br>For best results, keep this page open in the TV browser and use the Start Browser button.</p>
-    <p class="note"><a class="launch" href="/vnc_lite.html?encrypt=1&amp;path=websockify&amp;scale=true&amp;title=Cloud%20Chrome">Open browser directly</a></p>
+    <p class="note"><a class="launch" href="/vnc_lite.html?host=cloud-chrome-browser.onrender.com&amp;port=443&amp;encrypt=1&amp;path=websockify&amp;scale=true&amp;title=Cloud%20Chrome">Open browser directly</a></p>
   </section>
 </main>
 </body>
