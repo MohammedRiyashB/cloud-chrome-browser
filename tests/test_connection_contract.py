@@ -239,8 +239,37 @@ class ConnectionContractTests(unittest.TestCase):
         notes = ROOT / "docs" / "releases" / "v2027.1.10.md"
         self.assertTrue(notes.is_file())
         workflow = (ROOT / ".github" / "workflows" / "publish-release.yml").read_text(encoding="utf-8")
-        for marker in ("release/v*.*.*", "contents: write", "git tag -a", "gh release create", "actions/attest@v4", "gh release upload"):
+        manifest = (ROOT / "release-trigger-v2027.1.10.txt").read_text(encoding="utf-8")
+        self.assertIn("Target commit:", manifest)
+        for marker in (
+            "release/v*.*.*",
+            "contents: write",
+            "actions: write",
+            "scripts/release_target.py",
+            "merge-base --is-ancestor",
+            "git rev-parse",
+            "Refusing to move immutable tag",
+            "actions/attest@",
+            "gh release upload",
+            "gh workflow run publish-ghcr.yml",
+        ):
             self.assertIn(marker, workflow)
+
+    def test_external_workflow_actions_are_pinned_to_commit_shas(self):
+        workflow_dir = ROOT / ".github" / "workflows"
+        for workflow_path in workflow_dir.glob("*.yml"):
+            source = workflow_path.read_text(encoding="utf-8")
+            for line in source.splitlines():
+                if "uses:" not in line:
+                    continue
+                action = line.split("uses:", 1)[1].strip().split()[0]
+                if action.startswith("./") or action.startswith("docker://"):
+                    continue
+                self.assertRegex(
+                    action,
+                    r"^[^@]+@[0-9a-f]{40}$",
+                    msg=f"{workflow_path.name} contains an unpinned action: {action}",
+                )
 
 if __name__ == "__main__":
     unittest.main()
