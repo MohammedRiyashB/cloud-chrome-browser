@@ -348,7 +348,7 @@ class BrowserSession:
                 # regular Chrome window with tabs and an address bar.
                 profile_dir = os.getenv(
                     "BROWSER_PROFILE_DIR",
-                    os.path.join(cache_dir, "profile")
+                    cache_dir.rstrip(os.sep) + "-profile"
                 )
                 os.makedirs(profile_dir, exist_ok=True)
 
