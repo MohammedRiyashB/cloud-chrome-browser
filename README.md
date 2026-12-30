@@ -1,36 +1,60 @@
-# Cloud Chrome — Remote Chromium + WebRTC
+# Cloud Chrome
 
-Cloud Chrome runs a real Linux Chromium browser on the server. The TV, phone, or tablet opens a Chrome-style remote-control interface and receives the remote browser screen over WebRTC.
+Cloud Chrome runs Chromium in a Kaggle notebook and presents its screen to a TV or browser through a lightweight Render WebSocket relay.
 
-## Features
-- Real non-headless Chromium process running on an Xvfb virtual display, separate from the TV's built-in browser engine. Xvfb is not a VNC server.
-- Chrome-style tabs, address/search bar, back, forward, reload, zoom and fullscreen.
-- WebSocket signaling and WebRTC video transport.
-- Optional PulseAudio loopback sent as a WebRTC audio track.
-- Pointer/touch, mouse wheel, keyboard and virtual gamepad forwarding.
-- Password-protected single-client browser session.
-- No VNC/noVNC server and no FFmpeg command-line process. PyAV (the Python FFmpeg binding) performs WebRTC frame encoding.
+## Current architecture
 
-## Render environment
-BROWSER_PASSWORD is already configured in the current Render service; keep it secret.
-Render supplies PORT automatically.
+- **Kaggle** runs Chromium and captures JPEG screenshots.
+- **Render** authenticates the Kaggle agent and the TV viewer, then relays JPEG frames and input commands.
+- **TV** displays the remote Chromium screen and accepts USB mouse, touchscreen, and keyboard / TV-remote input.
+- **Phone controller** opens `/controller`, enters the six-digit PIN shown on the TV, and sends a standard virtual Gamepad API state to Chromium.
+- No VNC/noVNC server is used.
 
-Optional tuning:
-- BROWSER_WIDTH=1280
-- BROWSER_HEIGHT=720
-- STREAM_FPS=12 (allowed range 5–20)
-- STREAM_JPEG_QUALITY=58 (allowed range 35–85)
-- TURN_URL: TURN URL(s), comma-separated, e.g. turn:turn.example:3478
-- TURN_USERNAME: TURN username
-- TURN_CREDENTIAL: TURN password/credential
+The current screen transport is WebSocket JPEG frame streaming, not WebRTC. Audio is disabled in the current Kaggle relay agent.
 
-## WebRTC networking
-The app uses a STUN server by default. For a Render deployment, configure a TURN relay service and set TURN_URL, TURN_USERNAME and TURN_CREDENTIAL. A TURN relay is normally required when the hosting platform does not expose an inbound UDP media port. The browser UI will show whether TURN variables are configured.
+## Phone gamepad
 
-## GeForce NOW compatibility
-This is a Linux Chromium remote-browser prototype, not an NVIDIA-certified GeForce NOW client. GeForce NOW may reject Linux Chromium or require DRM/CDM, accelerated video decoding, GPU features or APIs unavailable in this container. Changing the user agent cannot add those capabilities.
+1. Open the TV site and sign in with `BROWSER_PASSWORD`.
+2. The TV shows a six-digit phone-controller PIN.
+3. Open `https://YOUR-RENDER-HOST/controller` on the phone and enter the PIN.
+4. Rotate the phone to landscape. The virtual pad maps to the standard Gamepad API indices: A/B/X/Y, LB/RB, LT/RT, Back/Start, L3/R3, D-pad, both sticks, and Guide.
+5. The PIN is valid for the active TV session. Disconnecting the TV session invalidates it.
 
-## Performance limits
-Render Free has limited CPU and memory, sleeps when inactive, and has no dedicated GPU. The screenshot-to-WebRTC pipeline is CPU intensive and is only a functional prototype on that plan; smooth low-latency gaming is not promised. A larger VM with more CPU/RAM and GPU acceleration is needed for a serious gaming browser. The optional audio track depends on PulseAudio successfully starting in the container.
+The gamepad is software-emulated in the Chromium page. Game sites that require a physical USB/Bluetooth controller, trusted native Gamepad events, or a specific browser / operating-system feature may not accept it.
 
-The browser is private to whoever knows BROWSER_PASSWORD. Do not share it.
+## Stream profiles
+
+Choose a profile on the TV login page:
+
+| Profile | Capture size | Target frame rate | Notes |
+|---|---:|---:|---|
+| 720p | 1280 × 720 | 16 FPS | Lower bandwidth |
+| 1080p | 1920 × 1080 | 12 FPS | Recommended starting point |
+| 1440p | 2560 × 1440 | 9 FPS | Experimental |
+| 4K | 3840 × 2160 | 5 FPS | Experimental, high CPU / memory / bandwidth use |
+
+These are capture targets, not guaranteed delivered frame rates. The Kaggle CPU, notebook limits, Chromium software rendering, Render relay, home uplink/downlink, TV browser decoding, and GeForce NOW browser compatibility all affect the actual result. A 0–1 ms cloud round-trip is not physically achievable over this internet path; check the phone page's relay RTT as a basic network measurement, not as total game-input latency.
+
+## Render configuration
+
+Keep these environment variables configured in the Render service:
+
+- `BROWSER_PASSWORD`: password used by the TV viewer.
+- `RELAY_SECRET`: shared secret used by the Kaggle agent.
+
+Render supplies `PORT` automatically. Deploy the Docker service from the repository's `Dockerfile`.
+
+## Kaggle agent
+
+Install the repository requirements, install Playwright Chromium and its system dependencies, then start `kaggle_agent.py` with:
+
+- `RENDER_URL=https://YOUR-RENDER-HOST`
+- `RELAY_SECRET` equal to the Render value.
+
+Keep the notebook cell running while using the TV. If the agent is restarted, pull the latest `main` branch first.
+
+## GeForce NOW compatibility and limitations
+
+This is a Linux Chromium remote-browser prototype, not an NVIDIA-certified GeForce NOW client. GeForce NOW may require supported browser builds, DRM/CDM, hardware decoding, GPU features, or APIs unavailable in Kaggle. A Windows user-agent string cannot add those capabilities.
+
+Kaggle sessions are temporary. Render Free services can sleep and have limited resources. Higher resolutions can reduce frame rate or cause memory / CPU pressure. Start with 1080p or 720p and move up only when the measured stream remains stable.
