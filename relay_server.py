@@ -40,6 +40,16 @@ async def send_viewer(payload):
         except Exception:
             return False
 
+async def send_client(ws, payload):
+    async with viewer_send_lock:
+        if viewer is not ws:
+            return False
+        try:
+            await ws.send_json(payload)
+            return True
+        except Exception:
+            return False
+
 def clean_axis_values(values):
     if not isinstance(values, list):
         return [0.0, 0.0, 0.0, 0.0]
@@ -224,23 +234,23 @@ async def client_socket(ws: WebSocket):
         if profile not in allowed_profiles:
             profile = "1080p60"
         await send_agent({"type": "start", "profile": profile})
-        await ws.send_json({
+        await send_client(ws, {
             "type": "pairing",
             "pin": pair_pin,
             "controller_url": "/controller",
             "expires_in": 21600,
             "profile": profile
         })
-        await ws.send_json({"type": "progress", "message": "Starting Kaggle Chromium…"})
+        await send_client(ws, {"type": "progress", "message": "Starting Kaggle Chromium…"})
         while True:
             message = await ws.receive_json()
             if message.get("type") == "command":
                 if agent is None:
-                    await ws.send_json({"type": "error", "message": "Kaggle agent disconnected."})
+                    await send_client(ws, {"type": "error", "message": "Kaggle agent disconnected."})
                     break
                 await send_agent(message)
             elif message.get("type") == "ping":
-                await ws.send_json({"type": "pong"})
+                await send_client(ws, {"type": "pong"})
             elif message.get("type") == "close":
                 break
     except WebSocketDisconnect:
