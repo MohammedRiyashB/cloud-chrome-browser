@@ -233,6 +233,12 @@ class ConnectionContractTests(unittest.TestCase):
             startup.index("await self._apply_gamepad_page(self.current)"),
         )
 
+    def test_chromium_sandbox_is_disabled_only_for_root(self):
+        source = (ROOT / "server.py").read_text(encoding="utf-8")
+        self.assertIn('if getattr(os, "geteuid", lambda: 1)() == 0:', source)
+        self.assertIn('args.insert(0, "--no-sandbox")', source)
+        self.assertIn("Chromium sandbox remains enabled for non-root execution.", source)
+
     def test_release_metadata_is_present_and_matches_tag(self):
         version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
         self.assertEqual(version, "v2027.1.10")
