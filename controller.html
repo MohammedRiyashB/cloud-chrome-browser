@@ -108,7 +108,9 @@ button{font:inherit;cursor:pointer}
     send({type:"gamepad",axes:axes,buttons:buttons});
   }
   function setButton(index,on){
-    buttons[index] = on ? 1 : 0;
+    const value = on ? 1 : 0;
+    if(buttons[index] === value) return;
+    buttons[index] = value;
     if(on && navigator.vibrate) navigator.vibrate(8);
     const el = document.querySelector('[data-button="'+index+'"]');
     if(el) el.classList.toggle("down",!!on);
