@@ -103,7 +103,7 @@ button{font:inherit;cursor:pointer}
     raf = 0;
     if(!linked || !dirty) return;
     const now = performance.now();
-    if(now - lastSent < 24){ raf = requestAnimationFrame(flush); return; }
+    if(now - lastSent < 8){ raf = requestAnimationFrame(flush); return; }
     dirty = false; lastSent = now;
     send({type:"gamepad",axes:axes,buttons:buttons});
   }
@@ -125,6 +125,26 @@ button{font:inherit;cursor:pointer}
     el.addEventListener("lostpointercapture",() => setButton(index,false));
     el.addEventListener("contextmenu",e => e.preventDefault());
   });
+
+  // Thumb can swipe across D-pad directions without lifting.
+  let dpadPointer = null;
+  document.querySelectorAll("#dpad .dpad-key").forEach(el => {
+    el.addEventListener("pointerdown", e => { dpadPointer = e.pointerId; }, true);
+  });
+  document.addEventListener("pointermove", e => {
+    if(dpadPointer !== e.pointerId) return;
+    const hit = document.elementFromPoint(e.clientX,e.clientY)?.closest("#dpad .dpad-key");
+    const active = hit ? Number(hit.dataset.button) : -1;
+    [12,13,14,15].forEach(index => setButton(index,index === active));
+  }, {passive:true});
+  const clearDpad = e => {
+    if(dpadPointer !== e.pointerId) return;
+    dpadPointer = null;
+    [12,13,14,15].forEach(index => setButton(index,false));
+  };
+  document.addEventListener("pointerup",clearDpad);
+  document.addEventListener("pointercancel",clearDpad);
+
   function bindStick(el){
     const axis = Number(el.dataset.axis), knob = el.querySelector(".knob");
     let pointer = null;
