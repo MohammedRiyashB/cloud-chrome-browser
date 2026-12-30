@@ -48,7 +48,7 @@ The model should be updated when authentication, session isolation, deployment t
 | Intercept network traffic | Observe or alter credentials, frames, or input | HTTPS/WSS on public deployment | Incorrect TLS termination, unsafe proxies, or a direct unencrypted exposure can defeat this boundary. |
 | Denial of service or resource exhaustion | Interrupt streaming or consume relay/agent resources | Bounded relay buffering, rate limiting, and connection handling | No production multi-tenant quotas or public availability SLA are claimed. |
 | Secret accidentally committed | Credential abuse and account/session compromise | Gitleaks workflow scans repository history and incoming changes | Scanner results require triage; a clean scan does not prove that credentials were never exposed elsewhere. Rotate any exposed credential immediately. |
-| Compromised dependency or GitHub Action | Malicious code during CI/build/release | Dependabot configuration, least-privilege workflow permissions, SBOMs, and provenance attestations | Actions are referenced by version tags rather than full commit SHAs; dependency and action review remains necessary. |
+| Compromised dependency or GitHub Action | Malicious code during CI/build/release | Dependabot configuration, least-privilege workflow permissions, full-SHA Action pins, SBOMs, and provenance attestations | A pinned Action can still contain a vulnerability; review upstream changes and allow Dependabot to update the pins. |
 | Release artifact substitution | Users download an altered build | SHA-256 checksums and GitHub artifact attestations for newly generated releases | Users must verify the checksum and provenance; checksums alone do not prove who produced an artifact. |
 | Notebook/Render restart or compromise | Session loss or exposure | Independent deployment boundaries and explicit restart procedure | Current prototype does not promise durable sessions, automatic recovery, or hardened multi-tenant isolation. |
 
@@ -61,6 +61,8 @@ The model should be updated when authentication, session isolation, deployment t
 - Dependabot configuration for Python dependencies, GitHub Actions, and Docker base-image updates.
 - Release SBOM, checksum, and artifact-attestation workflows.
 - Least-privilege permissions declared per publishing/scanning workflow.
+- External GitHub Actions pinned to verified full commit SHAs, with version comments for Dependabot updates.
+- Release source manifests validated against the trigger revision, `VERSION`, and any existing immutable tag before release artifacts are generated.
 
 These are repository-level controls. A workflow file being committed does not prove that its first run passed, that a credential has never leaked, or that the live Render deployment is configured correctly.
 
@@ -72,7 +74,9 @@ These are repository-level controls. A workflow file being committed does not pr
 - The current design is not certified for multiple unrelated users sharing one service.
 - Render Free and notebook runtimes do not provide a 24/7 availability guarantee.
 - GeForce NOW, Samsung TV, DRM, and physical controller recognition are not security or compatibility certifications.
-- Workflow actions are currently version-tag references. Full-SHA pinning remains a hardening item.
+- Chromium's sandbox is disabled only when the notebook process runs as root. Root-run notebook runtimes therefore still lack Chromium's normal renderer sandbox; do not use the prototype for sensitive browser sessions.
+- The current Render relay stores session and rate-limit state in process memory and runs one Uvicorn worker. Multiple workers/instances would not share pairing, agent, or rate-limit state; scaling requires shared coordination and session routing.
+- Legacy `auth_server.py` rate-limits failed logins per client address, and legacy `control_server.py` validates input and bounds child processes. These controls do not protect the current relay; the legacy components are not part of its deployment.
 
 ## 8. Incident response checklist
 
