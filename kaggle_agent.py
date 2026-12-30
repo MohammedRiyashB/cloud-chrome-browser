@@ -19,7 +19,7 @@ SEND_LOCK = asyncio.Lock()
 
 async def send_packet(ws, payload):
     async with SEND_LOCK:
-        await send_packet(ws, payload)
+        await ws.send(payload)
 
 
 async def send_json(ws, payload):
