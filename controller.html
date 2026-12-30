@@ -95,6 +95,7 @@ button{font:inherit;cursor:pointer}
   const buttons = Array(17).fill(0);
   const axes = [0,0,0,0];
   let ws = null, linked = false, dirty = false, raf = 0, pingAt = 0, lastSent = 0;
+  let savedPin = "", manualDisconnect = false, retryTimer = 0, retryDelay = 1000;
   const status = text => { $("top-status").textContent = text; };
   const send = data => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); };
   function markChanged(){ dirty = true; if(!raf) raf = requestAnimationFrame(flush); }
@@ -157,44 +158,56 @@ button{font:inherit;cursor:pointer}
   }
   bindStick($("left-stick")); bindStick($("right-stick"));
 
-  function connect(pin){
-    if(ws) try{ws.close();}catch(e){}
-    $("pair-connect").disabled=true;$("pair-connect").textContent="CONNECTING…";
-    $("pair-error").textContent="";
+  function connect(pin, retry=false){
+    savedPin = pin || savedPin;
+    if(!savedPin) return;
+    manualDisconnect = false;
+    if(retryTimer){clearTimeout(retryTimer);retryTimer=0;}
+    if(ws && !retry) try{ws.close();}catch(e){}
+    $("pair-connect").disabled=true;$("pair-connect").textContent=retry?"RECONNECTING…":"CONNECTING…";
+    if(!retry) $("pair-error").textContent="";
     const proto=location.protocol==="https:"?"wss:":"ws:";
     ws=new WebSocket(proto+"//"+location.host+"/controller/ws");
-    ws.onopen=()=>ws.send(JSON.stringify({pin:pin}));
+    ws.onopen=()=>ws.send(JSON.stringify({pin:savedPin}));
     ws.onmessage=e=>{
       let m;try{m=JSON.parse(e.data)}catch(_){return;}
       if(m.type==="connected"){
-        linked=true;$("pair-screen").classList.add("hide");$("controller-stage").classList.add("live");
+        linked=true;retryDelay=1000;$("pair-screen").classList.add("hide");$("controller-stage").classList.add("live");
         status("PHONE GAMEPAD · CONNECTED");markChanged();
       }else if(m.type==="pong" && pingAt){
         const ms=Math.max(0,Math.round(performance.now()-pingAt));status("RELAY RTT · "+ms+" ms");pingAt=0;
       }else if(m.type==="error"){
         $("pair-error").textContent=m.message||"Could not connect.";
         $("pair-connect").disabled=false;$("pair-connect").textContent="TRY AGAIN";
+        manualDisconnect=true;
       }
     };
-    ws.onerror=()=>{$("pair-error").textContent="Network connection failed. Check the TV PIN and try again.";};
+    ws.onerror=()=>{status("NETWORK INTERRUPTED · RETRYING");};
     ws.onclose=()=>{
-      linked=false;buttons.fill(0);axes.fill(0);
-      $("controller-stage").classList.remove("live");
-      $("pair-screen").classList.remove("hide");
-      $("pair-connect").disabled=false;$("pair-connect").textContent="CONNECT PHONE";
-      $("pair-error").textContent="Controller disconnected. Enter the TV PIN to reconnect.";
+      linked=false;buttons.fill(0);axes.fill(0);dirty=false;
+      if(manualDisconnect){
+        $("controller-stage").classList.remove("live");$("pair-screen").classList.remove("hide");
+        $("pair-connect").disabled=false;$("pair-connect").textContent="CONNECT PHONE";
+        $("pair-error").textContent="Disconnected. Enter the TV PIN to connect again.";
+        return;
+      }
+      $("controller-stage").classList.add("live");$("pair-screen").classList.add("hide");
+      status("CONNECTION LOST · RECONNECTING");
+      const wait=retryDelay;retryDelay=Math.min(retryDelay*2,8000);
+      retryTimer=setTimeout(()=>connect(savedPin,true),wait);
     };
   }
   $("pair-card").addEventListener("submit",e=>{
     e.preventDefault();
     const pin=$("pin").value.replace(/\D/g,"").slice(0,6);
     if(pin.length!==6){$("pair-error").textContent="Enter all six digits.";return;}
+    savedPin=pin;retryDelay=1000;manualDisconnect=false;
     document.documentElement.requestFullscreen?.().catch(()=>{});
     screen.orientation?.lock?.("landscape").catch(()=>{});
     connect(pin);
   });
   $("pin").addEventListener("input",()=>{$("pin").value=$("pin").value.replace(/\D/g,"").slice(0,6);});
-  $("disconnect").addEventListener("click",()=>{send({type:"disconnect"});if(ws)ws.close();});
+  $("disconnect").addEventListener("click",()=>{manualDisconnect=true;if(retryTimer){clearTimeout(retryTimer);retryTimer=0;}send({type:"disconnect"});if(ws)ws.close();});
   setInterval(()=>{
     if(linked && ws && ws.readyState===WebSocket.OPEN){
       pingAt=performance.now();send({type:"ping",sent_at:pingAt});
