@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+No unreleased changes yet.
+
+## [v2027.1.11] — 2026-12-31
+
 - Updated the notebook-agent runtime dependencies: FastAPI 0.170.7, Uvicorn 0.58.0, Playwright 1.66.1, NumPy 2.6.0, and Pillow 13.0.0.
 - Updated relay dependencies: FastAPI 0.170.7, Uvicorn 0.58.0, and websockets 17.4; retained aiortc 1.18.0 because it is already current.
 - Updated the relay container to the Python 3.15.3 slim Bookworm image.
@@ -9,10 +13,13 @@
 - Expanded validation to Python 3.12 and 3.15, use Node.js 24, and verify the notebook-agent dependency set.
 - Restored the Dependabot `dependencies` and `github_actions` labels after confirming both repository labels exist; the configuration matches the repository label set.
 - Pinned all external GitHub Actions to verified full commit SHAs, retaining version comments so Dependabot can maintain the pins.
-- Locked release publishing to a manifest-recorded commit SHA, added immutable-tag mismatch checks, source metadata, and automatic GHCR workflow dispatch.
+- Locked release publishing to a manifest-recorded commit SHA, added immutable-tag mismatch checks, source metadata, signed attestations, and automatic GHCR workflow dispatch.
 - Added regression tests for release-manifest parsing, action pinning, legacy login rate limiting, and legacy control-input validation.
 - Hardened the legacy authentication and control services with bounded login failures, strict message validation, command throttling, bounded subprocess concurrency, and timeout cleanup.
 - Kept legacy standalone components explicitly separate from the current Render relay deployment.
+- Documented the GHCR package-level GitHub Actions Write permission needed by the repository's `GITHUB_TOKEN`.
+
+See [release notes](docs/releases/v2027.1.11.md) for verification scope and known limitations.
 
 ## [v2027.1.10] — 2026-12-30
 
