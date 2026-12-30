@@ -98,6 +98,8 @@ class ConnectionContractTests(unittest.TestCase):
         source = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
         self.assertIn("def stream_finished(task):", source)
         self.assertIn("stream_task.add_done_callback(stream_finished)", source)
+        self.assertIn('elif kind == "quality" and started:', source)
+        self.assertIn('"type":"gamepad-ack"', source)
 
     def test_slow_mse_viewer_does_not_block_agent_receive_loop(self):
         source = (ROOT / "relay_server.py").read_text(encoding="utf-8")
@@ -109,9 +111,12 @@ class ConnectionContractTests(unittest.TestCase):
         relay = (ROOT / "relay_server.py").read_text(encoding="utf-8")
         login = (ROOT / "login.html").read_text(encoding="utf-8")
         server = (ROOT / "server.py").read_text(encoding="utf-8")
-        self.assertIn("MSE_FRAME_QUEUE_SIZE = 128", relay)
+        self.assertIn("MSE_FRAME_QUEUE_SIZE = 24", relay)
         self.assertIn("asyncio.Queue(maxsize=MSE_FRAME_QUEUE_SIZE)", relay)
         self.assertIn('const wasMse = streamMode === "mse";', login)
+        self.assertIn('Auto · Network adaptive (recommended)', login)
+        self.assertIn("function monitorNetworkQuality()", login)
+        self.assertIn("syncMseToLiveEdge()", login)
         self.assertIn("event.code === 1013 && !forceJpeg", login)
         self.assertIn('$("profile").value = "720p30";', login)
         self.assertIn('"720p30":   (1280, 720, 30, 55)', server)
