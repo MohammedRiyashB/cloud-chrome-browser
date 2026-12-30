@@ -1,4 +1,4 @@
-import asyncio, hmac, json, os, time
+import asyncio, hmac, json, os, secrets, time
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 
@@ -6,18 +6,86 @@ app = FastAPI(docs_url=None, redoc_url=None)
 SECRET = os.getenv("RELAY_SECRET", "")
 BROWSER_PASSWORD = os.getenv("BROWSER_PASSWORD", "")
 agent = None
+viewer = None
+controller = None
+pair_pin = ""
+pair_expires = 0.0
 agent_lock = asyncio.Lock()
 viewer_lock = asyncio.Lock()
-viewer = None
+controller_lock = asyncio.Lock()
+agent_send_lock = asyncio.Lock()
+viewer_send_lock = asyncio.Lock()
 agent_ready = asyncio.Event()
+pin_attempts = {}
+
+async def send_agent(payload):
+    async with agent_send_lock:
+        current = agent
+        if current is None:
+            return False
+        await current.send_json(payload)
+        return True
+
+async def send_viewer(payload):
+    async with viewer_send_lock:
+        current = viewer
+        if current is None:
+            return False
+        await current.send_json(payload)
+        return True
+
+def clean_axis_values(values):
+    if not isinstance(values, list):
+        return [0.0, 0.0, 0.0, 0.0]
+    result = []
+    for value in values[:8]:
+        try:
+            result.append(max(-1.0, min(1.0, float(value))))
+        except (TypeError, ValueError):
+            result.append(0.0)
+    return result
+
+def clean_button_values(values):
+    if not isinstance(values, list):
+        return [0.0] * 17
+    result = []
+    for value in values[:17]:
+        try:
+            result.append(max(0.0, min(1.0, float(value))))
+        except (TypeError, ValueError):
+            result.append(0.0)
+    return result
+
+def pin_rate_limited(ip):
+    now = time.time()
+    entries = [stamp for stamp in pin_attempts.get(ip, []) if now - stamp < 60]
+    pin_attempts[ip] = entries
+    if len(entries) >= 10:
+        return True
+    entries.append(now)
+    pin_attempts[ip] = entries
+    return False
 
 @app.get("/healthz")
 async def health():
-    return JSONResponse({"ok": True, "relay_secret_configured": bool(SECRET), "browser_password_configured": bool(BROWSER_PASSWORD), "agent_connected": agent is not None, "agent_ready": agent_ready.is_set()})
+    return JSONResponse({
+        "ok": True,
+        "relay_secret_configured": bool(SECRET),
+        "browser_password_configured": bool(BROWSER_PASSWORD),
+        "agent_connected": agent is not None,
+        "agent_ready": agent_ready.is_set(),
+        "viewer_connected": viewer is not None,
+        "controller_connected": controller is not None,
+        "pairing_active": bool(pair_pin and time.time() < pair_expires)
+    })
 
 @app.get("/")
 async def home():
-    return FileResponse("/app/login.html", headers={"Cache-Control":"no-store"})
+    return FileResponse("/app/login.html", headers={"Cache-Control": "no-store"})
+
+@app.get("/controller")
+async def controller_home():
+    return FileResponse("/app/controller.html", headers={"Cache-Control": "no-store"})
 
 @app.websocket("/agent")
 async def agent_socket(ws: WebSocket):
@@ -25,7 +93,7 @@ async def agent_socket(ws: WebSocket):
     await ws.accept()
     try:
         auth = await asyncio.wait_for(ws.receive_json(), timeout=15)
-        supplied = str(auth.get("secret","")) if isinstance(auth,dict) else ""
+        supplied = str(auth.get("secret", "")) if isinstance(auth, dict) else ""
         if not SECRET or not hmac.compare_digest(supplied, SECRET):
             await ws.close(code=1008, reason="Invalid agent secret")
             return
@@ -34,9 +102,11 @@ async def agent_socket(ws: WebSocket):
             agent = ws
             agent_ready.clear()
         if old and old is not ws:
-            try: await old.close(code=4001)
-            except Exception: pass
-        await ws.send_json({"type":"agent-authenticated"})
+            try:
+                await old.close(code=4001)
+            except Exception:
+                pass
+        await ws.send_json({"type": "agent-authenticated"})
         while True:
             message = await ws.receive()
             if message.get("type") == "websocket.disconnect":
@@ -45,7 +115,9 @@ async def agent_socket(ws: WebSocket):
             if current is None:
                 continue
             if message.get("bytes") is not None:
-                await current.send_bytes(message["bytes"])
+                async with viewer_send_lock:
+                    if viewer is current:
+                        await current.send_bytes(message["bytes"])
             elif message.get("text") is not None:
                 try:
                     payload = json.loads(message["text"])
@@ -53,10 +125,8 @@ async def agent_socket(ws: WebSocket):
                     continue
                 if payload.get("type") == "agent-ready":
                     agent_ready.set()
-                elif payload.get("type") == "agent-error":
-                    await current.send_json(payload)
-                elif payload.get("type") == "status":
-                    await current.send_json(payload)
+                elif payload.get("type") in ("agent-error", "status"):
+                    await send_viewer(payload)
     except (WebSocketDisconnect, asyncio.TimeoutError):
         pass
     except Exception as exc:
@@ -66,38 +136,70 @@ async def agent_socket(ws: WebSocket):
             if agent is ws:
                 agent = None
                 agent_ready.clear()
-        try: await ws.close()
-        except Exception: pass
+        try:
+            await ws.close()
+        except Exception:
+            pass
 
 @app.websocket("/ws")
 async def client_socket(ws: WebSocket):
-    global viewer
+    global viewer, controller, pair_pin, pair_expires
     await ws.accept()
+    local_controller = None
     try:
         auth = await asyncio.wait_for(ws.receive_json(), timeout=20)
-        supplied = str(auth.get("password","")) if isinstance(auth,dict) else ""
+        supplied = str(auth.get("password", "")) if isinstance(auth, dict) else ""
         if not BROWSER_PASSWORD or not hmac.compare_digest(supplied, BROWSER_PASSWORD):
-            await ws.send_json({"type":"error","message":"Incorrect access password or gateway not configured."})
+            await ws.send_json({"type": "error", "message": "Incorrect access password or gateway not configured."})
             await ws.close(code=1008)
             return
-        if agent is None:
-            await ws.send_json({"type":"error","message":"Kaggle agent is offline. Start the Kaggle notebook agent and reconnect."})
+        current_agent = agent
+        if current_agent is None:
+            await ws.send_json({"type": "error", "message": "Kaggle agent is offline. Start the Kaggle notebook agent and reconnect."})
             await ws.close(code=1013)
             return
+
+        old_viewer = None
         async with viewer_lock:
+            old_viewer = viewer
             viewer = ws
-            current_agent = agent
-        await current_agent.send_json({"type":"start"})
-        await ws.send_json({"type":"progress","message":"Starting Kaggle Chromium…"})
+            pair_pin = f"{secrets.randbelow(1000000):06d}"
+            pair_expires = time.time() + 6 * 60 * 60
+            async with controller_lock:
+                local_controller = controller
+                controller = None
+        if old_viewer and old_viewer is not ws:
+            try:
+                await old_viewer.close(code=4001, reason="Replaced by a new TV session")
+            except Exception:
+                pass
+        if local_controller:
+            try:
+                await local_controller.close(code=4001, reason="TV session restarted")
+            except Exception:
+                pass
+
+        profile = str(auth.get("profile", "1080p")).lower()
+        if profile not in ("720p", "1080p", "1440p", "4k"):
+            profile = "1080p"
+        await send_agent({"type": "start", "profile": profile})
+        await ws.send_json({
+            "type": "pairing",
+            "pin": pair_pin,
+            "controller_url": "/controller",
+            "expires_in": 21600,
+            "profile": profile
+        })
+        await ws.send_json({"type": "progress", "message": "Starting Kaggle Chromium…"})
         while True:
             message = await ws.receive_json()
             if message.get("type") == "command":
                 if agent is None:
-                    await ws.send_json({"type":"error","message":"Kaggle agent disconnected."})
+                    await ws.send_json({"type": "error", "message": "Kaggle agent disconnected."})
                     break
-                await agent.send_json(message)
+                await send_agent(message)
             elif message.get("type") == "ping":
-                await ws.send_json({"type":"pong"})
+                await ws.send_json({"type": "pong"})
             elif message.get("type") == "close":
                 break
     except WebSocketDisconnect:
@@ -105,8 +207,95 @@ async def client_socket(ws: WebSocket):
     except Exception as exc:
         print("[viewer]", repr(exc)[:200], flush=True)
     finally:
+        old_controller = None
         async with viewer_lock:
             if viewer is ws:
                 viewer = None
-        try: await ws.close()
-        except Exception: pass
+                pair_pin = ""
+                pair_expires = 0.0
+                async with controller_lock:
+                    old_controller = controller
+                    controller = None
+        if old_controller:
+            try:
+                await old_controller.close(code=4001, reason="TV session ended")
+            except Exception:
+                pass
+        try:
+            await ws.close()
+        except Exception:
+            pass
+
+@app.websocket("/controller/ws")
+async def controller_socket(ws: WebSocket):
+    global controller
+    await ws.accept()
+    authenticated = False
+    try:
+        auth = await asyncio.wait_for(ws.receive_json(), timeout=20)
+        supplied = str(auth.get("pin", "")).strip() if isinstance(auth, dict) else ""
+        ip = ws.client.host if ws.client else "unknown"
+        if pin_rate_limited(ip):
+            await ws.send_json({"type": "error", "message": "Too many PIN attempts. Wait one minute and try again."})
+            await ws.close(code=1008)
+            return
+        if not supplied.isdigit() or len(supplied) != 6 or not pair_pin or time.time() >= pair_expires or not hmac.compare_digest(supplied, pair_pin) or viewer is None or agent is None:
+            await ws.send_json({"type": "error", "message": "Invalid or expired PIN. Check the code shown on the TV."})
+            await ws.close(code=1008)
+            return
+
+        old_controller = None
+        async with controller_lock:
+            old_controller = controller
+            controller = ws
+            authenticated = True
+        if old_controller and old_controller is not ws:
+            try:
+                await old_controller.close(code=4001, reason="Controller replaced")
+            except Exception:
+                pass
+
+        await ws.send_json({"type": "connected", "message": "Phone controller connected"})
+        await send_viewer({"type": "controller-status", "connected": True})
+        await send_agent({
+            "type": "command", "command": "gamepad", "connected": True,
+            "axes": [0, 0, 0, 0], "buttons": [0] * 17
+        })
+
+        while True:
+            message = await ws.receive_json()
+            if not isinstance(message, dict):
+                continue
+            if message.get("type") == "ping":
+                await ws.send_json({"type": "pong", "sent_at": message.get("sent_at")})
+            elif message.get("type") == "gamepad":
+                if controller is not ws:
+                    break
+                axes = clean_axis_values(message.get("axes"))
+                buttons = clean_button_values(message.get("buttons"))
+                await send_agent({
+                    "type": "command", "command": "gamepad", "connected": True,
+                    "axes": axes, "buttons": buttons
+                })
+            elif message.get("type") == "disconnect":
+                break
+    except (WebSocketDisconnect, asyncio.TimeoutError):
+        pass
+    except Exception as exc:
+        print("[controller]", repr(exc)[:200], flush=True)
+    finally:
+        was_owner = False
+        async with controller_lock:
+            if controller is ws:
+                controller = None
+                was_owner = True
+        if authenticated and was_owner:
+            await send_agent({
+                "type": "command", "command": "gamepad", "connected": False,
+                "axes": [0, 0, 0, 0], "buttons": [0] * 17
+            })
+            await send_viewer({"type": "controller-status", "connected": False})
+        try:
+            await ws.close()
+        except Exception:
+            pass
