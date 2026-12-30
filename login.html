@@ -3,78 +3,228 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#080b09">
-<title>Cloud Chrome · GeForce NOW Launcher</title>
+<meta name="theme-color" content="#171b20">
+<title>Cloud Chrome</title>
 <style>
-:root{color-scheme:dark;--bg:#080b09;--panel:#111713;--line:#26332a;--muted:#a6b2a8;--green:#76b900;--white:#f4f7f2}
-*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:radial-gradient(ellipse at 78% 0%,#1b2b14 0,transparent 42%),var(--bg);color:var(--white);font-family:Arial,Helvetica,sans-serif}
-body{min-height:100vh;display:grid;place-items:center;padding:28px}
-main{width:min(900px,100%);border:1px solid var(--line);border-radius:26px;background:linear-gradient(145deg,#151e17ed,#0d120fee);padding:clamp(24px,5vw,58px);box-shadow:0 24px 90px #0008}
-.top{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
-.brand{font-size:clamp(25px,4vw,36px);font-weight:800;letter-spacing:-1.5px}.brand span{color:var(--green)}
-.pill{border:1px solid #3b5229;color:#b9e18b;border-radius:30px;padding:9px 13px;font-size:12px;letter-spacing:.7px;text-transform:uppercase}
-h1{font-size:clamp(38px,7vw,68px);line-height:.98;letter-spacing:-2.5px;margin:54px 0 18px;max-width:720px}
-h1 em{font-style:normal;color:var(--green)}
-.lead{max-width:650px;color:#b7c1b8;font-size:clamp(16px,2vw,19px);line-height:1.6;margin:0}
-.actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:34px 0 30px}
-.launch{display:inline-flex;align-items:center;justify-content:center;min-height:58px;padding:0 26px;background:var(--green);color:#10150b;border:0;border-radius:12px;font-size:18px;font-weight:800;text-decoration:none;cursor:pointer}
-.launch:focus-visible,.secondary:focus-visible{outline:3px solid white;outline-offset:4px}
-.secondary{color:#d8e2d8;text-decoration:none;padding:12px 4px;font-size:14px}
-.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:34px}
-.tile{background:#0b100d;border:1px solid #26332a;border-radius:14px;padding:16px;min-height:100px}
-.tile b{display:block;font-size:13px;margin-bottom:9px}.tile span{font-size:13px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere}
-#compat{margin-top:22px;border-top:1px solid var(--line);padding-top:18px}
-#compat h2{font-size:14px;margin:0 0 12px;color:#dbe5da}
-.checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-.check{display:flex;justify-content:space-between;gap:12px;background:#0b100d;border-radius:9px;padding:11px 13px;font-size:13px;color:#b6c1b8}
-.value{color:#b9e18b;text-align:right}.note{margin:22px 0 0;color:#8f9b91;font-size:12px;line-height:1.6}
-@media(max-width:620px){.grid{grid-template-columns:1fr}.checks{grid-template-columns:1fr}h1{margin-top:40px}}
+:root{color-scheme:dark;--bg:#111418;--line:#303840;--text:#edf1f5;--green:#76b900}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:Arial,Helvetica,sans-serif}
+button,input{font:inherit}button{color:inherit;border:0;cursor:pointer}
+#browser{height:100dvh;display:flex;flex-direction:column;background:#101317}
+#tabbar{height:43px;display:flex;align-items:end;gap:4px;padding:5px 8px 0;background:#171b20;overflow:hidden}
+#tabs{display:flex;align-items:end;gap:4px;min-width:0;overflow:auto}
+.tab{height:35px;min-width:92px;max-width:220px;display:flex;align-items:center;gap:8px;padding:0 12px;background:#252b32;border-radius:10px 10px 0 0;color:#c8d0d8;font-size:12px;white-space:nowrap;overflow:hidden}
+.tab.active{background:#303840;color:#fff}.tabtitle{overflow:hidden;text-overflow:ellipsis;flex:1}
+.tab .x{background:transparent;color:#aab3bc;font-size:16px;padding:0}
+#newtab{height:29px;width:30px;flex:0 0 30px;background:transparent;border-radius:8px;font-size:21px;color:#c5cdd6}
+#toolbar{min-height:54px;display:flex;align-items:center;gap:7px;padding:7px 10px;background:#303840;border-bottom:1px solid #222930}
+.navbtn{width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:transparent;color:#d9e0e7;font-size:18px}
+.navbtn:active,.navbtn:focus-visible{background:#47515b;outline:none}
+#addresswrap{height:38px;min-width:80px;flex:1;display:flex;align-items:center;gap:8px;padding:0 13px;border-radius:22px;background:#171c21;border:1px solid #3b444d}
+#lock{font-size:13px;color:#a7d58b}
+#address{height:100%;width:100%;min-width:0;background:transparent;border:0;outline:0;color:#f4f7fa;font-size:14px}
+#address::placeholder{color:#9ba6b1}
+#tools{display:flex;gap:4px;align-items:center}
+.tool{height:34px;min-width:34px;border-radius:18px;background:transparent;color:#e0e6ed;font-size:16px}
+#status{height:22px;padding:3px 12px;background:#20262d;color:#aab5bf;font-size:11px;display:flex;justify-content:space-between;gap:10px}
+#stage{position:relative;flex:1;min-height:0;background:#050607;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#remoteVideo{display:block;width:100%;height:100%;object-fit:contain;background:#050607;outline:none;touch-action:none}
+#stage:fullscreen{position:fixed;inset:0;z-index:50}
+#hint{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);padding:8px 12px;border-radius:20px;background:#101820d9;color:#bec9d3;font-size:11px;pointer-events:none;opacity:.82;white-space:nowrap}
+#login{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:radial-gradient(ellipse at 75% 10%,#263b20,#101418 58%);padding:20px}
+#login.hidden{display:none}
+#panel{width:min(440px,100%);background:#1d252d;border:1px solid #3e4c58;border-radius:20px;padding:28px;box-shadow:0 24px 80px #0008}
+.brand{font-size:30px;font-weight:800;letter-spacing:-1.2px}.brand span{color:var(--green)}
+.sub{color:#b5c0ca;font-size:14px;line-height:1.55}
+#password{width:100%;height:48px;border:1px solid #52606d;border-radius:9px;background:#11171c;color:#fff;padding:0 13px;font-size:16px;outline:none}
+#connect{width:100%;height:48px;margin-top:14px;border-radius:9px;background:var(--green);color:#10150b;font-weight:800}
+#error{min-height:18px;color:#ffb2a9;font-size:12px;margin-top:10px}
+#warning{font-size:11px;color:#aab6c1;line-height:1.55;margin-top:16px;border-top:1px solid #3a4651;padding-top:12px}
+@media(max-width:640px){#toolbar{gap:3px;padding:6px}.navbtn{width:29px;flex-basis:29px}.tool{min-width:29px;font-size:14px}#tabbar{height:38px}.tab{height:31px;min-width:75px;padding:0 8px}#address{font-size:12px}.hide-mobile{display:none}}
 </style>
 </head>
 <body>
-<main>
- <div class="top"><div class="brand">CLOUD <span>CHROME</span></div><div class="pill">Direct browser mode</div></div>
- <h1>Play beyond<br>the <em>browser.</em></h1>
- <p class="lead">Open the official GeForce NOW web player directly on this device. No remote desktop, no VNC, no video relay and no cloud-PC streaming from this website.</p>
- <div class="actions">
-  <a class="launch" id="launch" href="https://play.geforcenow.com/mall/">OPEN GEFORCE NOW ↗</a>
-  <a class="secondary" href="https://www.nvidia.com/en-us/geforce-now/system-reqs/" target="_blank" rel="noopener">Official requirements ↗</a>
- </div>
- <div class="grid">
-  <div class="tile"><b>DIRECT CONNECTION</b><span>Your TV browser connects to NVIDIA, not to a remote Chrome desktop.</span></div>
-  <div class="tile"><b>NO STREAM SERVER</b><span>Website only serves this launcher. FFmpeg, VNC and WebSocket video are removed.</span></div>
-  <div class="tile"><b>HONEST CHECKS</b><span>We report browser APIs detected here; detection does not guarantee NVIDIA approval.</span></div>
- </div>
- <section id="compat">
-  <h2>THIS DEVICE · BROWSER CHECK</h2>
-  <div class="checks">
-   <div class="check"><span>Browser</span><span class="value" id="browser">Detecting…</span></div>
-   <div class="check"><span>Screen</span><span class="value" id="screen">Detecting…</span></div>
-   <div class="check"><span>Media Source Extensions</span><span class="value" id="mse">Checking…</span></div>
-   <div class="check"><span>Encrypted Media Extensions</span><span class="value" id="eme">Checking…</span></div>
-   <div class="check"><span>WebRTC</span><span class="value" id="rtc">Checking…</span></div>
-   <div class="check"><span>Gamepad API</span><span class="value" id="pad">Checking…</span></div>
+<div id="browser">
+ <div id="tabbar"><div id="tabs"></div><button id="newtab" title="New tab">+</button></div>
+ <div id="toolbar">
+  <button class="navbtn" id="back" title="Back">‹</button>
+  <button class="navbtn" id="forward" title="Forward">›</button>
+  <button class="navbtn" id="reload" title="Reload">↻</button>
+  <div id="addresswrap"><span id="lock">●</span><input id="address" type="text" placeholder="Search Google or enter address" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+  <div id="tools">
+   <button class="tool hide-mobile" id="zoomout" title="Zoom out">−</button>
+   <button class="tool hide-mobile" id="zoom" title="Zoom">100%</button>
+   <button class="tool hide-mobile" id="zoomin" title="Zoom in">+</button>
+   <button class="tool" id="fullscreen" title="Full screen">⛶</button>
   </div>
- </section>
- <p class="note">Important: This page cannot add missing DRM, codecs, GPU acceleration or browser features, and it does not spoof your browser identity. NVIDIA decides whether streaming is allowed. If the web player is blocked, use the official GeForce NOW app on a supported device/TV where available.</p>
-</main>
+ </div>
+ <div id="status"><span id="state">Disconnected</span><span id="info">Remote Chromium · WebRTC</span></div>
+ <main id="stage"><video id="remoteVideo" autoplay playsinline tabindex="0"></video><div id="hint">Click the page to control it · Keyboard, touch and gamepad input supported</div></main>
+</div>
+<div id="login">
+ <form id="panel">
+  <div class="brand">CLOUD <span>CHROME</span></div>
+  <p class="sub">Connect to your private cloud Chromium browser. Enter the password configured for this service.</p>
+  <input id="password" type="password" placeholder="Browser access password" autocomplete="current-password" required>
+  <button id="connect" type="submit">CONNECT TO CLOUD CHROME</button>
+  <div id="error"></div>
+  <div id="warning">Remote Chromium video is delivered over WebRTC. Browser input and virtual gamepad events are forwarded to the cloud session. Performance depends on server CPU, network routing and TURN availability. This Linux browser is not certified by NVIDIA.</div>
+ </form>
+</div>
 <script>
-(()=> {
- const $=id=>document.getElementById(id);
- const ua=navigator.userAgent||"Unknown";
- let browser="Unknown";
- if(/Tizen/i.test(ua))browser="Samsung Tizen";
- else if(/Chrome|Chromium/i.test(ua))browser="Chromium-based";
- else if(/Firefox/i.test(ua))browser="Firefox";
- else if(/Safari/i.test(ua))browser="Safari / WebKit";
- $("browser").textContent=browser;
- $("screen").textContent=screen.width+" × "+screen.height;
- $("mse").textContent=window.MediaSource?"Available":"Not detected";
- $("eme").textContent=navigator.requestMediaKeySystemAccess?"Available":"Not detected";
- $("rtc").textContent=window.RTCPeerConnection?"Available":"Not detected";
- $("pad").textContent=navigator.getGamepads?"Available":"Not detected";
- // Keep the official destination in the current tab: TV browsers often block popups.
- $("launch").addEventListener("click",e=>{e.preventDefault();window.location.assign("https://play.geforcenow.com/mall/")});
+(() => {
+ const $ = id => document.getElementById(id);
+ const login = $("login"), password = $("password"), errorBox = $("error");
+ const state = $("state"), info = $("info"), address = $("address");
+ const video = $("remoteVideo"), stage = $("stage"), tabsHolder = $("tabs");
+ let socket = null, peer = null, stream = null, authenticated = false;
+ let tabs = [], lastGamepad = 0, lastPointer = 0;
+
+ function setStatus(value){state.textContent=value;}
+ function send(value){if(socket && socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify(value));}
+ function command(name,extra){send(Object.assign({type:"command",command:name},extra||{}));}
+ function showError(value){errorBox.textContent=value||"";}
+ function drawTabs(items){
+  tabs=items||[];tabsHolder.innerHTML="";
+  tabs.forEach(tab=>{
+   const button=document.createElement("button");button.className="tab"+(tab.active?" active":"");
+   const title=document.createElement("span");title.className="tabtitle";title.textContent=tab.title||"New tab";
+   const close=document.createElement("span");close.className="x";close.textContent="×";
+   close.addEventListener("click",event=>{
+    event.stopPropagation();
+    if(tab.active)command("closetab");
+    else{command("switchtab",{index:tab.index});setTimeout(()=>command("closetab"),150);}
+   });
+   button.append(title,close);button.addEventListener("click",()=>command("switchtab",{index:tab.index}));
+   tabsHolder.appendChild(button);
+  });
+ }
+ function updateAddress(value){if(document.activeElement!==address)address.value=value||"";}
+ async function waitForIce(pc){
+  if(pc.iceGatheringState==="complete")return;
+  await new Promise(resolve=>{
+   const timer=setTimeout(resolve,10000);
+   pc.addEventListener("icegatheringstatechange",()=>{
+    if(pc.iceGatheringState==="complete"){clearTimeout(timer);resolve();}
+   });
+  });
+ }
+ async function startPeer(config){
+  peer=new RTCPeerConnection({iceServers:config.iceServers||[]});
+  peer.addTransceiver("video",{direction:"recvonly"});
+  peer.addTransceiver("audio",{direction:"recvonly"});
+  stream=new MediaStream();
+  peer.ontrack=event=>{
+   if(!stream.getTracks().some(track=>track.id===event.track.id))stream.addTrack(event.track);
+   video.srcObject=stream;video.play().catch(()=>{});
+  };
+  peer.onconnectionstatechange=()=>{
+   setStatus("WebRTC "+peer.connectionState);
+   if(peer.connectionState==="failed")info.textContent="Connection failed · TURN relay may be required";
+  };
+  peer.oniceconnectionstatechange=()=>{
+   if(["connected","completed"].includes(peer.iceConnectionState))info.textContent="Remote Chromium connected";
+  };
+  const offer=await peer.createOffer();
+  await peer.setLocalDescription(offer);
+  await waitForIce(peer);
+  send({type:"offer",sdp:peer.localDescription.sdp});
+ }
+ function onMessage(message){
+  if(message.type==="error"){showError(message.message||"Connection failed.");setStatus("Connection error");return;}
+  if(message.type==="authenticated"){
+   authenticated=true;login.classList.add("hidden");drawTabs(message.tabs);
+   updateAddress((message.tabs||[]).find(tab=>tab.active)?.url||"");
+   const size=message.resolution||{};
+   info.textContent="Chromium "+(size.width||1280)+"×"+(size.height||720)+" · "+(message.fps||12)+" FPS target · Audio "+(message.audio?"on":"off");
+   if(!message.turnConfigured)info.textContent+=" · TURN not configured";
+   startPeer(message).catch(err=>showError("WebRTC setup failed: "+err.message));
+   return;
+  }
+  if(message.type==="answer"&&peer){peer.setRemoteDescription({type:message.descriptionType||"answer",sdp:message.sdp}).catch(err=>showError("WebRTC answer failed: "+err.message));return;}
+  if(message.type==="tabs"){drawTabs(message.tabs);updateAddress(message.url);return;}
+  if(message.type==="command-result"&&message.error)showError(message.error);
+ }
+ function disconnect(){
+  authenticated=false;if(peer){peer.close();peer=null;}
+  if(socket){try{socket.close();}catch(e){}socket=null;}
+  video.srcObject=null;stream=null;login.classList.remove("hidden");setStatus("Disconnected");
+ }
+ function connect(secret){
+  showError("");setStatus("Connecting…");
+  const protocol=location.protocol==="https:"?"wss:":"ws:";
+  socket=new WebSocket(protocol+"//"+location.host+"/ws");
+  socket.onopen=()=>send({type:"auth",password:secret});
+  socket.onmessage=event=>{try{onMessage(JSON.parse(event.data));}catch(e){}};
+  socket.onerror=()=>showError("WebSocket connection failed. Check the deployment.");
+  socket.onclose=()=>{if(authenticated)disconnect();};
+ }
+ $("panel").addEventListener("submit",event=>{
+  event.preventDefault();const secret=password.value;if(!secret)return;
+  sessionStorage.setItem("cloudChromePassword",secret);
+  $("connect").disabled=true;$("connect").textContent="CONNECTING…";connect(secret);
+  setTimeout(()=>{$("connect").disabled=false;$("connect").textContent="CONNECT TO CLOUD CHROME";},2500);
+ });
+ const remembered=sessionStorage.getItem("cloudChromePassword");
+ if(remembered){password.value=remembered;connect(remembered);}
+ $("back").addEventListener("click",()=>command("back"));
+ $("forward").addEventListener("click",()=>command("forward"));
+ $("reload").addEventListener("click",()=>command("reload"));
+ $("newtab").addEventListener("click",()=>command("newtab"));
+ address.addEventListener("keydown",event=>{
+  if(event.key==="Enter"){event.preventDefault();command("navigate",{url:address.value});address.blur();}
+ });
+ address.addEventListener("focus",()=>address.select());
+ $("fullscreen").addEventListener("click",async()=>{
+  try{if(!document.fullscreenElement)await stage.requestFullscreen();else await document.exitFullscreen();}catch(e){}
+ });
+ $("zoomout").addEventListener("click",()=>command("zoom",{delta:-0.1}));
+ $("zoomin").addEventListener("click",()=>command("zoom",{delta:0.1}));
+ $("zoom").addEventListener("click",()=>command("zoom",{delta:1}));
+ function point(event){
+  const rect=video.getBoundingClientRect();
+  return{x:Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),y:Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height))};
+ }
+ video.addEventListener("pointerdown",event=>{
+  event.preventDefault();video.focus();const p=point(event);
+  command("pointer",{action:"down",x:p.x,y:p.y,button:event.button});
+ });
+ video.addEventListener("pointerup",event=>{
+  event.preventDefault();const p=point(event);
+  command("pointer",{action:"up",x:p.x,y:p.y,button:event.button});
+ });
+ video.addEventListener("pointermove",event=>{
+  const now=performance.now();if(now-lastPointer<35)return;lastPointer=now;
+  const p=point(event);command("pointer",{action:"move",x:p.x,y:p.y});
+ });
+ video.addEventListener("wheel",event=>{
+  event.preventDefault();const p=point(event);
+  command("pointer",{action:"wheel",x:p.x,y:p.y,deltaX:event.deltaX,deltaY:event.deltaY});
+ },{passive:false});
+ video.addEventListener("contextmenu",event=>event.preventDefault());
+ stage.addEventListener("dblclick",()=>$("fullscreen").click());
+ document.addEventListener("keydown",event=>{
+  if(event.target===address||event.target===password||!authenticated)return;
+  if(event.key==="F11"){event.preventDefault();$("fullscreen").click();return;}
+  if(["Tab","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Backspace"," "].includes(event.key))event.preventDefault();
+  let key=event.key===" "?"Space":event.key;
+  const modifiers=[];
+  if(event.ctrlKey)modifiers.push("Control");if(event.altKey)modifiers.push("Alt");
+  if(event.shiftKey)modifiers.push("Shift");if(event.metaKey)modifiers.push("Meta");
+  if(modifiers.length)key=modifiers.join("+")+"+"+(key.length===1?key.toUpperCase():key);
+  if(key.length===1&&!modifiers.length)command("text",{text:key});
+  else command("key",{key});
+ },true);
+ setInterval(()=>{
+  if(!authenticated||!navigator.getGamepads)return;
+  const now=performance.now();if(now-lastGamepad<50)return;lastGamepad=now;
+  const pad=Array.from(navigator.getGamepads()||[]).find(item=>item&&item.connected);
+  if(!pad)return;
+  command("gamepad",{
+   connected:true,axes:Array.from(pad.axes||[]),
+   buttons:Array.from(pad.buttons||[]).map(button=>typeof button==="number"?button:button.value)
+  });
+ },50);
+ window.addEventListener("beforeunload",()=>{send({type:"close"});if(peer)peer.close();});
 })();
 </script>
 </body>

@@ -1,0 +1,456 @@
+import asyncio
+import hmac
+import os
+import shutil
+import subprocess
+from fractions import Fraction
+from io import BytesIO
+from urllib.parse import quote_plus, urlsplit
+
+import av
+import numpy as np
+from aiortc import RTCConfiguration, RTCIceServer, RTCPeerConnection, RTCSessionDescription
+from aiortc.mediastreams import MediaStreamTrack
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse
+from PIL import Image
+from playwright.async_api import async_playwright
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+PASSWORD = os.getenv("BROWSER_PASSWORD", "")
+WIDTH = max(640, min(1920, int(os.getenv("BROWSER_WIDTH", "1280"))))
+HEIGHT = max(360, min(1080, int(os.getenv("BROWSER_HEIGHT", "720"))))
+FPS = max(5, min(20, int(os.getenv("STREAM_FPS", "12"))))
+QUALITY = max(35, min(85, int(os.getenv("STREAM_JPEG_QUALITY", "58"))))
+TURN_URL = os.getenv("TURN_URL", "").strip()
+TURN_USER = os.getenv("TURN_USERNAME", "").strip()
+TURN_SECRET = os.getenv("TURN_CREDENTIAL", "").strip()
+
+GAMEPAD_SCRIPT = r"""
+(() => {
+ const state = {connected:false,axes:[],buttons:[],timestamp:0};
+ const snapshot = () => ({
+  id:"Cloud Chrome Virtual Gamepad",index:0,connected:state.connected,
+  mapping:"standard",timestamp:state.timestamp,
+  axes:state.axes.slice(),
+  buttons:state.buttons.map(v=>({value:v,pressed:v>0.5,touched:v>0})),
+  vibrationActuator:null,hapticActuators:[]
+ });
+ try { Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>state.connected?[snapshot()]:[]}); } catch(e) {}
+ window.__cloudSetGamepad = packet => {
+  const was=state.connected;
+  state.connected=!!packet.connected;
+  state.axes=Array.isArray(packet.axes)?packet.axes.slice(0,8):[];
+  state.buttons=Array.isArray(packet.buttons)?packet.buttons.slice(0,32):[];
+  state.timestamp=performance.now();
+  if(state.connected&&!was){const e=new Event("gamepadconnected");Object.defineProperty(e,"gamepad",{value:snapshot()});window.dispatchEvent(e);}
+  if(!state.connected&&was){const e=new Event("gamepaddisconnected");Object.defineProperty(e,"gamepad",{value:snapshot()});window.dispatchEvent(e);}
+ };
+})();
+"""
+
+def get_ice_servers():
+    servers = [RTCIceServer(urls="stun:stun.l.google.com:19302")]
+    if TURN_URL and TURN_USER and TURN_SECRET:
+        urls = [item.strip() for item in TURN_URL.split(",") if item.strip()]
+        if urls:
+            servers.append(RTCIceServer(urls=urls, username=TURN_USER, credential=TURN_SECRET))
+    return servers
+
+def public_ice_servers():
+    result = [{"urls":"stun:stun.l.google.com:19302"}]
+    if TURN_URL and TURN_USER and TURN_SECRET:
+        result.append({
+            "urls":[item.strip() for item in TURN_URL.split(",") if item.strip()],
+            "username":TURN_USER,
+            "credential":TURN_SECRET
+        })
+    return result
+
+def pulse_env():
+    env = os.environ.copy()
+    env["PULSE_ALLOW_RUNNING_AS_ROOT"] = "1"
+    env["PULSE_SERVER"] = "unix:/run/pulse/native"
+    return env
+
+async def start_audio():
+    if not shutil.which("pulseaudio") or not shutil.which("pactl") or not shutil.which("parec"):
+        return False
+    env = pulse_env()
+    os.makedirs("/run/pulse", exist_ok=True)
+    try:
+        subprocess.run(
+            ["pulseaudio","--system","--daemonize=yes","--disallow-exit","--exit-idle-time=-1","--log-target=stderr"],
+            env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8, check=False
+        )
+        info = subprocess.run(["pactl","info"],env=env,capture_output=True,text=True,timeout=5)
+        if info.returncode != 0:
+            return False
+        sinks = subprocess.run(["pactl","list","short","sinks"],env=env,capture_output=True,text=True,timeout=5).stdout
+        if "cloudsink" not in sinks:
+            subprocess.run(
+                ["pactl","load-module","module-null-sink","sink_name=cloudsink","sink_properties=device.description=CloudChromeAudio"],
+                env=env,capture_output=True,text=True,timeout=5,check=False
+            )
+        subprocess.run(["pactl","set-default-sink","cloudsink"],env=env,capture_output=True,text=True,timeout=5,check=False)
+        sinks = subprocess.run(["pactl","list","short","sinks"],env=env,capture_output=True,text=True,timeout=5).stdout
+        return "cloudsink" in sinks
+    except Exception as exc:
+        print("[audio] unavailable:",str(exc)[:180],flush=True)
+        return False
+
+class BrowserSession:
+    def __init__(self):
+        self.lock = asyncio.Lock()
+        self.playwright = None
+        self.browser = None
+        self.context = None
+        self.current = None
+        self.started = False
+        self.audio_enabled = False
+        self.zoom = 1.0
+
+    async def start(self):
+        async with self.lock:
+            if self.started:
+                return
+            executable = shutil.which("chromium") or shutil.which("chromium-browser")
+            if not executable:
+                raise RuntimeError("Chromium is not installed.")
+            self.audio_enabled = await start_audio()
+            self.playwright = await async_playwright().start()
+            env = os.environ.copy()
+            if self.audio_enabled:
+                env.update(pulse_env())
+            args = [
+                "--no-sandbox","--disable-dev-shm-usage","--no-first-run",
+                "--no-default-browser-check","--disable-background-networking",
+                "--disable-background-timer-throttling","--disable-renderer-backgrounding",
+                "--disable-backgrounding-occluded-windows","--disable-extensions",
+                "--disable-sync","--disable-default-apps","--disable-popup-blocking",
+                "--autoplay-policy=no-user-gesture-required","--enable-webgl",
+                "--ignore-gpu-blocklist","--use-gl=angle","--use-angle=swiftshader",
+                "--password-store=basic","--window-size="+str(WIDTH)+","+str(HEIGHT)
+            ]
+            self.browser = await self.playwright.chromium.launch(
+                executable_path=executable,headless=True,args=args,env=env
+            )
+            self.context = await self.browser.new_context(
+                viewport={"width":WIDTH,"height":HEIGHT},device_scale_factor=1,accept_downloads=True
+            )
+            await self.context.add_init_script(script=GAMEPAD_SCRIPT)
+            self.context.on("page",self._page_opened)
+            self.current = await self.context.new_page()
+            self.started = True
+            try:
+                await self.current.goto("https://play.geforcenow.com/mall/",wait_until="domcontentloaded",timeout=45000)
+            except Exception as exc:
+                print("[browser] initial navigation:",str(exc)[:220],flush=True)
+
+    def _page_opened(self,page):
+        self.current = page
+
+    @property
+    def page(self):
+        if self.current is not None and not self.current.is_closed():
+            return self.current
+        if self.context and self.context.pages:
+            self.current = self.context.pages[-1]
+            return self.current
+        return None
+
+    async def tabs(self):
+        result = []
+        if not self.context:
+            return result
+        for index,page in enumerate(self.context.pages):
+            try:
+                title = await page.title()
+            except Exception:
+                title = "New tab"
+            result.append({
+                "index":index,"title":(title or page.url or "New tab")[:38],
+                "url":page.url,"active":page == self.page
+            })
+        return result
+
+    async def command(self,message):
+        if not self.started or not self.page:
+            return {"ok":False,"error":"Browser is not ready."}
+        page = self.page
+        kind = message.get("command","")
+        try:
+            if kind == "navigate":
+                raw = str(message.get("url","")).strip()
+                if not raw:
+                    return {"ok":False,"error":"Enter an address or search term."}
+                parsed = urlsplit(raw)
+                if not parsed.scheme:
+                    host = raw.split("/",1)[0]
+                    if "." in host or host.lower() == "localhost":
+                        raw = "https://"+raw
+                    else:
+                        raw = "https://www.google.com/search?q="+quote_plus(raw)
+                if urlsplit(raw).scheme not in ("http","https"):
+                    return {"ok":False,"error":"Only HTTP and HTTPS addresses are supported."}
+                await page.goto(raw,wait_until="domcontentloaded",timeout=35000)
+            elif kind == "back":
+                await page.go_back(wait_until="domcontentloaded",timeout=12000)
+            elif kind == "forward":
+                await page.go_forward(wait_until="domcontentloaded",timeout=12000)
+            elif kind == "reload":
+                await page.reload(wait_until="domcontentloaded",timeout=25000)
+            elif kind == "newtab":
+                if len(self.context.pages) >= 8:
+                    return {"ok":False,"error":"Maximum 8 tabs per session."}
+                self.current = await self.context.new_page()
+            elif kind == "switchtab":
+                index = int(message.get("index",0))
+                pages = self.context.pages
+                if 0 <= index < len(pages):
+                    self.current = pages[index]
+            elif kind == "closetab":
+                pages = self.context.pages
+                if len(pages) > 1:
+                    index = pages.index(page)
+                    await page.close()
+                    remaining = self.context.pages
+                    self.current = remaining[min(index,len(remaining)-1)]
+                else:
+                    await page.goto("about:blank")
+            elif kind == "pointer":
+                x = max(0,min(WIDTH-1,float(message.get("x",0))*WIDTH))
+                y = max(0,min(HEIGHT-1,float(message.get("y",0))*HEIGHT))
+                action = message.get("action")
+                if action == "move":
+                    await page.mouse.move(x,y)
+                elif action in ("down","up"):
+                    button = {0:"left",1:"middle",2:"right"}.get(int(message.get("button",0)),"left")
+                    await page.mouse.move(x,y)
+                    if action == "down":
+                        await page.mouse.down(button=button)
+                    else:
+                        await page.mouse.up(button=button)
+                elif action == "wheel":
+                    await page.mouse.move(x,y)
+                    await page.mouse.wheel(
+                        max(-1200,min(1200,float(message.get("deltaX",0)))),
+                        max(-2400,min(2400,float(message.get("deltaY",0))))
+                    )
+            elif kind == "key":
+                key = str(message.get("key",""))[:60]
+                if key:
+                    await page.keyboard.press(key)
+            elif kind == "text":
+                value = str(message.get("text",""))[:4096]
+                if value:
+                    await page.keyboard.insert_text(value)
+            elif kind == "gamepad":
+                packet = {
+                    "connected":bool(message.get("connected")),
+                    "axes":[max(-1,min(1,float(v))) for v in message.get("axes",[])[:8]],
+                    "buttons":[max(0,min(1,float(v))) for v in message.get("buttons",[])[:32]]
+                }
+                await page.evaluate(
+                    "(p)=>{if(window.__cloudSetGamepad)window.__cloudSetGamepad(p)}",packet
+                )
+            elif kind == "zoom":
+                self.zoom = max(0.5,min(2.0,self.zoom+float(message.get("delta",0))))
+                await page.evaluate("(v)=>{document.documentElement.style.zoom=String(v)}",self.zoom)
+            elif kind == "resize":
+                width = max(640,min(1920,int(message.get("width",WIDTH))))
+                height = max(360,min(1080,int(message.get("height",HEIGHT))))
+                await page.set_viewport_size({"width":width,"height":height})
+            else:
+                return {"ok":False,"error":"Unknown browser command."}
+        except Exception as exc:
+            return {"ok":False,"error":str(exc)[:180]}
+        return {"ok":True,"tabs":await self.tabs(),"url":self.page.url if self.page else ""}
+
+    async def close(self):
+        async with self.lock:
+            try:
+                if self.browser:
+                    await self.browser.close()
+            except Exception:
+                pass
+            try:
+                if self.playwright:
+                    await self.playwright.stop()
+            except Exception:
+                pass
+            self.started = False
+            self.browser = self.context = self.current = self.playwright = None
+
+class BrowserVideoTrack(MediaStreamTrack):
+    kind = "video"
+    def __init__(self,session):
+        super().__init__()
+        self.session = session
+        self.count = 0
+        self.interval = 1.0/FPS
+
+    async def recv(self):
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        page = self.session.page
+        try:
+            if page and not page.is_closed():
+                data = await page.screenshot(type="jpeg",quality=QUALITY,animations="disabled",timeout=8000)
+                image = Image.open(BytesIO(data)).convert("RGB")
+            else:
+                image = Image.new("RGB",(WIDTH,HEIGHT),(10,12,16))
+        except Exception:
+            image = Image.new("RGB",(WIDTH,HEIGHT),(10,12,16))
+        frame = av.VideoFrame.from_ndarray(np.asarray(image),format="rgb24")
+        frame.pts = int(self.count*90000/FPS)
+        frame.time_base = Fraction(1,90000)
+        self.count += 1
+        await asyncio.sleep(max(0,self.interval-(loop.time()-started)))
+        return frame
+
+class BrowserAudioTrack(MediaStreamTrack):
+    kind = "audio"
+    @classmethod
+    async def create(cls):
+        process = await asyncio.create_subprocess_exec(
+            "parec","--device=cloudsink.monitor","--format=s16le",
+            "--rate=48000","--channels=2","--raw",
+            stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.DEVNULL,env=pulse_env()
+        )
+        track = cls()
+        track.process = process
+        track.samples = 0
+        return track
+
+    async def recv(self):
+        payload = await self.process.stdout.readexactly(960*2*2)
+        frame = av.AudioFrame(format="s16",layout="stereo",samples=960)
+        frame.planes[0].update(payload)
+        frame.sample_rate = 48000
+        frame.pts = self.samples
+        frame.time_base = Fraction(1,48000)
+        self.samples += 960
+        return frame
+
+    def stop(self):
+        super().stop()
+        process = getattr(self,"process",None)
+        if process and process.returncode is None:
+            try:
+                process.terminate()
+            except ProcessLookupError:
+                pass
+
+app = FastAPI(title="Cloud Chrome",docs_url=None,redoc_url=None)
+session = BrowserSession()
+active_lock = asyncio.Lock()
+active_client = False
+
+@app.get("/")
+async def home():
+    return FileResponse(os.path.join(BASE_DIR,"login.html"),headers={"Cache-Control":"no-store"})
+
+@app.get("/healthz")
+async def health():
+    return JSONResponse({
+        "ok":True,"password_configured":bool(PASSWORD),
+        "chromium_available":bool(shutil.which("chromium") or shutil.which("chromium-browser")),
+        "browser_started":session.started,
+        "turn_configured":bool(TURN_URL and TURN_USER and TURN_SECRET),
+        "stream":"WebRTC"
+    })
+
+@app.websocket("/ws")
+async def websocket_endpoint(ws:WebSocket):
+    global active_client
+    await ws.accept()
+    pc = video = audio = None
+    reserved = False
+    try:
+        if not PASSWORD:
+            await ws.send_json({"type":"error","message":"Set BROWSER_PASSWORD in Render environment variables."})
+            await ws.close(code=1011)
+            return
+        try:
+            auth = await asyncio.wait_for(ws.receive_json(),timeout=20)
+        except Exception:
+            await ws.close(code=1008)
+            return
+        supplied = str(auth.get("password","")) if isinstance(auth,dict) else ""
+        if not hmac.compare_digest(supplied,PASSWORD):
+            await ws.send_json({"type":"error","message":"Incorrect browser password."})
+            await ws.close(code=1008)
+            return
+        async with active_lock:
+            if active_client:
+                await ws.send_json({"type":"error","message":"Cloud Chrome is already connected on another device or tab."})
+                await ws.close(code=1013)
+                return
+            active_client = True
+            reserved = True
+
+        await session.start()
+        pc = RTCPeerConnection(RTCConfiguration(iceServers=get_ice_servers()))
+        video = BrowserVideoTrack(session)
+        pc.addTrack(video)
+        audio_enabled = False
+        if session.audio_enabled:
+            try:
+                audio = await BrowserAudioTrack.create()
+                pc.addTrack(audio)
+                audio_enabled = True
+            except Exception as exc:
+                print("[audio] track unavailable:",str(exc)[:180],flush=True)
+        await ws.send_json({
+            "type":"authenticated","tabs":await session.tabs(),
+            "iceServers":public_ice_servers(),"audio":audio_enabled,
+            "turnConfigured":bool(TURN_URL and TURN_USER and TURN_SECRET),
+            "resolution":{"width":WIDTH,"height":HEIGHT},"fps":FPS
+        })
+        while True:
+            message = await ws.receive_json()
+            if not isinstance(message,dict):
+                continue
+            if message.get("type") == "offer":
+                await pc.setRemoteDescription(RTCSessionDescription(sdp=message.get("sdp",""),type="offer"))
+                answer = await pc.createAnswer()
+                await pc.setLocalDescription(answer)
+                await ws.send_json({"type":"answer","sdp":pc.localDescription.sdp,"descriptionType":pc.localDescription.type})
+            elif message.get("type") == "command":
+                result = await session.command(message)
+                await ws.send_json({"type":"command-result",**result})
+                await ws.send_json({"type":"tabs","tabs":await session.tabs(),"url":session.page.url if session.page else ""})
+            elif message.get("type") == "ping":
+                await ws.send_json({"type":"pong"})
+            elif message.get("type") == "close":
+                break
+    except WebSocketDisconnect:
+        pass
+    except Exception as exc:
+        print("[ws] session error:",repr(exc)[:350],flush=True)
+        try:
+            await ws.send_json({"type":"error","message":"Browser session error: "+str(exc)[:160]})
+        except Exception:
+            pass
+    finally:
+        if pc:
+            try:
+                await pc.close()
+            except Exception:
+                pass
+        if video:
+            video.stop()
+        if audio:
+            audio.stop()
+        if reserved:
+            async with active_lock:
+                active_client = False
+        try:
+            await ws.close()
+        except Exception:
+            pass
+
+@app.on_event("shutdown")
+async def shutdown():
+    await session.close()
