@@ -73,18 +73,16 @@ pactl set-default-sink cloudsink >>/tmp/pulse-info.log 2>&1 || true
 pactl list short sinks >/tmp/pulse-sinks.log 2>&1 || true
 echo "[startup] PulseAudio setup checked; cloudsink monitor is required by FFmpeg"
 
-if pgrep -f 'python3 /control_server.py' >/dev/null 2>&1; then
-  echo "[startup] Reusing existing WebSocket media/input server"
-else
-  python3 /control_server.py >/tmp/control.log 2>&1 &
-  CONTROL_PID=$!
-  sleep 1
-  if ! kill -0 "$CONTROL_PID" 2>/dev/null; then
-    cat /tmp/control.log
-    exit 1
-  fi
-  echo "[startup] WebSocket media/input server process started"
+pkill -TERM -f 'python3 /control_server.py' 2>/dev/null || true
+sleep 1
+python3 /control_server.py >/tmp/control.log 2>&1 &
+CONTROL_PID=$!
+sleep 1
+if ! kill -0 "$CONTROL_PID" 2>/dev/null; then
+  cat /tmp/control.log
+  exit 1
 fi
+echo "[startup] Updated WebSocket media/input server process started"
 
 if pgrep -f 'google-chrome-stable.*--user-data-dir=/config/chrome' >/dev/null 2>&1; then
   echo "[startup] Reusing existing Chromium browser"
