@@ -1,5 +1,6 @@
 import asyncio
 import hmac
+import json
 import os
 import shutil
 import subprocess
@@ -132,6 +133,8 @@ class BrowserSession:
         self.audio_enabled = False
         self.zoom = 1.0
         self.display_process = None
+        self.display_name = None
+        self.diag_frame_count = 0
         self.navigation_started = False
         self.navigation_task = None
         self.stream_cdp = None
@@ -157,21 +160,48 @@ class BrowserSession:
                 await self.playwright.stop()
                 self.playwright = None
                 raise RuntimeError(f"Chromium executable not found: {executable}")
+            # Pick a per-process X display so stale Xvfb instances cannot collide.
+            display_num = 100 + (os.getpid() % 500)
+            self.display_name = f":{display_num}"
             self.display_process = await asyncio.create_subprocess_exec(
-                "Xvfb", ":99", "-screen", "0", str(WIDTH)+"x"+str(HEIGHT)+"x24",
+                "Xvfb", self.display_name, "-screen", "0",
+                str(WIDTH)+"x"+str(HEIGHT)+"x24",
                 "-ac", "+extension", "RANDR",
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
             )
-            await asyncio.sleep(0.6)
+            await asyncio.sleep(1.5)
             if self.display_process.returncode is not None:
-                raise RuntimeError("Virtual display failed to start.")
+                error = await self.display_process.stderr.read()
+                raise RuntimeError(
+                    "Virtual display failed: " + error.decode(errors="replace")[:300]
+                )
             # PulseAudio is optional and disabled by default to save memory.
             self.audio_enabled = await start_audio() if ENABLE_AUDIO else False
             env = os.environ.copy()
-            env["DISPLAY"] = ":99"
+            env["DISPLAY"] = self.display_name
             if self.audio_enabled:
                 env.update(pulse_env())
-                env["DISPLAY"] = ":99"
+                env["DISPLAY"] = self.display_name
+
+            # Only enable the hardware path when a real device is visible to Colab.
+            gpu_detail = ""
+            try:
+                probe = subprocess.run(
+                    ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"],
+                    capture_output=True, text=True, timeout=5, check=False
+                )
+                if probe.returncode == 0:
+                    gpu_detail = probe.stdout.strip().replace("\\n", "; ")
+            except Exception:
+                pass
+            has_render_node = os.path.exists("/dev/dri/renderD128")
+            hardware_gpu = bool(gpu_detail or has_render_node)
+            print(
+                "[GPU] " + ("hardware device detected: " + (gpu_detail or "/dev/dri/renderD128")
+                            if hardware_gpu else "no GPU device detected; using CPU renderer"),
+                flush=True
+            )
+
             args = [
                 "--no-sandbox","--disable-dev-shm-usage","--no-first-run",
                 "--no-default-browser-check","--disable-background-networking",
@@ -179,11 +209,18 @@ class BrowserSession:
                 "--disable-backgrounding-occluded-windows","--disable-extensions",
                 "--disable-sync","--disable-default-apps","--disable-popup-blocking",
                 "--disable-component-update","--disable-breakpad","--disable-crash-reporter",
-                "--disable-domain-reliability","--renderer-process-limit=2",
+                "--disable-domain-reliability",
                 "--autoplay-policy=no-user-gesture-required","--enable-webgl",
-                "--ignore-gpu-blocklist","--use-gl=angle","--use-angle=swiftshader",
                 "--password-store=basic","--window-size="+str(WIDTH)+","+str(HEIGHT)
             ]
+            if hardware_gpu:
+                args += ["--ignore-gpu-blocklist", "--enable-gpu-rasterization"]
+            else:
+                args += ["--use-gl=angle", "--use-angle=swiftshader"]
+                # This opt-in weakens Chromium's WebGL security boundary. Keep it
+                # disabled unless the user explicitly enables it for a trusted test.
+                if os.getenv("ALLOW_UNSAFE_SWIFTSHADER", "0").strip() == "1":
+                    args += ["--use-angle=swiftshader-webgl", "--enable-unsafe-swiftshader"]
             self.browser = await self.playwright.chromium.launch(
                 executable_path=executable,headless=False,args=args,env=env
             )
@@ -212,12 +249,68 @@ class BrowserSession:
             await self.context.add_init_script(script=GAMEPAD_SCRIPT)
             self.context.on("page",self._page_opened)
             self.current = await self.context.new_page()
-            await self.current.goto("https://duckduckgo.com/", wait_until="domcontentloaded", timeout=30000)
+            self._attach_page_diagnostics(self.current)
+            start_url = os.getenv("START_URL", "https://play.geforcenow.com/").strip()
+            print("[browser] opening:", start_url, flush=True)
+            await self.current.goto(start_url, wait_until="domcontentloaded", timeout=60000)
+            await self._log_browser_capabilities(self.current)
             self.started = True
             await self.start_screencast()
 
+    def _attach_page_diagnostics(self, page):
+        def on_console(message):
+            if message.type == "error" or "[CC_DIAG]" in message.text:
+                print(f"[browser:{message.type}] {message.text[:320]}", flush=True)
+        def on_page_error(error):
+            print("[browser:pageerror]", str(error)[:320], flush=True)
+        def on_request_failed(request):
+            url = request.url.lower()
+            if any(token in url for token in ("geforcenow", "nvidia", "webrtc", "media", "widevine")):
+                print("[browser:request-failed]", url[:220], request.failure, flush=True)
+        page.on("console", on_console)
+        page.on("pageerror", on_page_error)
+        page.on("requestfailed", on_request_failed)
+
+    async def _log_browser_capabilities(self, page):
+        try:
+            info = await page.evaluate("""() => {
+                const canvas = document.createElement('canvas');
+                const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+                let renderer = 'unavailable', vendor = 'unavailable';
+                if (gl) {
+                    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+                    if (ext) {
+                        renderer = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+                        vendor = gl.getParameter(ext.UNMASKED_VENDOR_WEBGL);
+                    }
+                    const lose = gl.getExtension('WEBGL_lose_context');
+                    if (lose) lose.loseContext();
+                }
+                const video = document.createElement('video');
+                let codecs = [];
+                try {
+                    codecs = (window.RTCRtpReceiver && RTCRtpReceiver.getCapabilities('video') ?
+                        RTCRtpReceiver.getCapabilities('video').codecs : [])
+                        .map(x => x.mimeType + (x.sdpFmtpLine ? ';' + x.sdpFmtpLine : ''));
+                } catch (_) {}
+                return {
+                    platform: navigator.platform,
+                    cores: navigator.hardwareConcurrency || null,
+                    memoryHintGB: navigator.deviceMemory || null,
+                    webgl: !!gl, renderer, vendor,
+                    h264: video.canPlayType('video/mp4; codecs="avc1.42E01E"'),
+                    vp9: video.canPlayType('video/webm; codecs="vp9"'),
+                    av1: video.canPlayType('video/mp4; codecs="av01.0.05M.08"'),
+                    webrtcVideoCodecs: codecs.slice(0, 12)
+                };
+            }""")
+            print("[browser] media/GPU capabilities: " + json.dumps(info, ensure_ascii=False), flush=True)
+        except Exception as exc:
+            print("[browser] capability probe failed:", str(exc)[:220], flush=True)
+
     def _page_opened(self,page):
         self.current = page
+        self._attach_page_diagnostics(page)
 
     @property
     def page(self):
@@ -241,6 +334,14 @@ class BrowserSession:
 
         def on_frame(event):
             # Keep only the newest frame; never build a seconds-long backlog.
+            self.diag_frame_count += 1
+            if self.diag_frame_count <= 3:
+                print(
+                    "[capture] CDP frame", self.diag_frame_count,
+                    "base64_chars=", len(event.get("data", "")),
+                    "metadata=", json.dumps(event.get("metadata", {})),
+                    flush=True
+                )
             if queue.full():
                 try:
                     queue.get_nowait()
@@ -489,6 +590,7 @@ class BrowserSession:
                 except Exception:
                     pass
             self.display_process = None
+            self.display_name = None
             self.started = False
             self.navigation_started = False
             self.navigation_task = None
