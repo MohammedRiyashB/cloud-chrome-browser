@@ -132,6 +132,7 @@ button{font:inherit;cursor:pointer}
       const radius = Math.min(r.width,r.height) * .36;
       let x = (e.clientX - (r.left+r.width/2))/radius;
       let y = (e.clientY - (r.top+r.height/2))/radius;
+      if(window.innerWidth < window.innerHeight){const screenX=x;x=y;y=-screenX;}
       const length = Math.hypot(x,y);
       if(length>1){x/=length;y/=length;}
       if(Math.abs(x)<.10)x=0;
