@@ -193,18 +193,8 @@ class BrowserSession:
             await self.context.add_init_script(script=GAMEPAD_SCRIPT)
             self.context.on("page",self._page_opened)
             self.current = await self.context.new_page()
+            await self.current.goto("https://www.google.com/", wait_until="domcontentloaded", timeout=30000)
             self.started = True
-
-    async def open_geforce_now(self):
-        page = self.page
-        if not page:
-            print("[browser] cannot navigate: no active page",flush=True)
-            return
-        try:
-            await page.goto("https://play.geforcenow.com/mall/",wait_until="domcontentloaded",timeout=45000)
-            print("[browser] GeForce NOW navigation complete:",page.url,flush=True)
-        except Exception as exc:
-            print("[browser] initial navigation:",str(exc)[:220],flush=True)
 
     def _page_opened(self,page):
         self.current = page
@@ -491,9 +481,6 @@ async def websocket_endpoint(ws:WebSocket):
             "turnConfigured":bool(TURN_URL and TURN_USER and TURN_SECRET),
             "resolution":{"width":WIDTH,"height":HEIGHT},"fps":FPS
         })
-        if not session.navigation_started:
-            session.navigation_started = True
-            session.navigation_task = asyncio.create_task(session.open_geforce_now())
         while True:
             message = await ws.receive_json()
             if not isinstance(message,dict):
