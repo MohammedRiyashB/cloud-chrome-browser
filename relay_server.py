@@ -236,12 +236,26 @@ async def agent_socket(ws: WebSocket):
         if forward_task is not None:
             forward_task.cancel()
             await asyncio.gather(forward_task, return_exceptions=True)
+        lost_current_agent = False
         if registered:
             async with agent_lock:
                 if agent is ws:
                     agent = None
                     agent_last_seen = 0.0
                     agent_ready.clear()
+                    lost_current_agent = True
+        if lost_current_agent:
+            print("[relay] active Cloud Chrome agent disconnected", flush=True)
+            await send_viewer({
+                "type": "error",
+                "message": "Cloud Chrome agent disconnected. The TV will reconnect when the notebook agent is available."
+            })
+            current_viewer = viewer
+            if current_viewer is not None:
+                try:
+                    await current_viewer.close(code=1013, reason="Cloud Chrome agent disconnected")
+                except Exception:
+                    pass
         # The old connection may already have been closed during stale-agent takeover.
         try:
             if ws.application_state == WebSocketState.CONNECTED:
