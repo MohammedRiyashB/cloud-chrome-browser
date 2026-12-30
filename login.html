@@ -598,40 +598,85 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     screen.addEventListener("pointercancel", event => finishPointer(event,true));
     screen.addEventListener("lostpointercapture", event => finishPointer(event,true));
     screen.addEventListener("contextmenu", event => event.preventDefault());
-    screen.addEventListener("wheel", event => {
-      if (!ready) return;
-      event.preventDefault();
-      const point = imagePoint(event);
-      cmd("pointer",{action:"wheel",deltaX:event.deltaX,deltaY:event.deltaY,...point});
-    },{passive:false});
+    // Wheel events are handled once at document capture level below. Some TV
+    // browsers retarget USB-mouse wheel events away from the video element.
+  });
   });
 
-  // Fallback for older TV browsers that expose mouse events but incomplete
-  // PointerEvent support. Modern browsers use the pointer handlers above.
-  if (!window.PointerEvent) {
-    [jpegScreen,videoScreen].forEach(screen => {
-      screen.addEventListener("mousemove", event => {
-        if (!ready) return;
-        cmd("pointer",{action:"move",...imagePoint(event)});
-      });
-      screen.addEventListener("mousedown", event => {
-        if (!ready) return;
-        event.preventDefault();
-        mouseButton = event.button;
-        cmd("pointer",{action:"down",button:mouseButton,...imagePoint(event)});
-      });
-      screen.addEventListener("mouseup", event => {
-        if (!ready) return;
-        cmd("pointer",{action:"up",button:mouseButton,...imagePoint(event)});
-      });
-    });
+  // TV browser compatibility: capture wheel/mouse events at document level,
+  // normalize legacy wheel units, and preserve left/middle/right button identity.
+  let lastWheelAt = 0;
+  function wheelPoint(event) {
+    const screen = event.target && event.target.closest
+      ? event.target.closest("#screen,#video-screen") : null;
+    return screen ? imagePoint({...event,currentTarget:screen}) : null;
   }
+  function forwardWheel(event) {
+    if (!ready) return;
+    const point = wheelPoint(event);
+    if (!point) return;
+    event.preventDefault();
+    const now = performance.now();
+    if (now - lastWheelAt < 4) return;
+    lastWheelAt = now;
+    let dx = Number(event.deltaX || event.wheelDeltaX * -1 || 0);
+    let dy = Number(event.deltaY || (event.wheelDeltaY ? -event.wheelDeltaY : 0) || (event.wheelDelta ? -event.wheelDelta : 0));
+    if (event.deltaMode === 1) { dx *= 16; dy *= 16; }
+    else if (event.deltaMode === 2) { dx *= HEIGHT; dy *= HEIGHT; }
+    cmd("pointer",{action:"wheel",deltaX:dx,deltaY:dy,...point});
+  }
+  document.addEventListener("wheel",forwardWheel,{capture:true,passive:false});
+  document.addEventListener("mousewheel",forwardWheel,{capture:true,passive:false});
+  document.addEventListener("DOMMouseScroll",event => {
+    if (!ready) return;
+    const point = wheelPoint(event);
+    if (!point) return;
+    event.preventDefault();
+    cmd("pointer",{action:"wheel",deltaX:0,deltaY:Number(event.detail || 0)*16,...point});
+  },{capture:true,passive:false});
+
+  // Legacy mouse fallback is installed even when PointerEvent exists: several
+  // Samsung TV browsers expose PointerEvent but deliver USB mouse buttons as
+  // MouseEvents only.
+  [jpegScreen,videoScreen].forEach(screen => {
+    screen.addEventListener("mousemove",event => {
+      if (!ready || window.PointerEvent) return;
+      const point=imagePoint(event);
+      lastPointerPoint=point;
+      cmd("pointer",{action:"move",...point});
+    });
+    screen.addEventListener("mousedown",event => {
+      if (!ready || window.PointerEvent) return;
+      event.preventDefault();
+      mouseButton=event.button;
+      const point=imagePoint(event);
+      lastPointerPoint=point;
+      cmd("pointer",{action:"move",...point});
+      cmd("pointer",{action:"down",button:mouseButton,...point});
+    });
+    screen.addEventListener("mouseup",event => {
+      if (!ready || window.PointerEvent) return;
+      event.preventDefault();
+      const point=imagePoint(event);
+      lastPointerPoint=point;
+      cmd("pointer",{action:"up",button:mouseButton,...point});
+    });
+    screen.addEventListener("auxclick",event => {
+      if (!ready || event.button===0) return;
+      event.preventDefault();
+      const point=imagePoint(event);
+      cmd("pointer",{action:"click",button:event.button,...point});
+    });
+  });
 
   const keyAliases = {
     " ":"Space",
     "ArrowUp":"ArrowUp","ArrowDown":"ArrowDown",
     "ArrowLeft":"ArrowLeft","ArrowRight":"ArrowRight",
-    "Enter":"Enter","Escape":"Escape","Backspace":"Backspace",
+    "Enter":"Enter","NumpadEnter":"Enter",
+    "Escape":"Escape","Backspace":"Backspace",
+    "BrowserBack":"Escape","GoBack":"Escape","XF86Back":"Escape","TV":"Escape",
+    "MediaPlayPause":"Space","MediaPlay":"Space","MediaPause":"Space",
     "Tab":"Tab","Shift":"Shift","Control":"Control",
     "Alt":"Alt","Meta":"Meta","CapsLock":"CapsLock",
     "Home":"Home","End":"End","PageUp":"PageUp","PageDown":"PageDown",
@@ -656,13 +701,17 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       pressedKeys.add(key);
       cmd("keydown",{key});
     }
-  });
+  },{capture:true});
   window.addEventListener("keyup", event => {
     const key = remoteKey(event);
     if (!key || !pressedKeys.has(key)) return;
     event.preventDefault();
     pressedKeys.delete(key);
     cmd("keyup",{key});
+  },{capture:true});
+  // Some TV remotes expose Back as browser navigation rather than Escape.
+  window.addEventListener("popstate",() => {
+    if (ready) cmd("keydown",{key:"Escape"});
   });
   function releaseRemoteKeys() {
     for (const key of pressedKeys) cmd("keyup",{key});
