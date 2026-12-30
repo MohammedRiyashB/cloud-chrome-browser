@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Support and troubleshooting
+    url: https://github.com/MohammedRiyashB/cloud-chrome-browser/blob/main/SUPPORT.md
+    about: Check setup guidance and troubleshooting before opening an issue.
+  - name: Security vulnerability reporting
+    url: https://github.com/MohammedRiyashB/cloud-chrome-browser/security/advisories/new
+    about: Report security vulnerabilities privately. Do not publish exploit details in public issues.
+  - name: Project discussions
+    url: https://github.com/MohammedRiyashB/cloud-chrome-browser/discussions
+    about: Ask questions and share ideas in Discussions when the feature is enabled.

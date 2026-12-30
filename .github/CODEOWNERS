@@ -1,0 +1,7 @@
+# Default owner for every file in this repository.
+# GitHub uses this file to suggest/request reviews from the owner.
+# Require code-owner approval separately in branch protection if desired.
+* @MohammedRiyashB
+
+# Keep repository automation and governance under the same maintainer.
+.github/ @MohammedRiyashB
