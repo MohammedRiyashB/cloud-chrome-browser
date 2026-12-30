@@ -267,6 +267,16 @@ class BrowserSession:
                     "/content/.cloud-chrome-cache" if os.path.isdir("/content") else "/tmp/cloud-chrome-cache"
                 )
                 os.makedirs(cache_dir, exist_ok=True)
+                geforce_now_url = "https://play.geforcenow.com/"
+                configured_start_url = os.getenv("START_URL", "").strip()
+                start_url = geforce_now_url
+                if configured_start_url:
+                    parsed_start_url = urlsplit(configured_start_url)
+                    if parsed_start_url.scheme == "https" and parsed_start_url.hostname == "play.geforcenow.com":
+                        start_url = configured_start_url
+                    else:
+                        print("[browser] ignoring non-GeForce NOW START_URL; locked to GeForce NOW", flush=True)
+
                 args = [
                     "--no-sandbox","--disable-dev-shm-usage","--no-first-run",
                     "--no-default-browser-check","--disable-background-networking",
@@ -276,7 +286,9 @@ class BrowserSession:
                     "--disable-component-update","--disable-breakpad","--disable-crash-reporter",
                     "--disable-domain-reliability",
                     "--autoplay-policy=no-user-gesture-required","--enable-webgl",
-                    "--password-store=basic","--kiosk","--window-size="+str(WIDTH)+","+str(HEIGHT),
+                    "--password-store=basic","--disable-infobars","--noerrdialogs",
+                    "--app="+start_url,"--kiosk","--start-fullscreen",
+                    "--window-size="+str(WIDTH)+","+str(HEIGHT),
                     "--disk-cache-dir="+cache_dir,
                     "--disk-cache-size=268435456",
                     "--media-cache-size=67108864",
@@ -318,8 +330,7 @@ class BrowserSession:
                 await self.context.add_init_script(script=GAMEPAD_SCRIPT)
                 self.context.on("page",self._page_opened)
                 self.current = await self.context.new_page()
-                start_url = os.getenv("START_URL", "https://play.geforcenow.com/").strip()
-                print("[browser] opening:", start_url, flush=True)
+                print("[browser] opening GeForce NOW app window:", start_url, flush=True)
                 try:
                     await self.current.goto(start_url, wait_until="domcontentloaded", timeout=60000)
                 except Exception as exc:
