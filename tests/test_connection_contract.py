@@ -81,6 +81,8 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn("if (ws !== socket) return", source)
         self.assertIn("[1006, 1011, 1012, 1013]", source)
         self.assertIn("Math.min(retryDelay * 2, 10000)", source)
+        self.assertIn("}, 120000);", source)
+        self.assertIn('socket.close(1013, "Cloud browser startup timed out")', source)
 
 
 if __name__ == "__main__":
