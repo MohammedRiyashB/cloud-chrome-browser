@@ -138,7 +138,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       if(e.data instanceof Blob){
         if(url)URL.revokeObjectURL(url);
         url=URL.createObjectURL(e.data);$("screen").src=url;ready=true;
-        status("KAGGLE CHROMIUM · LIVE");$("login").classList.add("hide");$("screen").focus({preventScroll:true});return;
+        status("BROWSER · CONNECTED");$("login").classList.add("hide");$("screen").focus({preventScroll:true});return;
       }
       let m;try{m=JSON.parse(e.data);}catch(_){return;}
       if(m.type==="pairing"){
@@ -147,7 +147,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
         $("controller-url").textContent=location.origin+"/controller";
       }
       if(m.type==="controller-status"){
-        status(m.connected?"PHONE GAMEPAD · LINKED":"KAGGLE CHROMIUM · LIVE");
+        status(m.connected?"PHONE GAMEPAD · LINKED":"BROWSER · CONNECTED");
       }
       if(m.type==="progress")status(m.message);
       if(m.type==="error"||m.type==="agent-error"){
