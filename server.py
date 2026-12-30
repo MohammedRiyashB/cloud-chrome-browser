@@ -146,9 +146,28 @@ class BrowserSession:
             self.browser = await self.playwright.chromium.launch(
                 executable_path=executable,headless=False,args=args,env=env
             )
-            self.context = await self.browser.new_context(
-                viewport={"width":WIDTH,"height":HEIGHT},device_scale_factor=1,accept_downloads=True
+            desktop_ua = (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                f"Chrome/{self.browser.version} Safari/537.36"
             )
+            self.context = await self.browser.new_context(
+                viewport={"width":WIDTH,"height":HEIGHT},
+                device_scale_factor=1,
+                accept_downloads=True,
+                user_agent=desktop_ua,
+                locale="en-US",
+                is_mobile=False,
+                has_touch=False
+            )
+            await self.context.add_init_script(script="""
+                Object.defineProperty(navigator, "platform", {
+                    configurable: true, get: () => "Win32"
+                });
+                Object.defineProperty(navigator, "vendor", {
+                    configurable: true, get: () => "Google Inc."
+                });
+            """)
             await self.context.add_init_script(script=GAMEPAD_SCRIPT)
             self.context.on("page",self._page_opened)
             self.current = await self.context.new_page()
