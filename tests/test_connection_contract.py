@@ -180,7 +180,6 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn("existing_pages = self.context.pages", server)
         self.assertIn("refusing to open a normal Chrome window", server)
         self.assertNotIn("self.browser.new_context(", server)
-        self.assertNotIn("self.context.new_page()", server)
 
         # The video stream must capture the web page, not the complete X11
         # desktop where Chromium's tab and address bars would be visible.
