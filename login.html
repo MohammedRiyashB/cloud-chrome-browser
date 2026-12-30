@@ -492,10 +492,22 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeKeyboard(); }
     else if (event.key === "Enter" && event.target.dataset.key) { event.preventDefault(); event.target.click(); }
   });
-  $("full").addEventListener("click", () => {
+  $("full").addEventListener("click", async () => {
     closeMenu();
-    if (!document.fullscreenElement) $("stage").requestFullscreen?.();
-    else document.exitFullscreen?.();
+    try {
+      if (!document.fullscreenElement) {
+        const target = document.documentElement;
+        if (target.requestFullscreen) await target.requestFullscreen({navigationUI:"hide"});
+        else if (target.webkitRequestFullscreen) target.webkitRequestFullscreen();
+      } else if (document.exitFullscreen) {
+        await document.exitFullscreen();
+      } else if (document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
+    } catch (error) {
+      status("FULLSCREEN BLOCKED · USE TV FULLSCREEN");
+      console.warn("Fullscreen request failed:", error);
+    }
   });
 
   function imagePoint(event) {
@@ -511,13 +523,38 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       y:Math.max(0,Math.min(1,(event.clientY-top)/height))
     };
   }
-  let mousePointer = null;
+  let mousePointer = null, mouseButton = 0;
   const pressedKeys = new Set();
+
+  // The TV displays a remote desktop inside an image/video element. Keep the
+  // pointer coordinates relative to the actual rendered video, not the TV page.
+  // A visible local marker also makes pointer movement obvious on TVs whose
+  // native cursor is not included in the captured Chromium frame.
+  const remoteCursor = document.createElement("div");
+  remoteCursor.id = "remote-cursor";
+  remoteCursor.setAttribute("aria-hidden", "true");
+  Object.assign(remoteCursor.style, {
+    position:"fixed", left:"0", top:"0", width:"18px", height:"18px",
+    margin:"-2px 0 0 -2px", border:"2px solid #fff",
+    borderRadius:"50%", background:"rgba(118,185,0,.25)",
+    boxShadow:"0 1px 5px #000,0 0 0 1px #111",
+    zIndex:"2", pointerEvents:"none", display:"none"
+  });
+  document.body.appendChild(remoteCursor);
+  let cursorHideTimer = null;
+  function showRemoteCursor(event) {
+    remoteCursor.style.left = event.clientX + "px";
+    remoteCursor.style.top = event.clientY + "px";
+    remoteCursor.style.display = "block";
+    if (cursorHideTimer) clearTimeout(cursorHideTimer);
+    cursorHideTimer = setTimeout(() => { remoteCursor.style.display = "none"; }, 1800);
+  }
 
   [jpegScreen,videoScreen].forEach(screen => {
     screen.addEventListener("pointerdown", event => {
       if (!ready) return;
       event.preventDefault();
+      showRemoteCursor(event);
       try { screen.setPointerCapture(event.pointerId); } catch (_) {}
       const point = imagePoint(event);
       if (event.pointerType === "touch") {
@@ -526,14 +563,17 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
         cmd("touch",{action:"start",...point});
       } else {
         mousePointer = event.pointerId;
-        cmd("pointer",{action:"down",button:event.button,...point});
+        mouseButton = event.button;
+        cmd("pointer",{action:"move",...point});
+        cmd("pointer",{action:"down",button:mouseButton,...point});
       }
     });
 
     screen.addEventListener("pointermove", event => {
       if (!ready) return;
+      showRemoteCursor(event);
       const now = performance.now();
-      if (now - lastMove < 25) return;
+      if (now - lastMove < 12) return;
       lastMove = now;
       const point = imagePoint(event);
       if (event.pointerType === "touch") {
@@ -549,7 +589,9 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
         cmd("touch",{action:cancelled ? "cancel" : "end",...point});
         touchPointer = null;
       } else if (mousePointer === event.pointerId) {
-        cmd("pointer",{action:"up",button:event.button,...point});
+        // pointerup can report button=0 inconsistently on TV browsers; use
+        // the button captured on pointerdown so Chromium always releases it.
+        cmd("pointer",{action:"up",button:mouseButton,...point});
         mousePointer = null;
       }
     };
@@ -560,10 +602,33 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     screen.addEventListener("wheel", event => {
       if (!ready) return;
       event.preventDefault();
+      showRemoteCursor(event);
       const point = imagePoint(event);
       cmd("pointer",{action:"wheel",deltaX:event.deltaX,deltaY:event.deltaY,...point});
     },{passive:false});
   });
+
+  // Fallback for older TV browsers that expose mouse events but incomplete
+  // PointerEvent support. Modern browsers use the pointer handlers above.
+  if (!window.PointerEvent) {
+    [jpegScreen,videoScreen].forEach(screen => {
+      screen.addEventListener("mousemove", event => {
+        if (!ready) return;
+        showRemoteCursor(event);
+        cmd("pointer",{action:"move",...imagePoint(event)});
+      });
+      screen.addEventListener("mousedown", event => {
+        if (!ready) return;
+        event.preventDefault();
+        mouseButton = event.button;
+        cmd("pointer",{action:"down",button:mouseButton,...imagePoint(event)});
+      });
+      screen.addEventListener("mouseup", event => {
+        if (!ready) return;
+        cmd("pointer",{action:"up",button:mouseButton,...imagePoint(event)});
+      });
+    });
+  }
 
   const keyAliases = {
     " ":"Space",
