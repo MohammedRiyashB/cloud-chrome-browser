@@ -219,7 +219,7 @@ class BrowserSession:
                 "--disable-component-update","--disable-breakpad","--disable-crash-reporter",
                 "--disable-domain-reliability",
                 "--autoplay-policy=no-user-gesture-required","--enable-webgl",
-                "--password-store=basic","--window-size="+str(WIDTH)+","+str(HEIGHT),
+                "--password-store=basic","--kiosk","--window-size="+str(WIDTH)+","+str(HEIGHT),
                 "--disk-cache-dir="+cache_dir,
                 "--disk-cache-size=268435456",
                 "--media-cache-size=67108864",
