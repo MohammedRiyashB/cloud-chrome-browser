@@ -19,10 +19,25 @@ from playwright.async_api import async_playwright
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PASSWORD = os.getenv("BROWSER_PASSWORD", "")
 # Conservative defaults for Render's 512 MB instance. All can be raised via env vars.
-WIDTH = max(640, min(1920, int(os.getenv("BROWSER_WIDTH", "960"))))
-HEIGHT = max(360, min(1080, int(os.getenv("BROWSER_HEIGHT", "540"))))
+WIDTH = max(640, min(3840, int(os.getenv("BROWSER_WIDTH", "960"))))
+HEIGHT = max(360, min(2160, int(os.getenv("BROWSER_HEIGHT", "540"))))
 FPS = max(4, min(20, int(os.getenv("STREAM_FPS", "6"))))
 QUALITY = max(30, min(85, int(os.getenv("STREAM_JPEG_QUALITY", "42"))))
+
+STREAM_PROFILES = {
+    "720p":  (1280, 720, 16, 62),
+    "1080p": (1920, 1080, 12, 64),
+    "1440p": (2560, 1440, 9, 58),
+    "4k":    (3840, 2160, 5, 48),
+}
+
+def configure_stream_profile(name):
+    global WIDTH, HEIGHT, FPS, QUALITY
+    profile = str(name or "1080p").lower()
+    if profile not in STREAM_PROFILES:
+        profile = "1080p"
+    WIDTH, HEIGHT, FPS, QUALITY = STREAM_PROFILES[profile]
+    return {"profile": profile, "width": WIDTH, "height": HEIGHT, "fps": FPS, "quality": QUALITY}
 ENABLE_AUDIO = os.getenv("ENABLE_AUDIO", "0").strip().lower() in ("1", "true", "yes", "on")
 TURN_URL = os.getenv("TURN_URL", "").strip()
 TURN_USER = os.getenv("TURN_USERNAME", "").strip()
@@ -306,8 +321,8 @@ class BrowserSession:
                 self.zoom = max(0.5,min(2.0,self.zoom+float(message.get("delta",0))))
                 await page.evaluate("(v)=>{document.documentElement.style.zoom=String(v)}",self.zoom)
             elif kind == "resize":
-                width = max(640,min(1920,int(message.get("width",WIDTH))))
-                height = max(360,min(1080,int(message.get("height",HEIGHT))))
+                width = max(640,min(3840,int(message.get("width",WIDTH))))
+                height = max(360,min(2160,int(message.get("height",HEIGHT))))
                 await page.set_viewport_size({"width":width,"height":height})
             else:
                 return {"ok":False,"error":"Unknown browser command."}
