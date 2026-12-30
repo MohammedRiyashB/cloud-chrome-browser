@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#08090c">
+<title>Cloud Chrome · Phone Gamepad</title>
+<style>
+:root{color-scheme:dark;--line:rgba(255,255,255,.54);--fill:rgba(20,22,28,.42);--active:rgba(255,255,255,.82);--key:clamp(44px,6.5vw,150px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#08090c;color:#fff;font-family:Inter,Arial,sans-serif;touch-action:none;overscroll-behavior:none}
+#pair-screen{position:fixed;inset:0;display:grid;place-items:center;padding:22px;background:radial-gradient(ellipse at 50% 10%,#1b2334,#08090c 70%);z-index:5}
+#pair-card{width:min(410px,100%);padding:26px;border:1px solid #39404e;border-radius:22px;background:#12151ddd;box-shadow:0 24px 80px #0009}
+#brand{font-size:12px;letter-spacing:.2em;color:#aeb7ca;font-weight:800}
+h1{font-size:27px;margin:10px 0 8px}
+p{font-size:13px;line-height:1.55;color:#adb4c3}
+#pin{width:100%;height:58px;border-radius:12px;border:1px solid #576174;background:#080a10;color:white;text-align:center;font-size:28px;letter-spacing:.38em;font-weight:800;outline:none}
+button{font:inherit;cursor:pointer}
+#pair-connect{width:100%;height:48px;border:0;border-radius:12px;margin-top:12px;background:#e7eaf0;color:#10131a;font-weight:900}
+#pair-error{min-height:18px;color:#ff9c9c;font-size:12px;margin-top:10px}
+#controller-stage{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 50%,#161a22aa,#05060899);display:none;overflow:hidden;touch-action:none;user-select:none}
+#controller-stage.live{display:block}
+#top-status{position:absolute;left:50%;top:1.4%;transform:translateX(-50%);padding:5px 12px;border:1px solid #ffffff26;border-radius:20px;background:#090b10aa;color:#bfc5d0;font-size:clamp(9px,1.1vw,14px);letter-spacing:.08em;white-space:nowrap;pointer-events:none}
+.control{position:absolute;display:grid;place-items:center;width:var(--key);height:var(--key);border:1.4px solid var(--line);border-radius:50%;background:var(--fill);color:#f4f5f7;text-shadow:0 1px 4px #000;font-size:clamp(12px,1.7vw,25px);font-weight:500;touch-action:none;user-select:none;box-shadow:inset 0 0 16px #ffffff08;transition:background .05s,border-color .05s}
+.control.down{background:var(--active);color:#15171b;border-color:#fff;text-shadow:none;box-shadow:0 0 24px #fff5,inset 0 0 18px #0002}
+.small{width:clamp(40px,5.2vw,100px);height:clamp(30px,4vw,66px);border-radius:99px;font-size:clamp(11px,1.35vw,20px)}
+#lt{left:10.5%;top:5.8%}#lb{left:23%;top:5.8%}#rb{right:23%;top:5.8%}#rt{right:10.5%;top:5.8%}
+#back{left:41%;top:5.8%}#guide{left:50%;top:5.2%;transform:translateX(-50%);width:clamp(45px,5.6vw,92px);height:clamp(45px,5.6vw,92px);font-size:clamp(18px,2.2vw,32px)}
+#start{right:41%;top:5.8%}
+#dpad{position:absolute;left:4.2%;top:34%;width:16%;height:34%;min-width:130px;min-height:140px}
+.dpad-key{position:absolute;width:32%;height:32%;border-radius:50%;font-size:clamp(16px,2.2vw,32px)}
+#du{left:34%;top:0}#dd{left:34%;bottom:0}#dl{left:0;top:34%}#dr{right:0;top:34%}
+.stick{position:absolute;width:clamp(118px,17vw,260px);height:clamp(118px,17vw,260px);border:1.5px solid var(--line);border-radius:50%;background:#0d101866;touch-action:none}
+.stick:before{content:"";position:absolute;inset:12%;border:1px solid #ffffff26;border-radius:50%}
+.stick:after{content:"";position:absolute;inset:28%;border-radius:50%;background:#ffffff0d}
+#left-stick{left:21.8%;bottom:5.5%}#right-stick{right:21.8%;bottom:5.5%}
+.knob{position:absolute;left:50%;top:50%;width:44%;height:44%;transform:translate(-50%,-50%);border-radius:50%;border:1px solid #ffffff42;background:radial-gradient(circle at 35% 30%,#ffffffc9,#a7aab2b8 58%,#696d78d9);box-shadow:0 5px 16px #0009;pointer-events:none}
+.knob:after{content:"";position:absolute;inset:28%;border-radius:50%;background-image:radial-gradient(#5b606a 1px,transparent 1.5px);background-size:6px 6px;opacity:.65}
+#l3{left:10.5%;bottom:6.5%}#r3{right:10.5%;bottom:6.5%}
+#face{position:absolute;right:4.2%;top:30%;width:16%;height:39%;min-width:130px;min-height:160px}
+.face-key{position:absolute;width:34%;height:34%;font-weight:800}
+#fy{left:33%;top:0}#fx{left:0;top:33%}#fb{right:0;top:33%}#fa{left:33%;bottom:0}
+#disconnect{position:absolute;right:12px;bottom:10px;padding:6px 10px;border:1px solid #ffffff30;border-radius:16px;background:#090b10aa;color:#cbd0da;font-size:10px}
+@media(orientation:portrait){#controller-stage{inset:auto;width:100dvh;height:100vw;left:50%;top:50%;transform:translate(-50%,-50%) rotate(90deg)}#pair-card{max-width:380px}}
+@media(max-height:430px){:root{--key:clamp(38px,7.2vh,76px)}#dpad{min-width:100px;min-height:100px}#face{min-width:100px;min-height:120px}.stick{width:clamp(100px,25vh,150px);height:clamp(100px,25vh,150px)}}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<section id="pair-screen">
+  <form id="pair-card">
+    <div id="brand">CLOUD CHROME · PHONE LINK</div>
+    <h1>Connect Gamepad</h1>
+    <p>On the TV, sign in to Cloud Chrome. Enter the six-digit controller PIN shown on the TV screen.</p>
+    <input id="pin" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="••••••" aria-label="Six digit TV pairing PIN" required>
+    <button id="pair-connect" type="submit">CONNECT PHONE</button>
+    <div id="pair-error" role="status"></div>
+  </form>
+</section>
+
+<main id="controller-stage" aria-label="Virtual gamepad">
+  <div id="top-status">CLOUD CHROME · CONNECTING</div>
+  <button class="control" id="lt" data-button="6">LT</button>
+  <button class="control" id="lb" data-button="4">LB</button>
+  <button class="control small" id="back" data-button="8" aria-label="Back">◀</button>
+  <button class="control" id="guide" data-button="16" aria-label="Guide">🎮</button>
+  <button class="control small" id="start" data-button="9" aria-label="Start">▶</button>
+  <button class="control" id="rb" data-button="5">RB</button>
+  <button class="control" id="rt" data-button="7">RT</button>
+
+  <section id="dpad" aria-label="Directional pad">
+    <button class="control dpad-key" id="du" data-button="12" aria-label="Up">⌃</button>
+    <button class="control dpad-key" id="dd" data-button="13" aria-label="Down">⌄</button>
+    <button class="control dpad-key" id="dl" data-button="14" aria-label="Left">‹</button>
+    <button class="control dpad-key" id="dr" data-button="15" aria-label="Right">›</button>
+  </section>
+
+  <div class="stick" id="left-stick" data-axis="0"><div class="knob"></div></div>
+  <button class="control small" id="l3" data-button="10">L3</button>
+
+  <section id="face" aria-label="ABXY buttons">
+    <button class="control face-key" id="fy" data-button="3">Y</button>
+    <button class="control face-key" id="fx" data-button="2">X</button>
+    <button class="control face-key" id="fb" data-button="1">B</button>
+    <button class="control face-key" id="fa" data-button="0">A</button>
+  </section>
+  <div class="stick" id="right-stick" data-axis="2"><div class="knob"></div></div>
+  <button class="control small" id="r3" data-button="11">R3</button>
+  <button id="disconnect" type="button">DISCONNECT</button>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const buttons = Array(17).fill(0);
+  const axes = [0,0,0,0];
+  let ws = null, linked = false, dirty = false, raf = 0, pingAt = 0;
+  const status = text => { $("top-status").textContent = text; };
+  const send = data => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); };
+  function markChanged(){ dirty = true; if(!raf) raf = requestAnimationFrame(flush); }
+  function flush(){
+    raf = 0;
+    if(!linked || !dirty) return;
+    dirty = false;
+    send({type:"gamepad",axes:axes,buttons:buttons});
+  }
+  function setButton(index,on){
+    buttons[index] = on ? 1 : 0;
+    const el = document.querySelector('[data-button="'+index+'"]');
+    if(el) el.classList.toggle("down",!!on);
+    markChanged();
+  }
+  document.querySelectorAll("[data-button]").forEach(el => {
+    const index = Number(el.dataset.button);
+    el.addEventListener("pointerdown", e => {
+      e.preventDefault(); el.setPointerCapture(e.pointerId); setButton(index,true);
+    });
+    const release = e => { e.preventDefault(); setButton(index,false); };
+    el.addEventListener("pointerup",release);
+    el.addEventListener("pointercancel",release);
+    el.addEventListener("lostpointercapture",() => setButton(index,false));
+    el.addEventListener("contextmenu",e => e.preventDefault());
+  });
+  function bindStick(el){
+    const axis = Number(el.dataset.axis), knob = el.querySelector(".knob");
+    let pointer = null;
+    function update(e){
+      const r = el.getBoundingClientRect();
+      const radius = Math.min(r.width,r.height) * .36;
+      let x = (e.clientX - (r.left+r.width/2))/radius;
+      let y = (e.clientY - (r.top+r.height/2))/radius;
+      const length = Math.hypot(x,y);
+      if(length>1){x/=length;y/=length;}
+      if(Math.abs(x)<.10)x=0;
+      if(Math.abs(y)<.10)y=0;
+      axes[axis]=x; axes[axis+1]=y;
+      knob.style.left=(50+x*36)+"%";
+      knob.style.top=(50+y*36)+"%";
+      markChanged();
+    }
+    function reset(e){
+      if(pointer!==null && e.pointerId!==pointer) return;
+      pointer=null; axes[axis]=0; axes[axis+1]=0;
+      knob.style.left="50%";knob.style.top="50%";markChanged();
+    }
+    el.addEventListener("pointerdown",e=>{
+      e.preventDefault();pointer=e.pointerId;el.setPointerCapture(pointer);update(e);
+    });
+    el.addEventListener("pointermove",e=>{if(pointer===e.pointerId){e.preventDefault();update(e);}});
+    el.addEventListener("pointerup",reset);
+    el.addEventListener("pointercancel",reset);
+    el.addEventListener("lostpointercapture",reset);
+  }
+  bindStick($("left-stick")); bindStick($("right-stick"));
+
+  function connect(pin){
+    if(ws) try{ws.close();}catch(e){}
+    $("pair-connect").disabled=true;$("pair-connect").textContent="CONNECTING…";
+    $("pair-error").textContent="";
+    const proto=location.protocol==="https:"?"wss:":"ws:";
+    ws=new WebSocket(proto+"//"+location.host+"/controller/ws");
+    ws.onopen=()=>ws.send(JSON.stringify({pin:pin}));
+    ws.onmessage=e=>{
+      let m;try{m=JSON.parse(e.data)}catch(_){return;}
+      if(m.type==="connected"){
+        linked=true;$("pair-screen").classList.add("hide");$("controller-stage").classList.add("live");
+        status("PHONE GAMEPAD · CONNECTED");markChanged();
+      }else if(m.type==="pong" && pingAt){
+        const ms=Math.max(0,Math.round(performance.now()-pingAt));status("GAMEPAD LINK · "+ms+" ms");pingAt=0;
+      }else if(m.type==="error"){
+        $("pair-error").textContent=m.message||"Could not connect.";
+        $("pair-connect").disabled=false;$("pair-connect").textContent="TRY AGAIN";
+      }
+    };
+    ws.onerror=()=>{$("pair-error").textContent="Network connection failed. Check the TV PIN and try again.";};
+    ws.onclose=()=>{
+      linked=false;buttons.fill(0);axes.fill(0);
+      $("controller-stage").classList.remove("live");
+      $("pair-screen").classList.remove("hide");
+      $("pair-connect").disabled=false;$("pair-connect").textContent="CONNECT PHONE";
+      $("pair-error").textContent="Controller disconnected. Enter the TV PIN to reconnect.";
+    };
+  }
+  $("pair-card").addEventListener("submit",e=>{
+    e.preventDefault();
+    const pin=$("pin").value.replace(/\D/g,"").slice(0,6);
+    if(pin.length!==6){$("pair-error").textContent="Enter all six digits.";return;}
+    connect(pin);
+  });
+  $("pin").addEventListener("input",()=>{$("pin").value=$("pin").value.replace(/\D/g,"").slice(0,6);});
+  $("disconnect").addEventListener("click",()=>{send({type:"disconnect"});if(ws)ws.close();});
+  setInterval(()=>{
+    if(linked && ws && ws.readyState===WebSocket.OPEN){
+      pingAt=performance.now();send({type:"ping",sent_at:pingAt});
+    }
+  },10000);
+  window.addEventListener("pagehide",()=>{if(linked)send({type:"disconnect"});});
+})();
+</script>
+</body>
+</html>
