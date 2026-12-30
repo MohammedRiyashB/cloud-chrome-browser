@@ -2,6 +2,7 @@ import asyncio
 import hmac
 import json
 import os
+import re
 import shutil
 import subprocess
 from fractions import Fraction
@@ -189,11 +190,18 @@ class BrowserSession:
                 pass
         self.touch_cdp = None
         self.touch_page = None
-        try:
-            if self.browser:
+        context_closed = False
+        if self.context:
+            try:
+                await self.context.close()
+                context_closed = True
+            except Exception:
+                pass
+        if self.browser and not context_closed:
+            try:
                 await self.browser.close()
-        except Exception:
-            pass
+            except Exception:
+                pass
         try:
             if self.playwright:
                 await self.playwright.stop()
@@ -317,7 +325,10 @@ class BrowserSession:
                     "--disable-domain-reliability",
                     "--autoplay-policy=no-user-gesture-required","--enable-webgl",
                     "--password-store=basic","--disable-infobars","--noerrdialogs",
-                    "--app="+start_url,"--kiosk","--start-fullscreen",
+                    # Playwright app-window mode. The persistent context below
+                    # owns this chromeless window; do not create a second normal tab.
+                    "--app=data:text/html,","--kiosk","--start-fullscreen",
+                    "--start-maximized",
                     "--window-size="+str(WIDTH)+","+str(HEIGHT),
                     "--disk-cache-dir="+cache_dir,
                     "--disk-cache-size=268435456",
@@ -332,15 +343,40 @@ class BrowserSession:
                     # disabled unless the user explicitly enables it for a trusted test.
                     if os.getenv("ALLOW_UNSAFE_SWIFTSHADER", "0").strip() == "1":
                         args += ["--use-angle=swiftshader-webgl", "--enable-unsafe-swiftshader"]
-                self.browser = await self.playwright.chromium.launch(
-                    executable_path=executable,headless=False,args=args,env=env
+                # Chromium --app windows must be launched as the persistent
+                # Playwright context. browser.new_context() creates a separate
+                # regular Chrome window with tabs and an address bar.
+                profile_dir = os.getenv(
+                    "BROWSER_PROFILE_DIR",
+                    os.path.join(cache_dir, "profile")
                 )
+                os.makedirs(profile_dir, exist_ok=True)
+
+                browser_version = "131.0.0.0"
+                try:
+                    version_probe = subprocess.run(
+                        [executable, "--version"],
+                        capture_output=True, text=True, timeout=5, check=False
+                    )
+                    version_text = (version_probe.stdout or "") + " " + (version_probe.stderr or "")
+                    version_match = re.search(r"(\d+\.\d+\.\d+\.\d+)", version_text)
+                    if version_match:
+                        browser_version = version_match.group(1)
+                except (OSError, subprocess.TimeoutExpired):
+                    print("[browser] could not read Chromium version; using compatibility UA", flush=True)
+
                 desktop_ua = (
                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                     "AppleWebKit/537.36 (KHTML, like Gecko) "
-                    f"Chrome/{self.browser.version} Safari/537.36"
+                    f"Chrome/{browser_version} Safari/537.36"
                 )
-                self.context = await self.browser.new_context(
+
+                self.context = await self.playwright.chromium.launch_persistent_context(
+                    profile_dir,
+                    executable_path=executable,
+                    headless=False,
+                    args=args,
+                    env=env,
                     viewport={"width":WIDTH,"height":HEIGHT},
                     device_scale_factor=1,
                     accept_downloads=True,
@@ -349,6 +385,9 @@ class BrowserSession:
                     is_mobile=False,
                     has_touch=False
                 )
+                self.browser = self.context.browser
+                if self.browser is None:
+                    raise RuntimeError("Chromium persistent app context did not expose its browser connection.")
                 await self.context.add_init_script(script="""
                     Object.defineProperty(navigator, "platform", {
                         configurable: true, get: () => "Win32"
@@ -359,8 +398,13 @@ class BrowserSession:
                 """)
                 await self.context.add_init_script(script=GAMEPAD_SCRIPT)
                 self.context.on("page",self._page_opened)
-                self.current = await self.context.new_page()
-                print("[browser] opening GeForce NOW app window:", start_url, flush=True)
+                existing_pages = self.context.pages
+                if existing_pages:
+                    self.current = existing_pages[0]
+                    self._page_opened(self.current)
+                else:
+                    self.current = await self.context.new_page()
+                print("[browser] opening GeForce NOW chromeless app window:", start_url, flush=True)
                 try:
                     await self.current.goto(start_url, wait_until="domcontentloaded", timeout=60000)
                 except Exception as exc:
