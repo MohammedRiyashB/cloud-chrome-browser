@@ -1,20 +1,27 @@
 # Cloud Chrome
 
-A cloud-hosted Google Chrome desktop streamed to browsers, with a legacy-friendly login page for Samsung Tizen TVs.
+Cloud-hosted Google Chrome desktop streamed to Android and Samsung Tizen browsers.
 
-## Samsung TV compatibility
-The supplied Samsung television reports TizenBrowser 3.5.10100. For 2020 Samsung TVs, Samsung lists Tizen 5.5 with Chromium M69. This project uses a simple HTML form, ES5-style login check, a legacy noVNC 1.0.0 viewer and a 1366x768 remote desktop. Newer noVNC releases list Chrome 89 as their current minimum and are not suitable for M69.
+## Samsung TV target
+Model UA32T4310BKXXL / UA32T4310. Native display resolution 1366x768 (HD Ready, 32-inch). The cloud desktop defaults to this native resolution.
+
+## TV fixes
+- Full Screen / Exit Full Screen toggle in the viewer, using the browser Fullscreen API with a CSS fallback.
+- Full-screen mode hides the noVNC status strip and uses the full TV viewport.
+- Legacy noVNC 1.0.0 viewer for older Tizen Chromium.
+- Touch listeners always register, including on old browsers that misreport touch capability.
+- Touch tap maps to click; vertical/horizontal swipes map to remote wheel scrolling.
+- The unsupported --disable-gpu-sandbox switch has been removed.
+- Chrome requests ANGLE + SwiftShader software graphics, with a CPU fallback for GL/WebGL rendering.
+
+## GPU limitation
+Render web-service plans provide CPU/RAM resources and no hardware GPU device for this app. Chrome therefore uses SwiftShader software rendering rather than physical GPU acceleration. This enables supported graphics APIs on CPU but is not equivalent to a hardware GPU.
 
 ## Architecture
-- Google Chrome Stable runs on Linux x86_64 inside Render Docker.
-- Xvfb + Fluxbox provide a 1366x768 virtual desktop.
-- x11vnc and websockify bind only to 127.0.0.1.
-- Nginx publishes HTTPS and WebSocket proxying.
-- A small Python login service verifies BROWSER_USER/BROWSER_PASSWORD and issues a signed, HttpOnly, Secure session cookie.
-- The same cookie protects the viewer files and WebSocket connection.
+Google Chrome Stable runs in Linux x86_64 with Xvfb/Fluxbox. x11vnc and websockify bind to loopback. Nginx handles HTTPS, authenticated HTTP and WebSocket streaming. Python login issues signed HttpOnly Secure session cookies.
 
 ## Render
-Set BROWSER_USER, BROWSER_PASSWORD, SCREEN_WIDTH=1366 and SCREEN_HEIGHT=768. Health check is /healthz. A paid instance with at least 2 CPU / 4 GB RAM is recommended; Free instances may sleep and may be too slow. Mount a persistent disk at /config to keep browser profile data between restarts.
+Environment: BROWSER_USER, BROWSER_PASSWORD, SCREEN_WIDTH=1366, SCREEN_HEIGHT=768. Health check: /healthz. Free plan sleeps after inactivity and has limited CPU/RAM. A paid plan may be required for sustained smoother streaming. Mount a persistent disk at /config to retain Chrome profile data across restarts.
 
 ## Limitations
-This is a remote Chrome desktop, not a browser engine installed on the TV. Remote display/input streaming depends on the TV's old WebSocket, canvas and keyboard handling. DRM media, hardware acceleration, Chrome Sync, extensions and some device APIs may be limited. Compatibility must be verified on the actual TV hardware.
+This is a remote Chrome desktop, not a browser installed on the TV. DRM media, hardware GPU acceleration, Chrome Sync, some extensions and device APIs may be limited. Touch input is translated to mouse/wheel events because VNC itself does not provide native touch events.

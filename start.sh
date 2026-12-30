@@ -32,13 +32,18 @@ sleep 1
 google-chrome-stable \
   --no-sandbox \
   --disable-dev-shm-usage \
-  --disable-gpu-sandbox \
   --no-first-run \
   --no-default-browser-check \
   --disable-default-apps \
   --disable-background-networking \
   --disable-component-update \
   --disable-sync \
+  --enable-gpu \
+  --ignore-gpu-blocklist \
+  --use-gl=angle \
+  --use-angle=swiftshader \
+  --force-device-scale-factor=1 \
+  --window-size=${SCREEN_WIDTH:-1366},${SCREEN_HEIGHT:-768} \
   --start-maximized \
   --user-data-dir=/config/chrome \
   --password-store=basic \
