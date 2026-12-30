@@ -55,13 +55,52 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
 #tv-keyboard.upper .letter{text-transform:uppercase}
 #tv-keyboard .tv-key:focus{outline:3px solid #d1ff91;outline-offset:1px;background:#496a31}
 @media(max-height:520px){#tv-keyboard{max-height:82dvh;padding:6px}.tv-key{min-height:34px}.tv-key-row{gap:3px}}
+
+/* Cloud Chrome UI refresh — presentation only */
+:root{color-scheme:dark;--lime:#a8e63e;--lime2:#79bd20;--ink:#080b0b;--glass:rgba(15,20,19,.88)}
+#login{background:radial-gradient(ellipse at 50% 8%,rgba(96,145,37,.24),transparent 42%),radial-gradient(ellipse at 90% 90%,rgba(42,86,58,.16),transparent 40%),#070a09;padding:clamp(14px,3vw,34px)}
+#panel{position:relative;width:min(470px,100%);max-height:94dvh;overflow:auto;padding:clamp(23px,4vw,36px);border:1px solid #ffffff1c;border-radius:26px;background:linear-gradient(155deg,#18211bdc,#0d120ff2 62%);box-shadow:0 30px 100px #000b,0 0 0 1px #a8e63e0b inset;backdrop-filter:blur(24px)}
+#panel:before{content:"";display:block;width:54px;height:4px;border-radius:9px;background:linear-gradient(90deg,var(--lime),#d7ff9c);margin-bottom:24px;box-shadow:0 0 20px #a8e63e55}
+#logo{font-size:clamp(28px,5vw,36px);font-weight:950;letter-spacing:-.055em;line-height:1.05}
+#logo span{color:var(--lime)}
+#panel>p{margin:12px 0 25px;color:#a9b5aa;font-size:13px;line-height:1.65}
+#panel label{margin:18px 0 8px;color:#c3cdbf;font-size:10px;letter-spacing:.16em}
+#panel input,#panel select{height:52px;border:1px solid #ffffff20;border-radius:13px;background:#080d0b;color:#f5f8f2;padding:0 15px;outline:none;transition:border-color .18s,box-shadow .18s}
+#panel input:focus,#panel select:focus{border-color:#a8e63eaa;box-shadow:0 0 0 3px #a8e63e18}
+#profile-note{margin:9px 2px 0;color:#8d9a8c;font-size:11px;line-height:1.55}
+#connect{height:54px;margin-top:23px;border-radius:14px;background:linear-gradient(135deg,#b9f45b,#7cbd24);color:#10170b;font-size:13px;letter-spacing:.06em;box-shadow:0 9px 28px #8acb3030}
+#connect:disabled{opacity:.65}
+#gamepad-option{height:50px;margin-top:10px;border-radius:14px;background:#ffffff08;border:1px solid #ffffff20;color:#eaf2e6;font-size:12px;letter-spacing:.04em}
+#gamepad-option:focus,#connect:focus{outline:2px solid #d3ff9d;outline-offset:3px}
+#gamepad-help{padding:14px;border-radius:14px;border-color:#a8e63e35;background:#a8e63e09;color:#c8d4c4}
+#gamepad-help code{color:#baff65}
+#error{margin-top:12px}
+#bar{top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));gap:9px}
+#status{max-width:52vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#080d0be8;border:1px solid #ffffff20;border-radius:99px;padding:10px 14px;color:#dce8d7;font-size:10px;letter-spacing:.08em;backdrop-filter:blur(14px)}
+#menu-wrap{position:relative}
+#menu-button{width:42px;height:42px;min-height:42px;padding:0;border-radius:50%;background:#111a16eF;color:#f3f7ef;border:1px solid #ffffff30;font-size:23px;line-height:1;backdrop-filter:blur(14px)}
+#menu-button:focus,#menu-button[aria-expanded="true"]{outline:2px solid #b8ee75;outline-offset:2px}
+#quick-menu{position:absolute;top:50px;right:0;display:none;width:190px;padding:7px;border:1px solid #ffffff24;border-radius:16px;background:#101713f5;box-shadow:0 18px 48px #000b;backdrop-filter:blur(22px)}
+#quick-menu.open{display:grid;gap:4px}
+.menu-item{height:42px;min-height:42px;text-align:left;border-radius:10px;background:transparent;color:#edf3e9;font-size:12px;font-weight:700}
+.menu-item:focus,.menu-item:hover{background:#a8e63e18;outline:1px solid #a8e63e55}
+.menu-item:disabled{opacity:.4}
+#tv-keyboard{border-color:#a8e63e66;border-radius:18px;background:#0b120ef7;box-shadow:0 20px 70px #000d;backdrop-filter:blur(20px)}
+#tv-keyboard .tv-key{border-color:#ffffff22;background:#202b22;color:#f5f8f2;border-radius:10px}
+#tv-keyboard .tv-key:focus{background:#496a31}
+#tv-text{border-color:#ffffff22;border-radius:10px;background:#080d0b}
+#tv-send{border-radius:10px}
+#tv-close{border-radius:10px;background:#303b32;color:#f2f5ef}
+#pair-pin{top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));padding:11px 15px;border-radius:15px;border-color:#b8ee7566;background:#0c140eeF;backdrop-filter:blur(16px)}
+@media(max-width:520px){#panel{padding:23px;border-radius:22px}#bar{gap:6px}#status{font-size:9px;padding:9px 10px}#quick-menu{width:176px}}
+
 </style>
 </head>
 <body>
 <main id="stage">
   <img id="screen" alt="Remote cloud browser" tabindex="0"><video id="video-screen" class="inactive" autoplay playsinline muted tabindex="0"></video>
   <div id="pair-pin"><span>PHONE GAMEPAD · ENTER THIS PIN</span><strong id="pair-code">------</strong></div>
-  <div id="bar"><span id="status">Disconnected</span><button id="keyboard-toggle" type="button">⌨ KEYBOARD</button><button id="sound" type="button" disabled>SOUND OFF</button><button id="full" type="button">⛶</button></div>
+  <div id="bar"><span id="status">Disconnected</span><div id="menu-wrap"><button id="menu-button" type="button" aria-label="Open controls menu" aria-expanded="false">⋮</button><div id="quick-menu" role="menu"><button class="menu-item" id="menu-keyboard" type="button" role="menuitem">⌨&nbsp; On-screen keyboard</button><button class="menu-item" id="sound" type="button" role="menuitem" disabled>◖&nbsp; Sound off</button><button class="menu-item" id="full" type="button" role="menuitem">⛶&nbsp; Fullscreen</button></div></div></div>
   <form id="tv-keyboard" autocomplete="off">
   <div id="tv-keyboard-head">
     <input id="tv-text" type="text" readonly placeholder="Type a website, email or search…">
@@ -94,29 +133,26 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
 <section id="login">
   <form id="panel">
     <div id="logo">CLOUD <span>CHROME</span></div>
-    <p>Connect to the Chromium session running in Colab. Keep the Colab notebook cell running during your session.</p>
-
+    <p>Your cloud gaming browser. Connect to your live Chromium session and continue on the big screen.</p>
     <label for="password">ACCESS PASSWORD</label>
-    <input id="password" type="password" placeholder="Access password" autocomplete="current-password" required>
-
-    <label for="profile">STREAM QUALITY</label>
+    <input id="password" type="password" placeholder="Enter access password" autocomplete="current-password" required>
+    <label for="profile">STREAM PROFILE</label>
     <select id="profile">
-      <option value="720p60" selected>720p · 60 FPS · recommended for T4 + 2 CPU threads</option>
-      <option value="1080p60">1080p · 60 FPS · higher bandwidth</option>
-      <option value="720p120">720p · 120 FPS target · experimental</option>
-      <option value="1080p120">1080p · 120 FPS target · very high load</option>
-      <option value="1080p30">1080p · 30 FPS · higher image quality</option>
-      <option value="1440p60">1440p · 60 FPS target · high load</option>
-      <option value="4k30">4K · 30 FPS target · extreme load</option>
+      <option value="720p60" selected>720p · 60 FPS — Balanced</option>
+      <option value="1080p60">1080p · 60 FPS — High quality</option>
+      <option value="720p120">720p · 120 FPS — Experimental</option>
+      <option value="1080p120">1080p · 120 FPS — Very high load</option>
+      <option value="1080p30">1080p · 30 FPS — Quality</option>
+      <option value="1440p60">1440p · 60 FPS — High load</option>
+      <option value="4k30">4K · 30 FPS — Extreme load</option>
     </select>
-    <div id="profile-note">720p60 is the balanced default. Higher resolutions increase capture and network load; actual FPS depends on CPU, network and TV decoding.</div>
-
-    <button id="connect" type="submit">CONNECT TO TV</button>
-    <button id="gamepad-option" type="button">🎮  PHONE GAMEPAD</button>
+    <div id="profile-note">720p60 is the balanced default. Actual frame rate depends on network, capture and TV decoding.</div>
+    <button id="connect" type="submit">CONNECT TO TV&nbsp; →</button>
+    <button id="gamepad-option" type="button">🎮&nbsp; SET UP PHONE GAMEPAD</button>
     <div id="gamepad-help" class="hide">
-      Sign in here on the TV first. A six-digit pairing PIN will appear at the top-left of the TV screen.
-      Then open <code id="controller-url"></code> on your phone, enter that PIN, and use the phone as a wireless gamepad.
-      <br><br>USB mouse and TV remote remain available on the TV.
+      <strong>PAIR YOUR PHONE</strong><br>
+      Connect to the TV first. Your six-digit PIN will appear at the top-left. Open <code id="controller-url"></code> on your phone, enter the PIN and use the wireless gamepad.
+      <br><br>TV remote and USB mouse continue to work.
     </div>
     <div id="error" role="status"></div>
   </form>
@@ -162,7 +198,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   function startJpeg() {
     cleanMedia(); streamMode = "jpeg";
     videoScreen.classList.add("inactive"); jpegScreen.classList.remove("inactive");
-    $("sound").disabled = true; $("sound").textContent = "SOUND OFF";
+    $("sound").disabled = true; $("sound").textContent = "◖  Sound off";
   }
   function drainMse() {
     if (!sourceBuffer || sourceBuffer.updating || !mediaSource || mediaSource.readyState !== "open") return;
@@ -298,6 +334,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       }
       if (message.type === "controller-status") {
         controllerLinked = !!message.connected;
+        $("pair-pin").classList.toggle("hide", controllerLinked);
         status(message.connected ? "PHONE GAMEPAD · LINKED" : (streamMode === "mse" ? "T4 H.264 STREAM" : "BROWSER · CONNECTED"));
       }
       if (message.type === "progress") status(message.message);
@@ -349,13 +386,29 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   $("gamepad-option").addEventListener("click", () => $("gamepad-help").classList.toggle("hide"));
   $("sound").addEventListener("click", () => {
     videoScreen.muted = !videoScreen.muted;
-    $("sound").textContent = videoScreen.muted ? "SOUND OFF" : "SOUND ON";
+    $("sound").textContent = videoScreen.muted ? "◖  Sound off" : "◖  Sound on";
     if (!videoScreen.muted) videoScreen.play().catch(() => {});
   });
   const keyboard = $("tv-keyboard"), tvText = $("tv-text");
+
+  const quickMenu = $("quick-menu"), menuButton = $("menu-button");
+  function closeMenu(){ quickMenu.classList.remove("open"); menuButton.setAttribute("aria-expanded","false"); }
+  menuButton.addEventListener("click", () => {
+    const open = !quickMenu.classList.contains("open");
+    quickMenu.classList.toggle("open",open); menuButton.setAttribute("aria-expanded",String(open));
+  });
+  document.addEventListener("pointerdown", event => {
+    if (!event.target.closest("#menu-wrap")) closeMenu();
+  });
+  document.addEventListener("keydown", event => { if(event.key === "Escape") closeMenu(); });
+  $("menu-keyboard").addEventListener("click", () => {
+    keyboard.classList.add("open"); closeMenu();
+    const first = keyboard.querySelector("[data-key]"); if(first) first.focus({preventScroll:true});
+  });
+
   function closeKeyboard() { keyboard.classList.remove("open"); activeScreen().focus({preventScroll:true}); }
-  $("keyboard-toggle").addEventListener("click", () => {
-    keyboard.classList.add("open");
+  $("menu-keyboard").addEventListener("click", () => {
+    keyboard.classList.add("open"); closeMenu();
     const first = keyboard.querySelector("[data-key]"); if (first) first.focus({preventScroll:true});
   });
   $("tv-close").addEventListener("click", closeKeyboard);
@@ -382,6 +435,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     else if (event.key === "Enter" && event.target.dataset.key) { event.preventDefault(); event.target.click(); }
   });
   $("full").addEventListener("click", () => {
+    closeMenu();
     if (!document.fullscreenElement) $("stage").requestFullscreen?.();
     else document.exitFullscreen?.();
   });
