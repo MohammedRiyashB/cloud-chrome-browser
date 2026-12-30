@@ -62,9 +62,15 @@ async def h264_stream(ws, profile, audio_requested):
 
     async def feed_frames():
         while True:
-            encoded = await session.next_screencast_frame()
-            if encoded:
-                await encoder.write_jpeg(base64.b64decode(encoded))
+            try:
+                encoded = await asyncio.wait_for(session.next_screencast_frame(), timeout=2.0)
+                if encoded:
+                    await encoder.write_jpeg(base64.b64decode(encoded))
+            except asyncio.TimeoutError:
+                page = session.page
+                if page and not page.is_closed():
+                    frame = await page.screenshot(type="jpeg", quality=server.QUALITY, timeout=5000)
+                    await encoder.write_jpeg(frame)
 
     async def send_encoded():
         async for chunk in encoder.read_chunks():
@@ -104,7 +110,7 @@ async def stream_session(ws, profile_name, video_mode, audio_mode):
                 raise
             except Exception as exc:
                 print("[nvenc] failed; switching to JPEG fallback:",str(exc)[:220],flush=True)
-                await send_json(ws,{"type":"stream-config","mode":"jpeg","reason":"NVENC stream unavailable"})
+
         else:
             print("[nvenc] not requested or unavailable; using JPEG fallback",flush=True)
         await send_json(ws,{"type":"stream-config","mode":"jpeg","encoder":"JPEG fallback"})
