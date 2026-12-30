@@ -9,7 +9,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;width:100%;height:100%;background:#080a08;color:#f4f6f2;font-family:Arial,sans-serif;overflow:hidden}
 #stage{position:fixed;inset:0;display:grid;place-items:center;background:#050608}
-#screen{width:100%;height:100%;object-fit:contain;touch-action:none;user-select:none;outline:none}
+#screen,#video-screen{width:100%;height:100%;object-fit:contain;touch-action:none;user-select:none;outline:none} .inactive{display:none!important} #video-screen{background:#000}
 #login{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:18px;background:radial-gradient(ellipse at 50% 15%,#1c2b14,#080a08 75%)}
 #panel{width:min(440px,100%);max-height:96dvh;overflow:auto;padding:26px;border:1px solid #35432b;border-radius:20px;background:#121811;box-shadow:0 22px 70px #0009}
 #logo{font-size:25px;font-weight:900;letter-spacing:.02em}
@@ -59,9 +59,9 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
 </head>
 <body>
 <main id="stage">
-  <img id="screen" alt="Remote cloud browser" tabindex="0">
+  <img id="screen" alt="Remote cloud browser" tabindex="0"><video id="video-screen" class="inactive" autoplay playsinline muted tabindex="0"></video>
   <div id="pair-pin"><span>PHONE GAMEPAD · ENTER THIS PIN</span><strong id="pair-code">------</strong></div>
-  <div id="bar"><span id="status">Disconnected</span><button id="keyboard-toggle" type="button">⌨ KEYBOARD</button><button id="full" type="button">⛶</button></div>\n  <form id="tv-keyboard" autocomplete="off">
+  <div id="bar"><span id="status">Disconnected</span><button id="keyboard-toggle" type="button">⌨ KEYBOARD</button><button id="sound" type="button" disabled>SOUND OFF</button><button id="full" type="button">⛶</button></div>\n  <form id="tv-keyboard" autocomplete="off">
   <div id="tv-keyboard-head">
     <input id="tv-text" type="text" readonly placeholder="Type a website, email or search…">
     <button id="tv-send" type="submit">ENTER</button>
@@ -123,176 +123,259 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
 
 <script>
 (() => {
-  const $=id=>document.getElementById(id);
-  let ws=null,url=null,ready=false,lastMove=0,touchPointer=null;
-  let frameCount=0,fpsStart=performance.now(),controllerLinked=false;
-  const status=s=>$("status").textContent=s;
-  $("controller-url").textContent=location.origin+"/controller";
-  const send=o=>{if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(o));};
-  const cmd=(command,extra={})=>send({type:"command",command,...extra});
+  const $ = id => document.getElementById(id);
+  const jpegScreen = $("screen"), videoScreen = $("video-screen");
+  let ws = null, imageUrl = null, mseUrl = null, ready = false;
+  let lastMove = 0, touchPointer = null, controllerLinked = false;
+  let frameCount = 0, fpsStart = performance.now();
+  let streamMode = "jpeg", mediaSource = null, sourceBuffer = null;
+  let mseQueue = [], mseQueuedBytes = 0;
+  const H264_MIME = 'video/mp4; codecs="avc1.4D002A"';
+  const H264_AAC_MIME = 'video/mp4; codecs="avc1.4D002A,mp4a.40.2"';
+  const canMse = !!(window.MediaSource && MediaSource.isTypeSupported(H264_MIME));
+  const canMseAudio = !!(canMse && MediaSource.isTypeSupported(H264_AAC_MIME));
+  const status = value => $("status").textContent = value;
+  $("controller-url").textContent = location.origin + "/controller";
+  const send = value => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(value)); };
+  const cmd = (command, extra = {}) => send({type:"command", command, ...extra});
+  const activeScreen = () => streamMode === "mse" ? videoScreen : jpegScreen;
 
-  function connect(password){
-    if(ws)try{ws.close();}catch(e){}
-    if(url)URL.revokeObjectURL(url);
-    ready=false;$("error").textContent="";$("connect").disabled=true;$("connect").textContent="CONNECTING…";
-    const proto=location.protocol==="https:"?"wss:":"ws:";
-    ws=new WebSocket(proto+"//"+location.host+"/ws");ws.binaryType="blob";
-    ws.onopen=()=>send({password:password,profile:$("profile").value});
-    ws.onmessage=e=>{
-      if(e.data instanceof Blob){
-        if(url)URL.revokeObjectURL(url);
-        url=URL.createObjectURL(e.data);$("screen").src=url;ready=true;
-        frameCount++;
-        const now=performance.now();
-        if(now-fpsStart>=1000){
-          const actualFps=Math.round(frameCount*1000/(now-fpsStart));
-          frameCount=0;fpsStart=now;
-          status((controllerLinked?"PHONE GAMEPAD · ":"LIVE · ")+actualFps+" FPS");
+  function setConnected() {
+    ready = true;
+    if (!$("login").classList.contains("hide")) $("login").classList.add("hide");
+    activeScreen().focus({preventScroll:true});
+  }
+  function cleanMedia() {
+    if (mediaSource && mediaSource.readyState === "open") {
+      try { mediaSource.endOfStream(); } catch (_) {}
+    }
+    mediaSource = null; sourceBuffer = null; mseQueue = []; mseQueuedBytes = 0;
+    if (mseUrl) { URL.revokeObjectURL(mseUrl); mseUrl = null; }
+    videoScreen.pause(); videoScreen.removeAttribute("src"); videoScreen.load();
+  }
+  function startJpeg() {
+    cleanMedia(); streamMode = "jpeg";
+    videoScreen.classList.add("inactive"); jpegScreen.classList.remove("inactive");
+    $("sound").disabled = true; $("sound").textContent = "SOUND OFF";
+  }
+  function drainMse() {
+    if (!sourceBuffer || sourceBuffer.updating || !mediaSource || mediaSource.readyState !== "open") return;
+    try {
+      if (sourceBuffer.buffered.length && videoScreen.currentTime > 3) {
+        const cutoff = videoScreen.currentTime - 2;
+        if (sourceBuffer.buffered.start(0) < cutoff) {
+          sourceBuffer.remove(sourceBuffer.buffered.start(0), cutoff);
+          return;
         }
-        if(!$("login").classList.contains("hide")){
-          status("BROWSER · CONNECTED");
-          $("login").classList.add("hide");
-          $("screen").focus({preventScroll:true});
-        }
+      }
+      if (mseQueue.length) {
+        const next = mseQueue.shift(); mseQueuedBytes -= next.byteLength;
+        sourceBuffer.appendBuffer(next);
+      }
+    } catch (error) {
+      status("VIDEO BUFFER ERROR · " + String(error.message || error).slice(0,80));
+    }
+  }
+  function appendMse(data) {
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+    mseQueue.push(bytes); mseQueuedBytes += bytes.byteLength;
+    if (mseQueuedBytes > 4 * 1024 * 1024) {
+      status("NETWORK TOO SLOW · RECONNECTING");
+      try { ws.close(1013, "TV video buffer overloaded"); } catch (_) {}
+      return;
+    }
+    drainMse();
+  }
+  function startMse(mime) {
+    if (!canMse || !window.MediaSource || !MediaSource.isTypeSupported(mime)) return false;
+    startJpeg(); streamMode = "mse";
+    jpegScreen.classList.add("inactive"); videoScreen.classList.remove("inactive");
+    mediaSource = new MediaSource(); mseUrl = URL.createObjectURL(mediaSource);
+    videoScreen.src = mseUrl;
+    mediaSource.addEventListener("sourceopen", () => {
+      if (!mediaSource || mediaSource.readyState !== "open") return;
+      try {
+        sourceBuffer = mediaSource.addSourceBuffer(mime);
+        sourceBuffer.mode = "segments";
+        sourceBuffer.addEventListener("updateend", drainMse);
+        videoScreen.play().catch(() => status("VIDEO READY · TAP PLAY"));
+        drainMse();
+      } catch (error) {
+        status("TV H.264 PLAYBACK ERROR · " + String(error.message || error).slice(0,70));
+      }
+    }, {once:true});
+    return true;
+  }
+  function updateJpegFrame(data) {
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
+    imageUrl = URL.createObjectURL(new Blob([data], {type:"image/jpeg"}));
+    jpegScreen.src = imageUrl; frameCount++;
+    const now = performance.now();
+    if (now - fpsStart >= 1000) {
+      const fps = Math.round(frameCount * 1000 / (now - fpsStart));
+      frameCount = 0; fpsStart = now;
+      status((controllerLinked ? "PHONE GAMEPAD · " : "LIVE · ") + fps + " FPS · JPEG");
+    }
+    setConnected();
+  }
+  function countVideoFrames(now) {
+    frameCount++;
+    if (now - fpsStart >= 1000) {
+      const fps = Math.round(frameCount * 1000 / (now - fpsStart));
+      frameCount = 0; fpsStart = now;
+      status((controllerLinked ? "PHONE GAMEPAD · " : "LIVE · ") + fps + " FPS · T4 H.264");
+    }
+    if (videoScreen.requestVideoFrameCallback) videoScreen.requestVideoFrameCallback(countVideoFrames);
+  }
+  videoScreen.addEventListener("playing", () => {
+    setConnected();
+    if (videoScreen.requestVideoFrameCallback) videoScreen.requestVideoFrameCallback(countVideoFrames);
+    status(controllerLinked ? "PHONE GAMEPAD · T4 H.264" : "LIVE · T4 H.264");
+  });
+
+  function connect(password) {
+    if (ws) try { ws.close(); } catch (_) {}
+    if (imageUrl) { URL.revokeObjectURL(imageUrl); imageUrl = null; }
+    startJpeg(); ready = false;
+    $("error").textContent = ""; $("connect").disabled = true; $("connect").textContent = "CONNECTING…";
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    ws = new WebSocket(proto + "//" + location.host + "/ws"); ws.binaryType = "arraybuffer";
+    ws.onopen = () => send({
+      password, profile:$("profile").value,
+      videoMode:canMse ? "mse" : "jpeg", audioMode:canMseAudio
+    });
+    ws.onmessage = event => {
+      if (event.data instanceof ArrayBuffer) {
+        if (streamMode === "mse") appendMse(event.data);
+        else updateJpegFrame(event.data);
         return;
       }
-      let m;try{m=JSON.parse(e.data);}catch(_){return;}
-      if(m.type==="pairing"){
-        $("pair-code").textContent=m.pin;
-        $("pair-pin").style.display="block";
-        $("controller-url").textContent=location.origin+"/controller";
+      let message; try { message = JSON.parse(event.data); } catch (_) { return; }
+      if (message.type === "stream-config") {
+        if (message.mode === "mse" && startMse(message.mime || H264_MIME)) {
+          $("sound").disabled = !message.audio;
+          $("sound").textContent = "SOUND OFF";
+          status(message.audio ? "T4 NVENC H.264 · AUDIO READY" : "T4 NVENC H.264 · CONNECTING");
+        } else {
+          startJpeg(); status("COMPATIBILITY MODE · JPEG");
+        }
       }
-      if(m.type==="controller-status"){
-        controllerLinked=!!m.connected;
-        status(m.connected?"PHONE GAMEPAD · LINKED":"BROWSER · CONNECTED");
+      if (message.type === "pairing") {
+        $("pair-code").textContent = message.pin;
+        $("pair-pin").style.display = "block";
+        $("controller-url").textContent = location.origin + "/controller";
       }
-      if(m.type==="progress")status(m.message);
-      if(m.type==="error"||m.type==="agent-error"){
-        $("error").textContent=m.message||"Connection error";
-        $("login").classList.remove("hide");$("connect").disabled=false;$("connect").textContent="CONNECT TO TV";status("Error");
+      if (message.type === "controller-status") {
+        controllerLinked = !!message.connected;
+        status(message.connected ? "PHONE GAMEPAD · LINKED" : (streamMode === "mse" ? "T4 H.264 STREAM" : "BROWSER · CONNECTED"));
+      }
+      if (message.type === "progress") status(message.message);
+      if (message.type === "error" || message.type === "agent-error") {
+        $("error").textContent = message.message || "Connection error";
+        $("login").classList.remove("hide");
+        $("connect").disabled = false; $("connect").textContent = "CONNECT TO TV"; status("Error");
       }
     };
-    ws.onerror=()=>{
-      $("error").textContent="Cannot connect to Render gateway.";
-      $("connect").disabled=false;$("connect").textContent="CONNECT TO TV";
+    ws.onerror = () => {
+      $("error").textContent = "Cannot connect to Render gateway.";
+      $("connect").disabled = false; $("connect").textContent = "CONNECT TO TV";
     };
-    ws.onclose=()=>{
-      ready=false;status("Disconnected");$("connect").disabled=false;$("connect").textContent="CONNECT TO TV";
-      $("login").classList.remove("hide");$("pair-pin").style.display="none";
+    ws.onclose = () => {
+      ready = false; status("Disconnected");
+      $("connect").disabled = false; $("connect").textContent = "CONNECT TO TV";
+      $("login").classList.remove("hide"); $("pair-pin").style.display = "none";
+      startJpeg();
     };
   }
 
-  $("panel").addEventListener("submit",e=>{e.preventDefault();connect($("password").value);});
-  $("gamepad-option").addEventListener("click",()=>$("gamepad-help").classList.toggle("hide"));
-  const keyboard=$("tv-keyboard"), tvText=$("tv-text");
-  function closeKeyboard(){keyboard.classList.remove("open");$("screen").focus({preventScroll:true});}
-  $("keyboard-toggle").addEventListener("click",()=>{
+  $("panel").addEventListener("submit", event => { event.preventDefault(); connect($("password").value); });
+  $("gamepad-option").addEventListener("click", () => $("gamepad-help").classList.toggle("hide"));
+  $("sound").addEventListener("click", () => {
+    videoScreen.muted = !videoScreen.muted;
+    $("sound").textContent = videoScreen.muted ? "SOUND OFF" : "SOUND ON";
+    if (!videoScreen.muted) videoScreen.play().catch(() => {});
+  });
+  const keyboard = $("tv-keyboard"), tvText = $("tv-text");
+  function closeKeyboard() { keyboard.classList.remove("open"); activeScreen().focus({preventScroll:true}); }
+  $("keyboard-toggle").addEventListener("click", () => {
     keyboard.classList.add("open");
-    const first=keyboard.querySelector("[data-key]");
-    if(first)first.focus({preventScroll:true});
+    const first = keyboard.querySelector("[data-key]"); if (first) first.focus({preventScroll:true});
   });
-  $("tv-close").addEventListener("click",closeKeyboard);
-  let upperCase=false;
-  keyboard.querySelectorAll("[data-key],[data-action]").forEach(button=>button.addEventListener("click",()=>{
-    const action=button.dataset.action;
-    const key=button.dataset.key;
-    if(action==="clear") tvText.value="";
-    else if(action==="backspace") tvText.value=tvText.value.slice(0,-1);
-    else if(action==="shift"){
-      upperCase=!upperCase;
-      keyboard.classList.toggle("upper",upperCase);
-      button.classList.toggle("active",upperCase);
-    } else if(action==="symbols"){
-      keyboard.classList.toggle("symbols");
-      button.textContent=keyboard.classList.contains("symbols")?"ABC":"?123";
-    } else if(typeof key==="string"){
-      tvText.value+= key.length===1 && /[a-z]/i.test(key) ? (upperCase?key.toUpperCase():key.toLowerCase()) : key;
+  $("tv-close").addEventListener("click", closeKeyboard);
+  let upperCase = false;
+  keyboard.querySelectorAll("[data-key],[data-action]").forEach(button => button.addEventListener("click", () => {
+    const action = button.dataset.action, key = button.dataset.key;
+    if (action === "clear") tvText.value = "";
+    else if (action === "backspace") tvText.value = tvText.value.slice(0,-1);
+    else if (action === "shift") {
+      upperCase = !upperCase; keyboard.classList.toggle("upper", upperCase); button.classList.toggle("active", upperCase);
+    } else if (action === "symbols") {
+      keyboard.classList.toggle("symbols"); button.textContent = keyboard.classList.contains("symbols") ? "ABC" : "?123";
+    } else if (typeof key === "string") {
+      tvText.value += key.length === 1 && /[a-z]/i.test(key) ? (upperCase ? key.toUpperCase() : key.toLowerCase()) : key;
     }
-    tvText.scrollLeft=tvText.scrollWidth;
+    tvText.scrollLeft = tvText.scrollWidth;
   }));
-  keyboard.addEventListener("submit",e=>{
-    e.preventDefault();
-    const value=tvText.value;
-    if(value && ready){cmd("text",{text:value});tvText.value="";closeKeyboard();}
+  keyboard.addEventListener("submit", event => {
+    event.preventDefault(); const value = tvText.value;
+    if (value && ready) { cmd("text", {text:value}); tvText.value = ""; closeKeyboard(); }
   });
-  keyboard.addEventListener("keydown",e=>{
-    if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeKeyboard();}
-    else if(e.key==="Enter" && e.target.dataset.key){e.preventDefault();e.target.click();}
+  keyboard.addEventListener("keydown", event => {
+    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeKeyboard(); }
+    else if (event.key === "Enter" && event.target.dataset.key) { event.preventDefault(); event.target.click(); }
   });
-  $("full").addEventListener("click",()=>{
-    if(!document.fullscreenElement)$("stage").requestFullscreen?.();
+  $("full").addEventListener("click", () => {
+    if (!document.fullscreenElement) $("stage").requestFullscreen?.();
     else document.exitFullscreen?.();
   });
 
-  function imagePoint(e){
-    const el=$("screen"),r=el.getBoundingClientRect();
-    const iw=el.naturalWidth||16,ih=el.naturalHeight||9,ar=iw/ih,box=r.width/r.height;
-    let left=r.left,top=r.top,width=r.width,height=r.height;
-    if(box>ar){width=r.height*ar;left=r.left+(r.width-width)/2;}
-    else{height=r.width/ar;top=r.top+(r.height-height)/2;}
+  function imagePoint(event) {
+    const el = event.currentTarget || activeScreen(), rect = el.getBoundingClientRect();
+    const iw = el === videoScreen ? (el.videoWidth || 16) : (el.naturalWidth || 16);
+    const ih = el === videoScreen ? (el.videoHeight || 9) : (el.naturalHeight || 9);
+    const ar = iw / ih, box = rect.width / rect.height;
+    let left = rect.left, top = rect.top, width = rect.width, height = rect.height;
+    if (box > ar) { width = rect.height * ar; left = rect.left + (rect.width - width) / 2; }
+    else { height = rect.width / ar; top = rect.top + (rect.height - height) / 2; }
     return {
-      x:Math.max(0,Math.min(1,(e.clientX-left)/width)),
-      y:Math.max(0,Math.min(1,(e.clientY-top)/height))
+      x:Math.max(0,Math.min(1,(event.clientX-left)/width)),
+      y:Math.max(0,Math.min(1,(event.clientY-top)/height))
     };
   }
-  $("screen").addEventListener("pointerdown",e=>{
-    if(!ready)return;
-    e.preventDefault();
-    $("screen").setPointerCapture(e.pointerId);
-    const point=imagePoint(e);
-    if(e.pointerType==="touch"){
-      touchPointer=e.pointerId;
-      cmd("touch",{action:"start",...point});
-    }else{
-      cmd("pointer",{action:"down",...point,button:e.button});
-    }
+  [jpegScreen,videoScreen].forEach(screen => {
+    screen.addEventListener("pointerdown", event => {
+      if (!ready) return; event.preventDefault(); screen.setPointerCapture(event.pointerId);
+      const point = imagePoint(event);
+      if (event.pointerType === "touch") { touchPointer = event.pointerId; cmd("touch",{action:"start",...point}); }
+      else cmd("pointer",{action:"down",...point,button:event.button});
+    });
+    screen.addEventListener("pointerup", event => {
+      if (!ready) return; event.preventDefault(); const point = imagePoint(event);
+      if (touchPointer === event.pointerId) { cmd("touch",{action:"end",...point}); touchPointer = null; }
+      else cmd("pointer",{action:"up",...point,button:event.button});
+    });
+    screen.addEventListener("pointercancel", event => {
+      if (touchPointer === event.pointerId) { cmd("touch",{action:"cancel",...imagePoint(event)}); touchPointer = null; }
+    });
+    screen.addEventListener("pointermove", event => {
+      if (!ready) return; const now = performance.now();
+      if (now - lastMove < 8) return; lastMove = now; const point = imagePoint(event);
+      if (touchPointer === event.pointerId) cmd("touch",{action:"move",...point});
+      else cmd("pointer",{action:"move",...point});
+    });
+    screen.addEventListener("wheel", event => {
+      if (!ready) return; event.preventDefault();
+      cmd("pointer",{action:"wheel",...imagePoint(event),deltaX:event.deltaX,deltaY:event.deltaY});
+    }, {passive:false});
+    screen.addEventListener("contextmenu", event => event.preventDefault());
   });
-  $("screen").addEventListener("pointerup",e=>{
-    if(!ready)return;
-    e.preventDefault();
-    const point=imagePoint(e);
-    if(touchPointer===e.pointerId){
-      cmd("touch",{action:"end",...point});
-      touchPointer=null;
-    }else{
-      cmd("pointer",{action:"up",...point,button:e.button});
-    }
+  document.addEventListener("keydown", event => {
+    if (keyboard.classList.contains("open") || !ready) return;
+    if (["Tab","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Backspace"," "].includes(event.key)) event.preventDefault();
+    cmd("keydown",{key:event.key === " " ? "Space" : event.key});
   });
-  $("screen").addEventListener("pointercancel",e=>{
-    if(touchPointer===e.pointerId){
-      cmd("touch",{action:"cancel",...imagePoint(e)});
-      touchPointer=null;
-    }
-  });
-  $("screen").addEventListener("pointermove",e=>{
-    if(!ready)return;
-    const now=performance.now();
-    if(now-lastMove<8)return;
-    lastMove=now;
-    const point=imagePoint(e);
-    if(touchPointer===e.pointerId){
-      cmd("touch",{action:"move",...point});
-    }else{
-      cmd("pointer",{action:"move",...point});
-    }
-  });
-  $("screen").addEventListener("wheel",e=>{
-    if(!ready)return;e.preventDefault();
-    cmd("pointer",{action:"wheel",...imagePoint(e),deltaX:e.deltaX,deltaY:e.deltaY});
-  },{passive:false});
-  $("screen").addEventListener("contextmenu",e=>e.preventDefault());
-
-  document.addEventListener("keydown",e=>{
-    if(keyboard.classList.contains("open"))return;
-    if(!ready)return;
-    if(["Tab","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Backspace"," "].includes(e.key))e.preventDefault();
-    cmd("keydown",{key:e.key===" "?"Space":e.key});
-  });
-  document.addEventListener("keyup",e=>{
-    if(ready)cmd("keyup",{key:e.key===" "?"Space":e.key});
-  });
-  window.addEventListener("beforeunload",()=>send({type:"close"}));
+  document.addEventListener("keyup", event => { if (ready) cmd("keyup",{key:event.key === " " ? "Space" : event.key}); });
+  window.addEventListener("beforeunload", () => send({type:"close"}));
 })();
 </script>
 </body>
-</html>

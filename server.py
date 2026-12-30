@@ -39,12 +39,12 @@ STREAM_PROFILES = {
 
 def configure_stream_profile(name):
     global WIDTH, HEIGHT, FPS, QUALITY
-    profile = str(name or "1080p60").lower()
+    profile = str(name or "720p60").lower()
     if profile not in STREAM_PROFILES:
         profile = "1080p60"
     WIDTH, HEIGHT, FPS, QUALITY = STREAM_PROFILES[profile]
     return {"profile": profile, "width": WIDTH, "height": HEIGHT, "fps": FPS, "quality": QUALITY}
-ENABLE_AUDIO = os.getenv("ENABLE_AUDIO", "0").strip().lower() in ("1", "true", "yes", "on")
+ENABLE_AUDIO = os.getenv("ENABLE_AUDIO", "1").strip().lower() in ("1", "true", "yes", "on")
 TURN_URL = os.getenv("TURN_URL", "").strip()
 TURN_USER = os.getenv("TURN_USERNAME", "").strip()
 TURN_SECRET = os.getenv("TURN_CREDENTIAL", "").strip()
@@ -215,11 +215,16 @@ class BrowserSession:
                 "--disable-domain-reliability",
                 "--autoplay-policy=no-user-gesture-required","--enable-webgl",
                 "--password-store=basic","--window-size="+str(WIDTH)+","+str(HEIGHT),
-                "--disk-cache-dir=/tmp/cloud-chrome-cache",
+                "--disk-cache-dir="+cache_dir,
                 "--disk-cache-size=268435456",
-                "--media-cache-size=67108864"
+                "--media-cache-size=67108864",
+                "--renderer-process-limit=4"
             ]
-            os.makedirs("/tmp/cloud-chrome-cache", exist_ok=True)
+            cache_dir = os.getenv(
+                "BROWSER_CACHE_DIR",
+                "/content/.cloud-chrome-cache" if os.path.isdir("/content") else "/tmp/cloud-chrome-cache"
+            )
+            os.makedirs(cache_dir, exist_ok=True)
             if hardware_gpu:
                 args += ["--ignore-gpu-blocklist", "--enable-gpu-rasterization"]
             else:

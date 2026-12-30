@@ -1,62 +1,41 @@
 # Cloud Chrome
 
-Cloud Chrome runs Chromium in a Google Colab or Kaggle notebook and streams the browser to a TV through a Render WebSocket relay. GeForce NOW is the default startup page.
+Cloud Chrome runs Chromium in Google Colab or Kaggle and displays it on a Smart TV through a Render WebSocket relay. GeForce NOW is the default startup page.
 
-## Architecture
+## Streaming pipeline
 
-- **Kaggle** runs Chromium under Xvfb.
-- **Capture** uses Chromium DevTools Protocol (CDP) screencast frames instead of repeatedly taking Playwright screenshots.
-- **Render** forwards the newest JPEG frame and drops stale frames when the TV link is slower, preventing a seconds-long video backlog.
-- **TV** displays the stream and sends mouse, keyboard, click, wheel and native touch events back to Chromium.
-- **Phone controller** connects with the six-digit PIN and exposes a virtual Gamepad API with analog sticks, buttons, a swipeable D-pad and reconnect support.
+- Chromium runs under Xvfb in the notebook runtime.
+- CDP capture keeps only the newest browser frame instead of building a stale-frame backlog.
+- When the TV supports H.264 Media Source Extensions and the notebook T4 encoder passes a live probe, the agent uses NVIDIA H.264 NVENC and fragmented MP4.
+- AAC audio is included when PulseAudio capture is available and the TV supports the combined MP4 codec.
+- Unsupported TV/browser or unavailable NVENC automatically uses the compatibility JPEG stream.
+- The relay drops old independent JPEG frames but never drops arbitrary H.264 MP4 chunks.
 
-Video transport is WebSocket JPEG, not WebRTC. A fixed frame rate is not guaranteed.
+## Recommended profile
 
-## Stream profiles
-
-| Profile | Resolution | Capture target | Notes |
-|---|---:|---:|---|
-| 720p 60 | 1280 × 720 | 60 FPS | Smooth / lower bandwidth |
-| 1080p 60 | 1920 × 1080 | 60 FPS | Default balance |
-| 720p 120 | 1280 × 720 | 120 FPS | Experimental |
-| 1080p 120 | 1920 × 1080 | 120 FPS | Very high load |
-| 1080p 30 | 1920 × 1080 | 30 FPS | Higher JPEG quality |
-| 1440p 60 | 2560 × 1440 | 60 FPS | High load |
-| 4K 30 | 3840 × 2160 | 30 FPS | Extreme CPU / bandwidth use |
-
-These are capture targets, not guaranteed delivered frame rates. Chromium's virtual display, Kaggle CPU limits, page complexity, Render relay, home internet and TV decoding determine the real result. 120 FPS is experimental and may run below 60 FPS. Internet round-trip time also remains.
+Start with 720p60 for the T4 notebook with 2 CPU threads. Higher resolutions use more capture, encoding and network capacity. 120 FPS and 4K are experimental capture targets, not guaranteed frame rates.
 
 ## Render configuration
 
-Configure these environment variables on the Render service:
+Configure BROWSER_PASSWORD and RELAY_SECRET on the Render service. Render supplies PORT automatically. Deploy this repository through its Dockerfile.
 
-- `BROWSER_PASSWORD`: password used to sign in on the TV.
-- `RELAY_SECRET`: shared secret used by the Kaggle agent.
+## Notebook setup
 
-Render supplies `PORT` automatically. Deploy the Docker service from this repository's `Dockerfile`.
+Use a fresh Colab notebook, select a T4 GPU runtime when available, download the current repository source, install requirements, Xvfb/Chromium and FFmpeg, then start kaggle_agent.py. Set RENDER_URL and RELAY_SECRET to the Render URL and matching shared secret. Keep the notebook cell running.
 
-## Fresh Kaggle notebook
+The agent checks /dev/nvidia0, FFmpeg h264_nvenc and a real short encode before selecting NVENC. Chromium GPU display rendering is not forced because this runtime does not expose /dev/dri/renderD128.
 
-Use the fresh-notebook setup cell supplied in ChatGPT. It downloads the current `main` source ZIP, installs requirements, Xvfb, Chromium and Playwright system dependencies, then starts `kaggle_agent.py`.
+## TV and phone controls
 
-Set `RENDER_URL` to the Render service URL and `RELAY_SECRET` to the same secret configured on Render. Keep the cell running while using the TV.
+Sign in on the TV, enter the six-digit TV pairing PIN on /controller on the phone, and use the analog sticks, ABXY/shoulder buttons and swipeable D-pad. Keyboard, mouse, touch, wheel, fullscreen and sound controls remain available.
 
-## Phone controller
+## GeForce NOW limitation
 
-1. Open the TV site and sign in with `BROWSER_PASSWORD`.
-2. Copy the six-digit PIN shown on the TV.
-3. Open `https://YOUR-RENDER-HOST/controller` on the phone and enter the PIN.
-4. Drag the analog sticks; swipe across the D-pad to change direction without lifting.
-5. A restarted TV session generates a new PIN.
+GeForce NOW renders games on NVIDIA cloud infrastructure; the notebook T4 does not run the game itself. The T4 re-encodes the captured browser display. NVENC can reduce re-encode CPU/bandwidth cost, but cannot remove network round-trip latency or fix an unsupported Linux browser/DRM/WebRTC client path.
 
-The virtual gamepad is software-emulated. Some sites require a physical USB/Bluetooth controller or native browser/OS APIs and may not accept it.
+## Resource behavior
 
-## GPU and GeForce NOW compatibility
-
-The notebook does not gain extra RAM or GPU power from a browser flag. The code checks for an NVIDIA GPU or a DRM render device and logs the detected renderer and browser media codecs. In Colab, select **Runtime > Change runtime type > T4 GPU** when available, then confirm that `nvidia-smi` detects it. GPU availability depends on the account's current Colab quota.
-
-When no GPU device is exposed, Chromium uses the CPU-based SwiftShader renderer. It can be adequate for ordinary browsing but is not equivalent to a gaming GPU and cannot guarantee game-stream decoding or smooth 3D rendering. The optional `ALLOW_UNSAFE_SWIFTSHADER=1` setting opts into Chromium's explicitly unsafe software-WebGL mode; leave it off for normal browsing unless you understand the security trade-off.
-
-NVIDIA's current requirements list browser playback for Chrome on Windows, macOS and ChromeOS. Its Linux section specifies the native app and a compatible GPU/video-codec stack, not a Linux Chrome browser. Therefore GeForce NOW inside a Colab Linux browser is experimental and may reach the game menu but still show a black game stream. RAM tuning cannot fix missing hardware video decoding or unsupported client platforms.
-
-Start with 720p60 for notebook-based streaming. These are capture targets, not guaranteed delivered FPS. Colab sessions and free cloud services are temporary and resource-limited.
+- RAM: Chromium and bounded capture/audio buffers.
+- T4 VRAM/NVENC: H.264 encoding only; no unverified Chromium hardware-rendering flags.
+- Disk: capped Chromium cache under /content/.cloud-chrome-cache (or /tmp fallback).
+- CPU: browser work, JPEG capture/decode and audio processing. 720p60 is the recommended starting point.

@@ -108,7 +108,8 @@ async def agent_socket(ws: WebSocket):
     global agent
     await ws.accept()
     forward_task = None
-    frame_queue = asyncio.Queue(maxsize=1)
+    frame_queue = asyncio.Queue(maxsize=24)
+    stream_mode = "jpeg"
     try:
         auth = await asyncio.wait_for(ws.receive_json(), timeout=15)
         supplied = str(auth.get("secret", "")) if isinstance(auth, dict) else ""
@@ -148,16 +149,20 @@ async def agent_socket(ws: WebSocket):
             if current is None:
                 continue
             if message.get("bytes") is not None:
-                # One pending frame maximum: discard old frames under load.
-                if frame_queue.full():
+                if stream_mode == "mse":
+                    # H.264/MP4 chunks are ordered media data: never drop arbitrary chunks.
+                    await frame_queue.put(message["bytes"])
+                else:
+                    # JPEG frames are independent: retain only the newest frame.
+                    if frame_queue.full():
+                        try:
+                            frame_queue.get_nowait()
+                        except asyncio.QueueEmpty:
+                            pass
                     try:
-                        frame_queue.get_nowait()
-                    except asyncio.QueueEmpty:
+                        frame_queue.put_nowait(message["bytes"])
+                    except asyncio.QueueFull:
                         pass
-                try:
-                    frame_queue.put_nowait(message["bytes"])
-                except asyncio.QueueFull:
-                    pass
             elif message.get("text") is not None:
                 try:
                     payload = json.loads(message["text"])
@@ -165,6 +170,14 @@ async def agent_socket(ws: WebSocket):
                     continue
                 if payload.get("type") == "agent-ready":
                     agent_ready.set()
+                elif payload.get("type") == "stream-config":
+                    stream_mode = "mse" if payload.get("mode") == "mse" else "jpeg"
+                    while not frame_queue.empty():
+                        try:
+                            frame_queue.get_nowait()
+                        except asyncio.QueueEmpty:
+                            break
+                    await send_viewer(payload)
                 elif payload.get("type") in ("agent-error", "status"):
                     await send_viewer(payload)
     except (WebSocketDisconnect, asyncio.TimeoutError):
@@ -226,14 +239,19 @@ async def client_socket(ws: WebSocket):
                 "axes": [0, 0, 0, 0], "buttons": [0] * 17
             })
 
-        profile = str(auth.get("profile", "1080p60")).lower()
+        profile = str(auth.get("profile", "720p60")).lower()
         allowed_profiles = (
             "720p60", "720p120", "1080p30", "1080p60",
             "1080p120", "1440p60", "4k30"
         )
         if profile not in allowed_profiles:
-            profile = "1080p60"
-        await send_agent({"type": "start", "profile": profile})
+            profile = "720p60"
+        video_mode = "mse" if auth.get("videoMode") == "mse" else "jpeg"
+        audio_mode = bool(auth.get("audioMode")) and video_mode == "mse"
+        await send_agent({
+            "type": "start", "profile": profile,
+            "videoMode": video_mode, "audioMode": audio_mode
+        })
         await send_client(ws, {
             "type": "pairing",
             "pin": pair_pin,

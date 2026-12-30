@@ -1,0 +1,124 @@
+import asyncio
+import os
+import shutil
+import subprocess
+
+
+def _has_h264_nvenc():
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg or not os.path.exists("/dev/nvidia0"):
+        return False
+    try:
+        result = subprocess.run(
+            [ffmpeg,"-hide_banner","-encoders"],
+            capture_output=True,text=True,timeout=8,check=False,
+        )
+        return result.returncode == 0 and "h264_nvenc" in result.stdout
+    except Exception:
+        return False
+
+
+async def nvenc_available():
+    if not _has_h264_nvenc():
+        return False
+    ffmpeg = shutil.which("ffmpeg")
+    command = [
+        ffmpeg,"-hide_banner","-loglevel","error",
+        "-f","lavfi","-i","testsrc2=size=320x180:rate=30",
+        "-frames:v","2","-pix_fmt","yuv420p",
+        "-c:v","h264_nvenc","-preset","p2","-tune","ull",
+        "-f","null","-",
+    ]
+    process = None
+    try:
+        process = await asyncio.create_subprocess_exec(
+            *command,stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        await asyncio.wait_for(process.wait(),timeout=15)
+        return process.returncode == 0
+    except Exception:
+        if process and process.returncode is None:
+            process.kill()
+            await process.wait()
+        return False
+
+
+class NvencEncoder:
+    def __init__(self,process,mime,audio_enabled,bitrate):
+        self.process = process
+        self.mime = mime
+        self.audio_enabled = audio_enabled
+        self.bitrate = bitrate
+
+    @classmethod
+    async def start(cls,width,height,fps,audio_enabled=False):
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            raise RuntimeError("FFmpeg is not installed")
+        bitrate = 4_000_000 if width <= 1280 else (7_000_000 if width <= 1920 else 12_000_000)
+        codec = "avc1.4D002A"
+        mime = 'video/mp4; codecs="' + codec + (",mp4a.40.2" if audio_enabled else "") + '"'
+        command = [
+            ffmpeg,"-hide_banner","-loglevel","error","-nostats",
+            "-threads","1","-filter_threads","1",
+            "-thread_queue_size","4","-f","mjpeg","-framerate",str(fps),"-i","pipe:0",
+        ]
+        if audio_enabled:
+            command += ["-thread_queue_size","32","-f","pulse","-i","cloudsink.monitor"]
+        command += [
+            "-map","0:v:0","-vf","format=yuv420p",
+            "-c:v","h264_nvenc","-preset","p2","-tune","ull",
+            "-rc","cbr","-b:v",str(bitrate),"-maxrate",str(bitrate),
+            "-bufsize",str(bitrate*2),"-profile:v","main","-level:v","4.2",
+            "-g",str(max(1,fps)),"-bf","0","-rc-lookahead","0","-pix_fmt","yuv420p",
+        ]
+        if audio_enabled:
+            command += ["-map","1:a:0","-c:a","aac","-b:a","128k","-ar","48000","-ac","2"]
+        command += [
+            "-movflags","+empty_moov+default_base_moof+frag_keyframe",
+            "-frag_duration","180000","-flush_packets","1","-f","mp4","pipe:1",
+        ]
+        env = os.environ.copy()
+        env["PULSE_ALLOW_RUNNING_AS_ROOT"] = "1"
+        env["PULSE_SERVER"] = "unix:/run/pulse/native"
+        process = await asyncio.create_subprocess_exec(
+            *command,stdin=asyncio.subprocess.PIPE,stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,env=env,limit=256*1024,
+        )
+        if process.stdin is None or process.stdout is None:
+            raise RuntimeError("FFmpeg pipes were not created")
+        return cls(process,mime,audio_enabled,bitrate)
+
+    async def write_jpeg(self,frame):
+        if self.process.returncode is not None or self.process.stdin is None:
+            raise RuntimeError("NVENC process is not running")
+        self.process.stdin.write(frame)
+        await self.process.stdin.drain()
+
+    async def read_chunks(self):
+        if self.process.stdout is None:
+            raise RuntimeError("FFmpeg output pipe is unavailable")
+        while True:
+            chunk = await self.process.stdout.read(16384)
+            if not chunk:
+                break
+            yield chunk
+        await self.process.wait()
+        if self.process.returncode:
+            raise RuntimeError("FFmpeg NVENC exited with code " + str(self.process.returncode))
+
+    async def close(self):
+        if self.process.stdin and not self.process.stdin.is_closing():
+            self.process.stdin.close()
+            try:
+                await self.process.stdin.wait_closed()
+            except Exception:
+                pass
+        if self.process.returncode is None:
+            self.process.terminate()
+            try:
+                await asyncio.wait_for(self.process.wait(),timeout=3)
+            except asyncio.TimeoutError:
+                self.process.kill()
+                await self.process.wait()

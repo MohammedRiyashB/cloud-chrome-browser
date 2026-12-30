@@ -1,96 +1,165 @@
-import asyncio, base64, json, os, random, time
+import asyncio
+import base64
+import json
+import os
+import time
+
 import websockets
+
 import server
 from server import session
+from nvenc_stream import NvencEncoder, nvenc_available
 
 RENDER_URL = os.environ["RENDER_URL"].rstrip("/")
 RELAY_SECRET = os.environ["RELAY_SECRET"]
 
+
+async def send_json(ws, payload):
+    await ws.send(json.dumps(payload, separators=(",", ":")))
+
+
+async def jpeg_stream(ws):
+    last_error = 0.0
+    while True:
+        try:
+            if session.stream_cdp is not None:
+                encoded = await asyncio.wait_for(session.next_screencast_frame(), timeout=2.0)
+                if encoded:
+                    await ws.send(base64.b64decode(encoded))
+            else:
+                page = session.page
+                if page and not page.is_closed():
+                    await ws.send(await page.screenshot(type="jpeg", quality=server.QUALITY, timeout=5000))
+                await asyncio.sleep(1.0 / max(2, min(60, server.FPS)))
+        except asyncio.TimeoutError:
+            page = session.page
+            if page and not page.is_closed():
+                try:
+                    await ws.send(await page.screenshot(type="jpeg", quality=server.QUALITY, timeout=5000))
+                except Exception:
+                    pass
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            now = time.monotonic()
+            if now - last_error > 5:
+                last_error = now
+                print("[jpeg] stream warning:", str(exc)[:180], flush=True)
+            await asyncio.sleep(0.05)
+
+
+async def h264_stream(ws, profile, audio_requested):
+    audio_enabled = bool(audio_requested and session.audio_enabled)
+    encoder = await NvencEncoder.start(
+        width=profile["width"], height=profile["height"],
+        fps=profile["fps"], audio_enabled=audio_enabled,
+    )
+    await send_json(ws, {
+        "type":"stream-config", "mode":"mse", "mime":encoder.mime,
+        "encoder":"NVIDIA T4 H.264 NVENC", "audio":encoder.audio_enabled,
+        "bitrate":encoder.bitrate
+    })
+
+    async def feed_frames():
+        while True:
+            encoded = await session.next_screencast_frame()
+            if encoded:
+                await encoder.write_jpeg(base64.b64decode(encoded))
+
+    async def send_encoded():
+        async for chunk in encoder.read_chunks():
+            await ws.send(chunk)
+        raise RuntimeError("FFmpeg NVENC output ended unexpectedly")
+
+    tasks = [
+        asyncio.create_task(feed_frames(),name="nvenc-frame-input"),
+        asyncio.create_task(send_encoded(),name="nvenc-mp4-output"),
+    ]
+    try:
+        done, pending = await asyncio.wait(tasks,return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            error = task.exception()
+            if error:
+                raise error
+        raise RuntimeError("NVENC stream task stopped unexpectedly")
+    finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks,return_exceptions=True)
+        await encoder.close()
+
+
+async def stream_session(ws, profile_name, video_mode, audio_mode):
+    try:
+        profile = server.configure_stream_profile(profile_name)
+        print("[agent] selected profile:",profile,flush=True)
+        await session.start()
+        await session.start_screencast()
+        if video_mode == "mse" and await nvenc_available():
+            try:
+                await h264_stream(ws,profile,audio_mode)
+                return
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                print("[nvenc] failed; switching to JPEG fallback:",str(exc)[:220],flush=True)
+                await send_json(ws,{"type":"stream-config","mode":"jpeg","reason":"NVENC stream unavailable"})
+        else:
+            print("[nvenc] not requested or unavailable; using JPEG fallback",flush=True)
+        await send_json(ws,{"type":"stream-config","mode":"jpeg","encoder":"JPEG fallback"})
+        await jpeg_stream(ws)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        print("[agent] browser/stream startup failed:",repr(exc)[:300],flush=True)
+        try:
+            await send_json(ws,{"type":"agent-error","message":"Browser/stream startup failed: "+str(exc)[:180]})
+        except Exception:
+            pass
+
+
 async def run_session(ws):
-    await ws.send(json.dumps({"type":"agent-ready"}))
+    await send_json(ws,{"type":"agent-ready"})
     started = False
+    stream_task = None
 
     async def heartbeat():
         while True:
             await asyncio.sleep(5)
-            await ws.send(json.dumps({"type":"heartbeat"}))
+            await send_json(ws,{"type":"heartbeat","ts":time.time()})
 
-    heartbeat_task = asyncio.create_task(heartbeat())
-    async def frames():
-        last_error = 0.0
-        sent_frames = 0
-        while True:
-            try:
-                if session.stream_cdp is not None:
-                    encoded = await asyncio.wait_for(session.next_screencast_frame(), timeout=3.0)
-                    if encoded:
-                        frame = base64.b64decode(encoded)
-                        sent_frames += 1
-                        if sent_frames <= 3:
-                            print("[stream] CDP JPEG sent:", len(frame), "bytes", flush=True)
-                        await ws.send(frame)
-                else:
-                    page = session.page
-                    if page and not page.is_closed():
-                        frame = await page.screenshot(
-                            type="jpeg", quality=server.QUALITY, timeout=5000
-                        )
-                        sent_frames += 1
-                        if sent_frames <= 3:
-                            print("[stream] screenshot JPEG sent:", len(frame), "bytes", flush=True)
-                        await ws.send(frame)
-                    await asyncio.sleep(1.0 / max(2, min(60, server.FPS)))
-            except asyncio.TimeoutError:
-                # Send a periodic keyframe when Chromium has no compositor damage.
-                page = session.page
-                if page and not page.is_closed():
-                    try:
-                        frame = await page.screenshot(
-                            type="jpeg", quality=server.QUALITY, timeout=5000
-                        )
-                        await ws.send(frame)
-                    except Exception:
-                        pass
-            except Exception as exc:
-                now = time.monotonic()
-                if now - last_error > 5:
-                    last_error = now
-                    print("Frame stream warning:", str(exc)[:180], flush=True)
-                await asyncio.sleep(0.05)
-    frame_task = None
+    heartbeat_task = asyncio.create_task(heartbeat(),name="agent-heartbeat")
     try:
         async for raw in ws:
-            if isinstance(raw, bytes):
+            if isinstance(raw,bytes):
                 continue
             msg = json.loads(raw)
             kind = msg.get("type")
             if kind == "start" and not started:
-                try:
-                    profile = server.configure_stream_profile(msg.get("profile", "1080p60"))
-                    print("Selected stream profile:", profile, flush=True)
-                    await session.start()
-                    await session.start_screencast()
-                    started = True
-                    await ws.send(json.dumps({"type":"agent-ready"}))
-                    frame_task = asyncio.create_task(frames())
-                except Exception as exc:
-                    print("[agent] browser startup failed:", repr(exc), flush=True)
-                    await ws.send(json.dumps({"type":"agent-error","message":"Browser startup failed: "+str(exc)[:180]}))
+                started = True
+                stream_task = asyncio.create_task(
+                    stream_session(
+                        ws,msg.get("profile","720p60"),
+                        msg.get("videoMode","jpeg"),msg.get("audioMode",False)
+                    ),
+                    name="cloud-chrome-stream",
+                )
+                await send_json(ws,{"type":"agent-ready"})
             elif kind == "command" and started:
                 result = await session.command(msg)
                 if session.stream_page is not session.page:
                     await session.start_screencast()
-                if msg.get("command") not in ("gamepad", "pointer", "touch", "keydown", "keyup", "text"):
-                    await ws.send(json.dumps({"type":"status","result":result}))
+                if msg.get("command") not in ("gamepad","pointer","touch","keydown","keyup","text"):
+                    await send_json(ws,{"type":"status","result":result})
     finally:
         heartbeat_task.cancel()
-        try: await heartbeat_task
-        except BaseException: pass
-        if frame_task:
-            frame_task.cancel()
-            try: await frame_task
-            except BaseException: pass
+        await asyncio.gather(heartbeat_task,return_exceptions=True)
+        if stream_task:
+            stream_task.cancel()
+            await asyncio.gather(stream_task,return_exceptions=True)
         await session.close()
+
 
 async def main():
     uri = RENDER_URL.replace("https://","wss://").replace("http://","ws://") + "/agent"
@@ -98,22 +167,19 @@ async def main():
     while True:
         try:
             async with websockets.connect(
-                uri,
-                max_size=32 * 1024 * 1024,
-                max_queue=1,
-                write_limit=1024 * 1024,
-                compression=None,
-                ping_interval=15,
-                ping_timeout=20,
+                uri,max_size=32*1024*1024,max_queue=1,
+                write_limit=256*1024,compression=None,
+                ping_interval=15,ping_timeout=20,
             ) as ws:
                 await ws.send(json.dumps({"secret":RELAY_SECRET}))
-                print("Authenticated to Render relay", flush=True)
+                print("Authenticated to Render relay",flush=True)
                 delay = 2
                 await run_session(ws)
         except Exception as exc:
-            print("Relay connection lost:", str(exc)[:200], flush=True)
+            print("Relay connection lost:",str(exc)[:200],flush=True)
         await asyncio.sleep(delay)
-        delay = min(delay*2, 30)
+        delay = min(delay*2,30)
+
 
 if __name__ == "__main__":
     asyncio.run(main())
