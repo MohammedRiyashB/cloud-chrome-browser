@@ -271,7 +271,7 @@
                         body.className += " tv-fullscreen";
                     }
                 } else {
-                    body.className = body.className.replace(/\\s*tv-fullscreen/g, "");
+                    if (body.classList) { body.classList.remove("tv-fullscreen"); } else { body.className = body.className.replace("tv-fullscreen", ""); }
                 }
                 var button = document.getElementById("tvFullscreenButton");
                 if (button) {
