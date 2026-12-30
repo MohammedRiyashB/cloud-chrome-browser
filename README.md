@@ -15,7 +15,7 @@ Run Chromium in a Colab or Kaggle notebook, relay it through a lightweight Rende
   <a href="https://github.com/MohammedRiyashB/cloud-chrome-browser/releases/tag/v2027.1.10"><img src="https://img.shields.io/github/v/release/MohammedRiyashB/cloud-chrome-browser?display_name=tag&style=for-the-badge&color=76b900" alt="Latest release"></a>
   <a href="https://github.com/MohammedRiyashB/cloud-chrome-browser/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/MohammedRiyashB/cloud-chrome-browser/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI status"></a>
   <a href="https://github.com/users/MohammedRiyashB/packages/container/cloud-chrome-browser"><img src="https://img.shields.io/badge/GHCR-v2027.1.10-2496ed?style=for-the-badge&logo=docker&logoColor=white" alt="GitHub Container Registry package"></a>
-  <img src="https://img.shields.io/badge/Python-3.12-3776ab?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.12">
+  <img src="https://img.shields.io/badge/Python-3.12%20%7C%203.15-3776ab?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.12 and 3.15 validation">
   <img src="https://img.shields.io/badge/Platform-linux%2Famd64-24292f?style=for-the-badge&logo=linux&logoColor=white" alt="Linux AMD64">
 </p>
 
@@ -387,6 +387,8 @@ The release notes record successful automated validation of:
 
 The GitHub Actions workflow validates repository changes. CI cannot prove that a particular Samsung TV can play the stream, that a particular GeForce NOW session accepts the emulated gamepad, or that a physical input device works end-to-end.
 
+New release publishing dispatches the matching GHCR image workflow after source archives, SBOM, checksums, and attestations are uploaded. Existing release tags remain immutable; manual GHCR publishing remains available from the workflow's `workflow_dispatch` input.
+
 Useful links: [CI workflow](https://github.com/MohammedRiyashB/cloud-chrome-browser/actions/workflows/ci.yml) · [GHCR publishing workflow](https://github.com/MohammedRiyashB/cloud-chrome-browser/actions/workflows/publish-ghcr.yml) · [Changelog](CHANGELOG.md) · [Full release notes](docs/releases/v2027.1.10.md).
 
 ## 🗂️ Project map
@@ -397,13 +399,18 @@ Useful links: [CI workflow](https://github.com/MohammedRiyashB/cloud-chrome-brow
 | `login.html` | TV viewer, login, playback, quality selection and TV input handling |
 | `controller.html` | Phone pairing screen and touch gamepad |
 | `kaggle_agent.py` | Notebook-side authenticated agent, streaming loop and reconnect logic |
-| `server.py` | Playwright Chromium session, browser commands, input and Gamepad API emulation |
-| `nvenc_stream.py` | FFmpeg H.264 NVENC streaming and capability probe |
-| `Dockerfile` | Lightweight relay image |
+| `server.py` | Notebook-side Playwright Chromium session, browser input, capture and Gamepad API emulation |
+| `nvenc_stream.py` | FFmpeg H.264 NVENC capability probe and optional encoding path |
+| `Dockerfile` | Python 3.15.3 slim Render relay image |
 | `requirements-relay.txt` | Dependencies installed in the Render relay container |
-| `requirements.txt` | Python dependencies for the notebook/browser runtime |
-| `tests/` | Contract, integration and source validation tests |
+| `requirements.txt` | Notebook/browser runtime dependencies |
+| `scripts/release_target.py` | Exact SHA parser used by release workflow validation |
+| `tests/` | Relay, contract, release-manifest, legacy-hardening and frontend checks |
 | `docs/releases/` | Versioned release notes |
+
+### Retained legacy files (not in the current deployment)
+
+`auth_server.py` and `control_server.py` are standalone legacy services; `viewer.html` expects the old `/stream` route rather than the current relay's `/ws` route; `start.sh` and `nginx.conf.template` belong to an older Nginx deployment. They are not copied into the production Docker image and are not supported as a combined deployment.
 
 ## 📚 Official references
 
