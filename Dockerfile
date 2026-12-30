@@ -7,7 +7,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PULSE_SERVER=unix:/run/pulse/native
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    chromium pulseaudio pulseaudio-utils ca-certificates \
+    chromium pulseaudio pulseaudio-utils xvfb ca-certificates \
     fonts-liberation fonts-noto-color-emoji \
     libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libdbus-1-3 \
     libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 \

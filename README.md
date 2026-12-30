@@ -3,13 +3,13 @@
 Cloud Chrome runs a real Linux Chromium browser on the server. The TV, phone, or tablet opens a Chrome-style remote-control interface and receives the remote browser screen over WebRTC.
 
 ## Features
-- Real Chromium process, separate from the TV's built-in browser engine.
+- Real non-headless Chromium process running on an Xvfb virtual display, separate from the TV's built-in browser engine. Xvfb is not a VNC server.
 - Chrome-style tabs, address/search bar, back, forward, reload, zoom and fullscreen.
 - WebSocket signaling and WebRTC video transport.
 - Optional PulseAudio loopback sent as a WebRTC audio track.
 - Pointer/touch, mouse wheel, keyboard and virtual gamepad forwarding.
 - Password-protected single-client browser session.
-- No VNC/noVNC, Xvfb or FFmpeg process.
+- No VNC/noVNC server and no FFmpeg command-line process. PyAV (the Python FFmpeg binding) performs WebRTC frame encoding.
 
 ## Render environment
 BROWSER_PASSWORD is already configured in the current Render service; keep it secret.

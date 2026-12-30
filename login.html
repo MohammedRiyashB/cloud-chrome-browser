@@ -202,18 +202,15 @@ button,input{font:inherit}button{color:inherit;border:0;cursor:pointer}
  },{passive:false});
  video.addEventListener("contextmenu",event=>event.preventDefault());
  stage.addEventListener("dblclick",()=>$("fullscreen").click());
- document.addEventListener("keydown",event=>{
+ function forwardKey(event,phase){
   if(event.target===address||event.target===password||!authenticated)return;
-  if(event.key==="F11"){event.preventDefault();$("fullscreen").click();return;}
-  if(["Tab","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Backspace"," "].includes(event.key))event.preventDefault();
-  let key=event.key===" "?"Space":event.key;
-  const modifiers=[];
-  if(event.ctrlKey)modifiers.push("Control");if(event.altKey)modifiers.push("Alt");
-  if(event.shiftKey)modifiers.push("Shift");if(event.metaKey)modifiers.push("Meta");
-  if(modifiers.length)key=modifiers.join("+")+"+"+(key.length===1?key.toUpperCase():key);
-  if(key.length===1&&!modifiers.length)command("text",{text:key});
-  else command("key",{key});
- },true);
+  if(event.key==="F11"&&phase==="down"){event.preventDefault();$("fullscreen").click();return;}
+  if(phase==="down"&&["Tab","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Backspace"," "].includes(event.key))event.preventDefault();
+  const key=event.key===" "?"Space":event.key;
+  command(phase==="down"?"keydown":"keyup",{key});
+ }
+ document.addEventListener("keydown",event=>forwardKey(event,"down"),true);
+ document.addEventListener("keyup",event=>forwardKey(event,"up"),true);
  setInterval(()=>{
   if(!authenticated||!navigator.getGamepads)return;
   const now=performance.now();if(now-lastGamepad<50)return;lastGamepad=now;

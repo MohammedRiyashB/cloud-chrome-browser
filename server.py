@@ -109,6 +109,7 @@ class BrowserSession:
         self.started = False
         self.audio_enabled = False
         self.zoom = 1.0
+        self.display_process = None
 
     async def start(self):
         async with self.lock:
@@ -117,11 +118,21 @@ class BrowserSession:
             executable = shutil.which("chromium") or shutil.which("chromium-browser")
             if not executable:
                 raise RuntimeError("Chromium is not installed.")
+            self.display_process = await asyncio.create_subprocess_exec(
+                "Xvfb", ":99", "-screen", "0", str(WIDTH)+"x"+str(HEIGHT)+"x24",
+                "-ac", "+extension", "RANDR",
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+            )
+            await asyncio.sleep(0.6)
+            if self.display_process.returncode is not None:
+                raise RuntimeError("Virtual display failed to start.")
             self.audio_enabled = await start_audio()
             self.playwright = await async_playwright().start()
             env = os.environ.copy()
+            env["DISPLAY"] = ":99"
             if self.audio_enabled:
                 env.update(pulse_env())
+                env["DISPLAY"] = ":99"
             args = [
                 "--no-sandbox","--disable-dev-shm-usage","--no-first-run",
                 "--no-default-browser-check","--disable-background-networking",
@@ -133,7 +144,7 @@ class BrowserSession:
                 "--password-store=basic","--window-size="+str(WIDTH)+","+str(HEIGHT)
             ]
             self.browser = await self.playwright.chromium.launch(
-                executable_path=executable,headless=True,args=args,env=env
+                executable_path=executable,headless=False,args=args,env=env
             )
             self.context = await self.browser.new_context(
                 viewport={"width":WIDTH,"height":HEIGHT},device_scale_factor=1,accept_downloads=True
@@ -237,10 +248,14 @@ class BrowserSession:
                         max(-1200,min(1200,float(message.get("deltaX",0)))),
                         max(-2400,min(2400,float(message.get("deltaY",0))))
                     )
-            elif kind == "key":
+            elif kind == "keydown":
                 key = str(message.get("key",""))[:60]
                 if key:
-                    await page.keyboard.press(key)
+                    await page.keyboard.down(key)
+            elif kind == "keyup":
+                key = str(message.get("key",""))[:60]
+                if key:
+                    await page.keyboard.up(key)
             elif kind == "text":
                 value = str(message.get("text",""))[:4096]
                 if value:
@@ -279,6 +294,13 @@ class BrowserSession:
                     await self.playwright.stop()
             except Exception:
                 pass
+            if self.display_process and self.display_process.returncode is None:
+                try:
+                    self.display_process.terminate()
+                    await asyncio.wait_for(self.display_process.wait(),timeout=3)
+                except Exception:
+                    pass
+            self.display_process = None
             self.started = False
             self.browser = self.context = self.current = self.playwright = None
 
