@@ -501,6 +501,9 @@ class BrowserSession:
                     print("[browser] CDP fullscreen fallback unavailable:", str(fullscreen_exc)[:180], flush=True)
                 await self._log_browser_capabilities(self.current)
                 self.started = True
+                # A phone can pair while Chromium is still starting. Replay the
+                # latest queued controller state as soon as the page is ready.
+                await self._apply_gamepad_page(self.current)
 
             except BaseException:
                 await self._cleanup_unlocked()
@@ -667,10 +670,26 @@ class BrowserSession:
         return result
 
     async def command(self,message):
+        kind = message.get("command","")
+        if kind == "gamepad":
+            try:
+                packet = {
+                    "connected":bool(message.get("connected")),
+                    "axes":[max(-1,min(1,float(v))) for v in message.get("axes",[])[:8]],
+                    "buttons":[max(0,min(1,float(v))) for v in message.get("buttons",[])[:32]]
+                }
+                self.gamepad_packet = packet
+                page = self.page
+                if not self.started or not page:
+                    return {"ok":True,"pending":True,"input":"gamepad"}
+                await self._apply_gamepad_page(page)
+                return {"ok":True,"input":"gamepad"}
+            except Exception as exc:
+                return {"ok":False,"error":str(exc)[:180]}
+
         if not self.started or not self.page:
             return {"ok":False,"error":"Browser is not ready."}
         page = self.page
-        kind = message.get("command","")
         try:
             if kind == "navigate":
                 raw = str(message.get("url","")).strip()
@@ -788,15 +807,6 @@ class BrowserSession:
                 value = str(message.get("text",""))[:4096]
                 if value:
                     await page.keyboard.insert_text(value)
-            elif kind == "gamepad":
-                packet = {
-                    "connected":bool(message.get("connected")),
-                    "axes":[max(-1,min(1,float(v))) for v in message.get("axes",[])[:8]],
-                    "buttons":[max(0,min(1,float(v))) for v in message.get("buttons",[])[:32]]
-                }
-                self.gamepad_packet = packet
-                await self._apply_gamepad_page(page)
-                return {"ok":True,"input":"gamepad"}
             elif kind in ("pointer", "keydown", "keyup", "text"):
                 # Allow the post-command active-tab check to reattach screencast
                 # when a click opens a popup or a new browser tab.
