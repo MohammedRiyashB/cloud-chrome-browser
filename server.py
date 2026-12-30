@@ -318,8 +318,10 @@ class BrowserSession:
                     "(p)=>{if(window.__cloudSetGamepad)window.__cloudSetGamepad(p)}",packet
                 )
                 return {"ok":True,"input":"gamepad"}
+            elif kind in ("pointer", "keydown", "keyup", "text"):
+                return {"ok":True,"input":kind}
             elif kind == "zoom":
-                self.zoom = max(0.5,min(2.0,self.zoom+float(message.get("delta",0))))
+                self.zoom = max(0.5,min(2.0,self.zoom+float(message.get("delta",0)))
                 await page.evaluate("(v)=>{document.documentElement.style.zoom=String(v)}",self.zoom)
             elif kind == "resize":
                 width = max(640,min(3840,int(message.get("width",WIDTH))))
