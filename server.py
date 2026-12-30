@@ -386,7 +386,7 @@ class BrowserAudioTrack(MediaStreamTrack):
 app = FastAPI(title="Cloud Chrome",docs_url=None,redoc_url=None)
 session = BrowserSession()
 active_lock = asyncio.Lock()
-active_client = False
+active_ws = None
 
 @app.get("/")
 async def home():
@@ -404,7 +404,7 @@ async def health():
 
 @app.websocket("/ws")
 async def websocket_endpoint(ws:WebSocket):
-    global active_client
+    global active_ws
     await ws.accept()
     pc = video = audio = None
     reserved = False
@@ -423,13 +423,16 @@ async def websocket_endpoint(ws:WebSocket):
             await ws.send_json({"type":"error","message":"Incorrect browser password."})
             await ws.close(code=1008)
             return
+        previous_ws = None
         async with active_lock:
-            if active_client:
-                await ws.send_json({"type":"error","message":"Cloud Chrome is already connected on another device or tab."})
-                await ws.close(code=1013)
-                return
-            active_client = True
+            previous_ws = active_ws
+            active_ws = ws
             reserved = True
+        if previous_ws is not None and previous_ws is not ws:
+            try:
+                await previous_ws.close(code=4001, reason="Replaced by the newest connection")
+            except Exception:
+                pass
 
         await session.start()
         pc = RTCPeerConnection(RTCConfiguration(iceServers=get_ice_servers()))
@@ -486,7 +489,8 @@ async def websocket_endpoint(ws:WebSocket):
             audio.stop()
         if reserved:
             async with active_lock:
-                active_client = False
+                if active_ws is ws:
+                    active_ws = None
         try:
             await ws.close()
         except Exception:
