@@ -94,11 +94,14 @@ def pin_rate_limited(ip):
     now = time.time()
     entries = [stamp for stamp in pin_attempts.get(ip, []) if now - stamp < 60]
     pin_attempts[ip] = entries
-    if len(entries) >= 10:
-        return True
+    return len(entries) >= 10
+
+
+def record_pin_failure(ip):
+    now = time.time()
+    entries = [stamp for stamp in pin_attempts.get(ip, []) if now - stamp < 60]
     entries.append(now)
     pin_attempts[ip] = entries
-    return False
 
 @app.get("/healthz")
 async def health():
@@ -463,10 +466,23 @@ async def controller_socket(ws: WebSocket):
             await ws.send_json({"type": "error", "message": "Too many PIN attempts. Wait one minute and try again."})
             await ws.close(code=1008)
             return
-        if not supplied.isdigit() or len(supplied) != 6 or not pair_pin or time.time() >= pair_expires or not hmac.compare_digest(supplied, pair_pin) or viewer is None or agent is None:
+        pin_valid = (
+            supplied.isdigit()
+            and len(supplied) == 6
+            and bool(pair_pin)
+            and time.time() < pair_expires
+            and hmac.compare_digest(supplied, pair_pin)
+        )
+        if not pin_valid:
+            record_pin_failure(ip)
             await ws.send_json({"type": "error", "message": "Invalid or expired PIN. Check the code shown on the TV."})
             await ws.close(code=1008)
             return
+        if viewer is None or agent is None:
+            await ws.send_json({"type": "error", "message": "The TV session is no longer active. Reconnect the TV and try again."})
+            await ws.close(code=1013)
+            return
+        pin_attempts.pop(ip, None)
 
         old_controller = None
         async with controller_lock:
