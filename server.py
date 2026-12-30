@@ -143,6 +143,36 @@ class BrowserSession:
         self.stream_queue = None
         self.touch_cdp = None
         self.touch_page = None
+        self.gamepad_packet = {
+            "connected": False,
+            "axes": [0, 0, 0, 0],
+            "buttons": [0] * 17,
+        }
+
+    def _schedule_gamepad_sync(self, frame):
+        try:
+            asyncio.get_running_loop().create_task(self._apply_gamepad_frame(frame))
+        except RuntimeError:
+            pass
+
+    async def _apply_gamepad_frame(self, frame):
+        packet = {
+            "connected": bool(self.gamepad_packet.get("connected")),
+            "axes": list(self.gamepad_packet.get("axes", [])),
+            "buttons": list(self.gamepad_packet.get("buttons", [])),
+        }
+        try:
+            await frame.evaluate(
+                "(p)=>{if(window.__cloudSetGamepad)window.__cloudSetGamepad(p)}",
+                packet,
+            )
+        except Exception:
+            # A frame can detach while GeForce NOW replaces an embedded player.
+            pass
+
+    async def _apply_gamepad_page(self, page):
+        for frame in list(page.frames):
+            await self._apply_gamepad_frame(frame)
 
     async def _cleanup_unlocked(self):
         if self.navigation_task and not self.navigation_task.done():
@@ -400,6 +430,12 @@ class BrowserSession:
     def _page_opened(self,page):
         self.current = page
         self._attach_page_diagnostics(page)
+        # GeForce NOW may create or navigate nested frames for its web player.
+        # Restore the latest virtual controller state whenever a frame reloads.
+        page.on("framenavigated", self._schedule_gamepad_sync)
+        page.on("domcontentloaded", lambda: self._schedule_gamepad_sync(page.main_frame))
+        for frame in list(page.frames):
+            self._schedule_gamepad_sync(frame)
 
     @property
     def page(self):
@@ -624,9 +660,8 @@ class BrowserSession:
                     "axes":[max(-1,min(1,float(v))) for v in message.get("axes",[])[:8]],
                     "buttons":[max(0,min(1,float(v))) for v in message.get("buttons",[])[:32]]
                 }
-                await page.evaluate(
-                    "(p)=>{if(window.__cloudSetGamepad)window.__cloudSetGamepad(p)}",packet
-                )
+                self.gamepad_packet = packet
+                await self._apply_gamepad_page(page)
                 return {"ok":True,"input":"gamepad"}
             elif kind in ("pointer", "keydown", "keyup", "text"):
                 # Allow the post-command active-tab check to reattach screencast
