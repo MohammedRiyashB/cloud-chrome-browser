@@ -1,21 +1,111 @@
-# Security Policy
+<div align="center">
 
-## Supported Versions
+<img src="https://img.shields.io/badge/Cloud_Chrome-Security_Policy-172554?style=for-the-badge&logo=github&logoColor=white" alt="Cloud Chrome security policy">
+<a href="https://github.com/MohammedRiyashB/cloud-chrome-browser/releases"><img src="https://img.shields.io/github/v/release/MohammedRiyashB/cloud-chrome-browser?style=flat-square" alt="Latest release"></a>
+<a href="https://github.com/MohammedRiyashB/cloud-chrome-browser/security"><img src="https://img.shields.io/badge/Security-Private_disclosure-0f766e?style=flat-square" alt="Security disclosure"></a>
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+# 🔐 Security Policy
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+**Responsible disclosure helps keep Cloud Chrome and its users safer.**
 
-## Reporting a Vulnerability
+</div>
 
-Use this section to tell people how to report a vulnerability.
+> Cloud Chrome is an experimental remote-browser project. The relay, notebook agent, browser session, and TV/phone clients run across separate environments. Do not assume that an experimental deployment is suitable for sensitive workloads or public multi-user hosting.
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+## 🧭 Security boundaries
+
+```mermaid
+flowchart LR
+  TV["TV viewer<br/>Password-protected"] <-->|"HTTPS / WSS"| RELAY["Render relay<br/>Session + pairing"]
+  PHONE["Phone controller<br/>PIN pairing"] <-->|"WSS"| RELAY
+  RELAY <-->|"Agent secret / WSS"| AGENT["Notebook agent<br/>Colab / Kaggle"]
+  AGENT --> BROWSER["Chromium session<br/>Remote pages"]
+```
+
+These are the intended connection boundaries, not a security certification. Report vulnerabilities that cross an authentication boundary, expose credentials or sessions, or let an unauthorised party control or disrupt another user's browser session.
+
+## ✅ Supported versions
+
+| Version | Security support |
+|---|---|
+| Latest published release | Best-effort security fixes; check the [Releases page](https://github.com/MohammedRiyashB/cloud-chrome-browser/releases) for the current version. |
+| `main` branch | Development branch; fixes may land here before a release. No release-level stability guarantee. |
+| Older releases | Not guaranteed to receive fixes. Update to the latest release before reporting an issue that may already be fixed. |
+
+Cloud Chrome is maintained on a best-effort basis. There is no paid security-response SLA or bug-bounty programme unless the repository explicitly announces one.
+
+## 🚨 Report a vulnerability privately
+
+**Please do not publish exploitable details in a public GitHub issue, discussion, pull request, screenshot, or social post.**
+
+1. Open the repository's [Security tab](https://github.com/MohammedRiyashB/cloud-chrome-browser/security).
+2. Use **Report a vulnerability** / GitHub Private Vulnerability Reporting if that option is enabled for the repository.
+3. If private reporting is unavailable, contact the maintainer through the [GitHub profile](https://github.com/MohammedRiyashB) and request a private disclosure route. Do not include exploit details in the public contact request.
+4. Wait for a private channel before sending proof-of-concept material, logs, or sensitive technical details.
+
+Include the following when a private channel is available:
+
+- A concise description and the potential security impact.
+- The affected release, commit, component, endpoint, and configuration (where known).
+- Clear reproduction steps and a minimal, non-destructive proof of concept.
+- Any prerequisites, permissions, or user interaction needed.
+- Redacted logs or screenshots that do not expose secrets, tokens, pairing PINs, session cookies, personal data, or private URLs.
+- Your preferred acknowledgement name or whether you prefer to remain uncredited.
+
+## 🧪 What is in scope
+
+| Area | Examples of security-relevant findings |
+|---|---|
+| Relay authentication | TV password bypass, notebook-agent secret bypass, or access to another user's session. |
+| Phone pairing | PIN bypass, practical PIN brute-force bypass, or unauthorised controller attachment. |
+| WebSocket/session handling | Missing or bypassable access checks, session confusion, or unauthorised control messages. |
+| Secrets and configuration | Secret leakage through logs, errors, repository files, or exposed configuration. |
+| Browser-agent boundary | Unauthorised commands or control of the notebook-hosted Chromium session. |
+| Availability and resource handling | A remotely exploitable weakness that can materially exhaust relay or agent resources. |
+| Dependencies and build pipeline | A demonstrable vulnerability in a dependency or workflow that affects this project. |
+
+## 🛑 Safe research rules
+
+- Test only systems you own or have explicit permission to assess. Do not probe the public Render deployment without written permission.
+- Do not access, modify, download, or disclose other users' data or sessions.
+- Do not perform destructive actions, persistent access, denial-of-service tests, credential harvesting, or social engineering.
+- Do not use real passwords, active pairing PINs, relay secrets, access tokens, or personal data in a proof of concept.
+- Stop testing and report privately as soon as you confirm a plausible vulnerability.
+
+## 🔄 What happens after a report
+
+```mermaid
+flowchart TD
+  A["Private report received"] --> B["Triage and acknowledge"]
+  B --> C["Reproduce safely and assess impact"]
+  C --> D{ "Valid and in scope?" }
+  D -->|Yes| E["Prepare and verify a fix"]
+  D -->|Needs detail| F["Ask reporter for clarification"]
+  D -->|No| G["Explain assessment and close"]
+  F --> C
+  E --> H["Coordinate disclosure and release"]
+```
+
+The maintainer will make a reasonable effort to acknowledge and assess a report, keep the reporter informed when practical, and coordinate public disclosure after a fix or mitigation is available. Response times depend on maintainer availability and issue severity; no fixed deadline is promised.
+
+## 🛡️ Deployment hygiene
+
+- Set strong, unique values for `BROWSER_PASSWORD` and `RELAY_SECRET`; never reuse the same value.
+- Store secrets only in the deployment platform's environment settings or a notebook secret/input facility. Never commit them.
+- Rotate credentials immediately if they may have been exposed. Restart the agent after rotating `RELAY_SECRET` so both sides use the same new value.
+- Keep notebook sessions and logs private. Redact secrets, pairing PINs, tokens, cookies, and personal data before sharing diagnostics.
+- Stop notebook agents that are no longer in use and avoid exposing development instances to untrusted networks.
+- Remember that the project is designed for an experimental single-viewer setup, not a hardened multi-tenant production fleet.
+
+## 📎 Related project pages
+
+- [Contribution guide](CONTRIBUTING.md)
+- [Tools and technology acknowledgements](CONTRIBUTORS.md)
+- [Release notes](https://github.com/MohammedRiyashB/cloud-chrome-browser/releases)
+- [Open a non-sensitive bug report](https://github.com/MohammedRiyashB/cloud-chrome-browser/issues/new/choose)
+
+<div align="center">
+
+*Thank you for helping improve Cloud Chrome responsibly.*
+
+</div>
