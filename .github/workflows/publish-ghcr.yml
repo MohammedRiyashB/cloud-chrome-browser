@@ -29,6 +29,14 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Verify release build files
+        run: |
+          test -s Dockerfile
+          test -s requirements-relay.txt
+          test -s relay_server.py
+          test -s login.html
+          test -s controller.html
+
       - name: Resolve and validate release source
         id: source
         env:
