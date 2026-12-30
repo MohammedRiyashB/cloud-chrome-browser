@@ -16,11 +16,13 @@ viewer_lock = asyncio.Lock()
 controller_lock = asyncio.Lock()
 agent_send_lock = asyncio.Lock()
 viewer_send_lock = asyncio.Lock()
+controller_send_lock = asyncio.Lock()
 agent_ready = asyncio.Event()
 agent_last_seen = 0.0
 AGENT_STALE_SECONDS = max(15, int(os.getenv("AGENT_STALE_SECONDS", "30")))
-# 128 x 16 KiB chunks ~= 2 MiB; absorb short TV/network scheduling stalls.
-MSE_FRAME_QUEUE_SIZE = 128
+# Keep the MSE queue deliberately short: stale video is worse than a clean reconnect.
+# 24 x 16 KiB chunks ~= 384 KiB, limiting avoidable TV-side backlog.
+MSE_FRAME_QUEUE_SIZE = 24
 pin_attempts = {}
 browser_login_attempts = {}
 
@@ -64,6 +66,17 @@ async def send_client(ws, payload):
             return False
         try:
             await ws.send_json(payload)
+            return True
+        except Exception:
+            return False
+
+async def send_controller(payload):
+    async with controller_send_lock:
+        current = controller
+        if current is None:
+            return False
+        try:
+            await current.send_json(payload)
             return True
         except Exception:
             return False
@@ -272,6 +285,8 @@ async def agent_socket(ws: WebSocket):
                         except asyncio.QueueEmpty:
                             break
                     await send_viewer(payload)
+                elif kind == "gamepad-ack":
+                    await send_controller(payload)
                 elif kind in ("agent-error", "status"):
                     if kind == "agent-error":
                         print("[relay] agent reported:", str(payload.get("message", ""))[:220], flush=True)
@@ -419,6 +434,10 @@ async def client_socket(ws: WebSocket):
                 await send_agent(message)
             elif message.get("type") == "ping":
                 await send_client(ws, {"type": "pong"})
+            elif message.get("type") == "quality":
+                requested = str(message.get("profile", "")).lower()
+                if requested in ("720p30", "720p60"):
+                    await send_agent({"type": "quality", "profile": requested})
             elif message.get("type") == "close":
                 break
     except WebSocketDisconnect:
@@ -513,10 +532,20 @@ async def controller_socket(ws: WebSocket):
                     break
                 axes = clean_axis_values(message.get("axes"))
                 buttons = clean_button_values(message.get("buttons"))
-                await send_agent({
+                packet = {
                     "type": "command", "command": "gamepad", "connected": True,
                     "axes": axes, "buttons": buttons
-                })
+                }
+                if message.get("ack") is True:
+                    try:
+                        packet["ack"] = True
+                        packet["seq"] = int(message.get("seq", 0))
+                        packet["client_ts"] = float(message.get("client_ts", 0))
+                    except (TypeError, ValueError, OverflowError):
+                        packet.pop("ack", None)
+                        packet.pop("seq", None)
+                        packet.pop("client_ts", None)
+                await send_agent(packet)
             elif message.get("type") == "disconnect":
                 break
     except (WebSocketDisconnect, asyncio.TimeoutError):
