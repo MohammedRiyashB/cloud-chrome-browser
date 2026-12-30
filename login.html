@@ -605,8 +605,9 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     screen.addEventListener("pointercancel", event => finishPointer(event,true));
     screen.addEventListener("lostpointercapture", event => finishPointer(event,true));
     screen.addEventListener("contextmenu", event => event.preventDefault());
-    // Wheel events are handled once at document capture level below. Some TV
-    // browsers retarget USB-mouse wheel events away from the video element.
+    // Element-level compatibility path. The document capture listener handles
+    // retargeted events first; the event marker prevents duplicate dispatch.
+    screen.addEventListener("wheel", forwardWheel, {passive:false});
   });
 
   // TV browser compatibility: capture one wheel event family and normalize
@@ -623,7 +624,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     });
   }
   function forwardWheel(event) {
-    if (!ready) return;
+    if (!ready || event.__cloudChromeWheelHandled) return;
+    event.__cloudChromeWheelHandled = true;
     const screen = wheelTarget(event);
     if (!screen) return;
     const point = wheelPoint(event, screen);
