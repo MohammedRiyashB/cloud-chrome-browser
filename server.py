@@ -364,11 +364,16 @@ class BrowserSession:
                 try:
                     await self.current.goto(start_url, wait_until="domcontentloaded", timeout=60000)
                 except Exception as exc:
-                    print("[browser] startup URL failed; keeping browser available:", str(exc)[:220], flush=True)
+                    print("[browser] GeForce NOW navigation did not finish:", str(exc)[:220], flush=True)
+                    # Never replace the requested GFN page with about:blank on a
+                    # timeout. If navigation did not commit, retry the same URL with
+                    # the lighter "commit" condition and keep the browser on GFN.
                     try:
-                        await self.current.goto("about:blank", wait_until="commit", timeout=5000)
-                    except Exception as fallback_exc:
-                        print("[browser] blank-page fallback failed:", str(fallback_exc)[:180], flush=True)
+                        if not self.current.is_closed() and self.current.url != start_url:
+                            await self.current.goto(start_url, wait_until="commit", timeout=30000)
+                    except Exception as retry_exc:
+                        print("[browser] GeForce NOW navigation retry failed; keeping current page:",
+                              str(retry_exc)[:180], flush=True)
                 # Force the actual Chromium OS window into fullscreen as well as
                 # using --kiosk. This covers TV/Linux builds that ignore the
                 # startup fullscreen flags when Chromium is launched by Playwright.
@@ -657,17 +662,9 @@ class BrowserSession:
                     dx = max(-2400,min(2400,float(message.get("deltaX",0))))
                     dy = max(-3600,min(3600,float(message.get("deltaY",0))))
                     await page.mouse.move(x,y)
-                    # CDP wheel dispatch is consistent across Chromium targets and
-                    # supports horizontal as well as vertical TV mouse scrolling.
-                    cdp = await self.context.new_cdp_session(page)
-                    try:
-                        await cdp.send("Input.dispatchMouseEvent",{
-                            "type":"mouseWheel","x":x,"y":y,
-                            "deltaX":dx,"deltaY":dy,
-                            "modifiers":0,"pointerType":"mouse"
-                        })
-                    finally:
-                        await cdp.detach()
+                    # Playwright dispatches a Chromium mouseWheel event at the
+                    # current pointer position without creating a CDP session per tick.
+                    await page.mouse.wheel(dx,dy)
                 elif action == "click":
                     button = {0:"left",1:"middle",2:"right"}.get(int(message.get("button",0)),"left")
                     await page.mouse.click(x,y,button=button)
