@@ -42,7 +42,7 @@ button{height:48px;width:100%;margin-top:12px;border:0;border-radius:8px;backgro
 <script>
 (()=>{
  const $=id=>document.getElementById(id), video=$("screen"), login=$("login");
- let socket=null,peer=null,authenticated=false,lastPad=0,lastMove=0;
+ let socket=null,peer=null,authenticated=false,lastPad=0,lastMove=0,startupTimer=null;
  const status=v=>$("status").textContent=v;
  const send=v=>{if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify(v));};
  const command=(name,extra={})=>send(Object.assign({type:"command",command:name},extra));
@@ -65,30 +65,68 @@ button{height:48px;width:100%;margin-top:12px;border:0;border-radius:8px;backgro
   const offer=await peer.createOffer();await peer.setLocalDescription(offer);await waitIce(peer);
   send({type:"offer",sdp:peer.localDescription.sdp});
  }
+ function resetConnectButton(){
+  clearTimeout(startupTimer);startupTimer=null;
+  $("connect").disabled=false;$("connect").textContent="CONNECT";
+ }
  function connect(secret){
-  $("error").textContent="";status("Connecting…");
+  $("error").textContent="";status("Connecting to cloud browser…");
+  resetConnectButton();
   if(socket){try{socket.close(1000,"Starting a fresh connection")}catch(_){}socket=null;}
   if(peer){try{peer.close()}catch(_){}peer=null;}
   authenticated=false;
+  $("connect").disabled=true;$("connect").textContent="CONNECTING…";
   const protocol=location.protocol==="https:"?"wss:":"ws:";
-  socket=new WebSocket(protocol+"//"+location.host+"/ws");
-  socket.onopen=()=>send({type:"auth",password:secret});
-  socket.onmessage=async e=>{
+  const ws=new WebSocket(protocol+"//"+location.host+"/ws");socket=ws;
+  ws.onopen=()=>{if(socket===ws)send({type:"auth",password:secret});};
+  ws.onmessage=async e=>{
+   if(socket!==ws)return;
    let m;try{m=JSON.parse(e.data)}catch(_){return}
-   if(m.type==="error"){$("error").textContent=m.message||"Connection failed";status("Connection error");return}
-   if(m.type==="authenticated"){
-    authenticated=true;login.classList.add("hidden");status("Opening GeForce NOW…");
-    try{await startPeer(m)}catch(err){$("error").textContent="Stream setup failed: "+err.message}
+   if(m.type==="progress"){status(m.message||"Connecting…");return;}
+   if(m.type==="error"){
+    $("error").textContent=m.message||"Connection failed";status("Connection error");
+    login.classList.remove("hidden");resetConnectButton();return;
    }
-   if(m.type==="answer"&&peer)peer.setRemoteDescription({type:m.descriptionType||"answer",sdp:m.sdp}).catch(()=>{});
+   if(m.type==="authenticated"){
+    clearTimeout(startupTimer);startupTimer=null;
+    authenticated=true;login.classList.add("hidden");status("Opening GeForce NOW…");
+    try{await startPeer(m)}catch(err){
+     $("error").textContent="Stream setup failed: "+err.message;
+     login.classList.remove("hidden");resetConnectButton();
+    }
+   }
+   if(m.type==="answer"&&peer)peer.setRemoteDescription({type:m.descriptionType||"answer",sdp:m.sdp}).catch(err=>{
+    $("error").textContent="WebRTC answer failed: "+err.message;
+   });
   };
-  socket.onerror=()=>{$("error").textContent="Cloud connection failed. Check the Render deployment.";};
-  socket.onclose=ev=>{authenticated=false;if(peer){try{peer.close()}catch(_){}peer=null;}status(ev.code===4001?"Reconnected from this device":"Disconnected");};
+  ws.onerror=()=>{
+   if(socket!==ws)return;
+   $("error").textContent="Cloud connection failed. Check the network and Render service.";
+   status("Connection error");login.classList.remove("hidden");resetConnectButton();
+  };
+  ws.onclose=ev=>{
+   if(socket!==ws)return;
+   const wasAuthenticated=authenticated;authenticated=false;
+   if(peer){try{peer.close()}catch(_){}peer=null;}
+   if(!wasAuthenticated){
+    login.classList.remove("hidden");
+    if(!$("error").textContent)$("error").textContent="Connection closed before the cloud browser was ready.";
+    resetConnectButton();
+   }
+   status(ev.code===4001?"Reconnected from this device":"Disconnected");
+  };
+  startupTimer=setTimeout(()=>{
+   if(socket===ws&&!authenticated&&ws.readyState===WebSocket.OPEN){
+    $("error").textContent="Cloud browser startup timed out. Check Render logs, then reconnect.";
+    status("Startup timeout");
+    try{ws.close(4000,"Startup timeout")}catch(_){}
+    login.classList.remove("hidden");resetConnectButton();
+   }
+  },90000);
  }
  $("panel").addEventListener("submit",e=>{
   e.preventDefault();const secret=$("password").value;if(!secret)return;
-  $("connect").disabled=true;$("connect").textContent="CONNECTING…";connect(secret);
-  setTimeout(()=>{$("connect").disabled=false;$("connect").textContent="CONNECT";},3000);
+  connect(secret);
  });
  $("full").addEventListener("click",async()=>{try{if(!document.fullscreenElement)await $("stage").requestFullscreen();else await document.exitFullscreen()}catch(_){}});
  function coords(e){const r=video.getBoundingClientRect();return{x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};}
