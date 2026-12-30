@@ -8,11 +8,13 @@ server {
     location = /healthz {
         auth_basic off;
         default_type text/plain;
+        add_header Cache-Control "no-store";
         return 200 "ok";
     }
 
     location = / {
-        return 302 /vnc.html?autoconnect=true&resize=remote&path=websockify;
+        root /opt/novnc;
+        try_files /index.html =404;
     }
 
     location /websockify {
@@ -20,12 +22,14 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
         proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
         proxy_buffering off;
     }
 
     location / {
-        root /usr/share/novnc;
+        root /opt/novnc;
         try_files $uri $uri/ =404;
     }
 }
