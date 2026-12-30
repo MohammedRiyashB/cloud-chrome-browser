@@ -103,7 +103,7 @@ button{font:inherit;cursor:pointer}
     raf = 0;
     if(!linked || !dirty) return;
     const now = performance.now();
-    if(now - lastSent < 8){ raf = requestAnimationFrame(flush); return; }
+    if(now - lastSent < 16){ raf = requestAnimationFrame(flush); return; }
     dirty = false; lastSent = now;
     send({type:"gamepad",axes:axes,buttons:buttons});
   }
