@@ -1,5 +1,7 @@
 # Cloud Chrome
 
+**Current release:** [v2027.1.10](https://github.com/MohammedRiyashB/cloud-chrome-browser/releases/tag/v2027.1.10)
+
 Cloud Chrome runs Chromium in Google Colab or Kaggle and displays it on a Smart TV through a Render WebSocket relay. GeForce NOW is the default startup page.
 
 ## Streaming pipeline
@@ -14,7 +16,7 @@ Cloud Chrome runs Chromium in Google Colab or Kaggle and displays it on a Smart 
 
 ## Recommended profile
 
-Start with 720p60 for the T4 notebook with 2 CPU threads. Higher resolutions use more capture, encoding and network capacity. 120 FPS and 4K are experimental capture targets, not guaranteed frame rates.
+Use **Auto · Network adaptive** as the default TV profile. It starts at 720p60 and can switch between 720p60 and 720p30 using MSE playback-buffer and relay-backpressure signals. This is playback adaptation, not a direct internet-bandwidth measurement; JPEG compatibility mode is not auto-adapted. Choose 720p30 manually when the TV or connection cannot sustain 60 FPS. Higher resolutions use more capture, encoding and network capacity. 120 FPS and 4K are experimental capture targets, not guaranteed frame rates.
 
 ## Render configuration
 
@@ -24,7 +26,7 @@ Configure BROWSER_PASSWORD and RELAY_SECRET on the Render service. Render suppli
 
 Use a fresh Colab notebook, select a T4 GPU runtime when available, download the current repository source, install the full `requirements.txt`, Xvfb/Chromium and FFmpeg, then start `kaggle_agent.py`. Set RENDER_URL and RELAY_SECRET to the Render URL and matching shared secret. Keep the notebook cell running.
 
-The agent checks /dev/nvidia0, FFmpeg h264_nvenc and a real short encode before selecting NVENC. It uses page-only CDP capture by default so no Chromium UI enters the TV stream. Set `CAPTURE_MODE=display` only when you explicitly need the complete Xvfb desktop for diagnostics. Chromium GPU display rendering requires `/dev/dri/renderD128` and remains disabled on this runtime.
+The agent checks /dev/nvidia0, FFmpeg h264_nvenc and a real short encode before selecting NVENC. It uses page-only CDP capture by default so no Chromium UI enters the TV stream. Set `CAPTURE_MODE=display` only when you explicitly need the complete Xvfb desktop for diagnostics. Chromium GPU display rendering requires `/dev/dri/renderD128` and `ENABLE_HARDWARE_GPU=1`; it remains disabled by default unless both conditions are met.
 
 ## TV and phone controls
 
@@ -39,4 +41,4 @@ GeForce NOW renders games on NVIDIA cloud infrastructure; the notebook T4 does n
 - RAM: Chromium and bounded capture/audio buffers.
 - T4 VRAM/NVENC: H.264 encoding only; no unverified Chromium hardware-rendering flags.
 - Disk: capped Chromium cache under /content/.cloud-chrome-cache (or /tmp fallback).
-- CPU: browser work, JPEG capture/decode and audio processing. 720p60 is the recommended starting point.
+- CPU: browser work, JPEG capture/decode and optional audio processing. Auto is the recommended TV profile; 720p60 is its initial target.

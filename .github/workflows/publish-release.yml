@@ -1,0 +1,51 @@
+name: Publish versioned release
+
+on:
+  push:
+    branches:
+      - "release/v*"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/release/v2027.1.10'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Create immutable annotated tag and GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_BRANCH: ${{ github.ref_name }}
+          TARGET_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          test "$RELEASE_BRANCH" = "release/v2027.1.10"
+          TAG="${RELEASE_BRANCH#release/}"
+
+          if [[ ! "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            TARGET_SHA="$(git rev-parse origin/main)"
+          fi
+          git cat-file -e "${TARGET_SHA}^{commit}"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; refusing to overwrite." >&2
+            exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists; refusing to move it." >&2
+            exit 1
+          fi
+
+          git tag -a "$TAG" "$TARGET_SHA" -m "Cloud Chrome $TAG"
+          git push origin "refs/tags/$TAG"
+          gh release create "$TAG" \
+            --verify-tag \
+            --title "Cloud Chrome $TAG" \
+            --notes-file docs/releases/v2027.1.10.md

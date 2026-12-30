@@ -233,5 +233,14 @@ class ConnectionContractTests(unittest.TestCase):
             startup.index("await self._apply_gamepad_page(self.current)"),
         )
 
+    def test_release_metadata_is_present_and_matches_tag(self):
+        version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        self.assertEqual(version, "v2027.1.10")
+        notes = ROOT / "docs" / "releases" / "v2027.1.10.md"
+        self.assertTrue(notes.is_file())
+        workflow = (ROOT / ".github" / "workflows" / "publish-release.yml").read_text(encoding="utf-8")
+        for marker in ("release/v2027.1.10", "contents: write", "git tag -a", "gh release create"):
+            self.assertIn(marker, workflow)
+
 if __name__ == "__main__":
     unittest.main()

@@ -335,7 +335,7 @@ class BrowserSession:
                     if asyncio.get_running_loop().time() >= display_deadline:
                         raise RuntimeError("Virtual display did not become ready within 10 seconds.")
                     await asyncio.sleep(0.1)
-                # PulseAudio is optional and disabled by default to save memory.
+                # PulseAudio is optional; ENABLE_AUDIO defaults to on and can be set to 0 to skip capture.
                 self.audio_enabled = await start_audio() if ENABLE_AUDIO else False
                 env = os.environ.copy()
                 env["DISPLAY"] = self.display_name
