@@ -177,6 +177,14 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn("stickResetters.push(center)", source)
         self.assertIn("linked=false;resetControls();", source)
 
+    def test_gamepad_api_object_identity_is_stable_between_polls(self):
+        source = (ROOT / "server.py").read_text(encoding="utf-8")
+        script = source.split('GAMEPAD_SCRIPT = r"""', 1)[1].split('"""', 1)[0]
+        self.assertIn("state.gamepad = {", script)
+        self.assertIn("const pad=state.gamepad;", script)
+        self.assertIn("Array.from({length:17},makeButton)", script)
+        self.assertNotIn("state.gamepad={", script)
+
     def test_gfn_runs_in_a_chromeless_app_window_and_streams_page_only(self):
         server = (ROOT / "server.py").read_text(encoding="utf-8")
         encoder = (ROOT / "nvenc_stream.py").read_text(encoding="utf-8")
