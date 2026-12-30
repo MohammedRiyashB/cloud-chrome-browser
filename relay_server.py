@@ -23,16 +23,22 @@ async def send_agent(payload):
         current = agent
         if current is None:
             return False
-        await current.send_json(payload)
-        return True
+        try:
+            await current.send_json(payload)
+            return True
+        except Exception:
+            return False
 
 async def send_viewer(payload):
     async with viewer_send_lock:
         current = viewer
         if current is None:
             return False
-        await current.send_json(payload)
-        return True
+        try:
+            await current.send_json(payload)
+            return True
+        except Exception:
+            return False
 
 def clean_axis_values(values):
     if not isinstance(values, list):
