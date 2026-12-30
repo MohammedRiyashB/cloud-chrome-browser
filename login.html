@@ -179,7 +179,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   function appendMse(data) {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
     mseQueue.push(bytes); mseQueuedBytes += bytes.byteLength;
-    if (mseQueuedBytes > 4 * 1024 * 1024) {
+    if (mseQueuedBytes > 512 * 1024) {
       status("NETWORK TOO SLOW · RECONNECTING");
       try { ws.close(1013, "TV video buffer overloaded"); } catch (_) {}
       return;

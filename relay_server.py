@@ -108,7 +108,7 @@ async def agent_socket(ws: WebSocket):
     global agent
     await ws.accept()
     forward_task = None
-    frame_queue = asyncio.Queue(maxsize=24)
+    frame_queue = asyncio.Queue(maxsize=8)
     stream_mode = "jpeg"
     try:
         auth = await asyncio.wait_for(ws.receive_json(), timeout=15)
