@@ -173,9 +173,10 @@ async def run_session(ws):
                     name="cloud-chrome-stream",
                 )
                 stream_task.add_done_callback(stream_finished)
-            elif kind == "stop" and started:
+            elif kind == "stop":
                 if stream_task:
-                    stream_task.cancel()
+                    if not stream_task.done():
+                        stream_task.cancel()
                     await asyncio.gather(stream_task,return_exceptions=True)
                     stream_task = None
                 await session.close()

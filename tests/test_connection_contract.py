@@ -110,6 +110,24 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn('if ack.get("type") == "agent-error":', source)
         self.assertIn("Relay rejected this agent; stopping retries:", source)
 
+    def test_login_page_restores_complete_pointer_keyboard_and_wheel_handlers(self):
+        source = (ROOT / "login.html").read_text(encoding="utf-8")
+        for marker in (
+            'screen.addEventListener("pointerup"',
+            'screen.addEventListener("pointercancel"',
+            'screen.addEventListener("wheel"',
+            'window.addEventListener("keydown"',
+            'window.addEventListener("keyup"',
+            'window.addEventListener("beforeunload"',
+            'videoMode:canMse && !forceJpeg ? "mse" : "jpeg"',
+        ):
+            self.assertIn(marker, source)
+
+    def test_agent_stop_always_closes_browser_after_stream_failure(self):
+        source = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
+        self.assertIn('elif kind == "stop":', source)
+        self.assertNotIn('elif kind == "stop" and started:', source)
+
     def test_render_image_uses_relay_only_dependencies(self):
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         relay_requirements = (ROOT / "requirements-relay.txt").read_text(encoding="utf-8")

@@ -166,7 +166,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   let retryTimer = null, retryDelay = 1000, startupTimer = null, lastPassword = "";
   let lastMove = 0, touchPointer = null, controllerLinked = false;
   let frameCount = 0, fpsStart = performance.now();
-  let streamMode = "jpeg", mediaSource = null, sourceBuffer = null;
+  let streamMode = "jpeg", mediaSource = null, sourceBuffer = null, forceJpeg = false;
   let mseQueue = [], mseQueuedBytes = 0;
   const H264_MIME = 'video/mp4; codecs="avc1.4D002A"';
   const H264_AAC_MIME = 'video/mp4; codecs="avc1.4D002A,mp4a.40.2"';
@@ -314,7 +314,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       if (ws !== socket) return;
       socket.send(JSON.stringify({
         password, profile:$("profile").value,
-        videoMode:canMse ? "mse" : "jpeg", audioMode:canMseAudio
+        videoMode:canMse && !forceJpeg ? "mse" : "jpeg", audioMode:canMseAudio && !forceJpeg
       }));
     };
     socket.onmessage = event => {
@@ -327,11 +327,18 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       }
       let message; try { message = JSON.parse(event.data); } catch (_) { return; }
       if (message.type === "stream-config") {
-        if (message.mode === "mse" && startMse(message.mime || H264_MIME)) {
-          $("sound").disabled = !message.audio;
-          $("sound").textContent = "◖  Sound off";
-          status(message.audio ? "T4 NVENC H.264 · AUDIO READY" : "T4 NVENC H.264 · CONNECTING");
+        if (message.mode === "mse") {
+          if (startMse(message.mime || H264_MIME)) {
+            $("sound").disabled = !message.audio;
+            $("sound").textContent = "◖  Sound off";
+            status(message.audio ? "T4 NVENC H.264 · AUDIO READY" : "T4 NVENC H.264 · CONNECTING");
+          } else if (!forceJpeg) {
+            forceJpeg = true;
+            status("TV MSE CODEC UNSUPPORTED · SWITCHING TO JPEG");
+            try { socket.close(1013,"TV codec compatibility fallback"); } catch (_) {}
+          }
         } else {
+          forceJpeg = false;
           startJpeg(); status("COMPATIBILITY MODE · JPEG");
         }
       }
@@ -466,9 +473,116 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       y:Math.max(0,Math.min(1,(event.clientY-top)/height))
     };
   }
+  let mousePointer = null;
+  const pressedKeys = new Set();
+
   [jpegScreen,videoScreen].forEach(screen => {
     screen.addEventListener("pointerdown", event => {
-      if (!ready) return; event.preventDefault(); screen.setPointerCapture(event.pointerId);
+      if (!ready) return;
+      event.preventDefault();
+      try { screen.setPointerCapture(event.pointerId); } catch (_) {}
       const point = imagePoint(event);
-      if (event.pointerType === "touch") { touchPointer = event.pointerId; cmd("touch",{action:"start",...point}); }
+      if (event.pointerType === "touch") {
+        if (touchPointer !== null) return;
+        touchPointer = event.pointerId;
+        cmd("touch",{action:"start",...point});
+      } else {
+        mousePointer = event.pointerId;
+        cmd("pointer",{action:"down",button:event.button,...point});
+      }
+    });
+
+    screen.addEventListener("pointermove", event => {
+      if (!ready) return;
+      const now = performance.now();
+      if (now - lastMove < 25) return;
+      lastMove = now;
+      const point = imagePoint(event);
+      if (event.pointerType === "touch") {
+        if (touchPointer === event.pointerId) cmd("touch",{action:"move",...point});
+      } else {
+        cmd("pointer",{action:"move",...point});
+      }
+    });
+
+    const finishPointer = (event, cancelled = false) => {
+      const point = imagePoint(event);
+      if (touchPointer === event.pointerId) {
+        cmd("touch",{action:cancelled ? "cancel" : "end",...point});
+        touchPointer = null;
+      } else if (mousePointer === event.pointerId) {
+        cmd("pointer",{action:"up",button:event.button,...point});
+        mousePointer = null;
+      }
+    };
+    screen.addEventListener("pointerup", event => finishPointer(event,false));
+    screen.addEventListener("pointercancel", event => finishPointer(event,true));
+    screen.addEventListener("lostpointercapture", event => finishPointer(event,true));
+    screen.addEventListener("contextmenu", event => event.preventDefault());
+    screen.addEventListener("wheel", event => {
+      if (!ready) return;
+      event.preventDefault();
+      const point = imagePoint(event);
+      cmd("pointer",{action:"wheel",deltaX:event.deltaX,deltaY:event.deltaY,...point});
+    },{passive:false});
+  });
+
+  const keyAliases = {
+    " ":"Space",
+    "ArrowUp":"ArrowUp","ArrowDown":"ArrowDown",
+    "ArrowLeft":"ArrowLeft","ArrowRight":"ArrowRight",
+    "Enter":"Enter","Escape":"Escape","Backspace":"Backspace",
+    "Tab":"Tab","Shift":"Shift","Control":"Control",
+    "Alt":"Alt","Meta":"Meta","CapsLock":"CapsLock",
+    "Home":"Home","End":"End","PageUp":"PageUp","PageDown":"PageDown",
+    "Insert":"Insert","Delete":"Delete"
+  };
+  function remoteKey(event) {
+    if (keyAliases[event.key]) return keyAliases[event.key];
+    if (/^[a-zA-Z0-9]$/.test(event.key)) return event.key;
+    if (/^F(?:[1-9]|1[0-2])$/.test(event.key)) return event.key;
+    return null;
+  }
+  function uiHasFocus(target) {
+    return target instanceof Element &&
+      !!target.closest("#login,#tv-keyboard,#quick-menu,button,input,select,textarea");
+  }
+  window.addEventListener("keydown", event => {
+    if (!ready || event.isComposing || uiHasFocus(event.target)) return;
+    const key = remoteKey(event);
+    if (!key) return;
+    event.preventDefault();
+    if (!pressedKeys.has(key)) {
+      pressedKeys.add(key);
+      cmd("keydown",{key});
+    }
+  });
+  window.addEventListener("keyup", event => {
+    const key = remoteKey(event);
+    if (!key || !pressedKeys.has(key)) return;
+    event.preventDefault();
+    pressedKeys.delete(key);
+    cmd("keyup",{key});
+  });
+  function releaseRemoteKeys() {
+    for (const key of pressedKeys) cmd("keyup",{key});
+    pressedKeys.clear();
+    if (touchPointer !== null) {
+      cmd("touch",{action:"cancel",x:0,y:0});
+      touchPointer = null;
+    }
+    mousePointer = null;
+  }
+  window.addEventListener("blur",releaseRemoteKeys);
+  document.addEventListener("visibilitychange",() => {
+    if (document.hidden) releaseRemoteKeys();
+  });
+  window.addEventListener("beforeunload",() => {
+    releaseRemoteKeys();
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try { ws.send(JSON.stringify({type:"close"})); } catch (_) {}
+      try { ws.close(1000,"TV page closed"); } catch (_) {}
+    }
+  });
+})();
 </script>
