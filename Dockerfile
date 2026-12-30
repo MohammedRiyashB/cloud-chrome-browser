@@ -1,8 +1,8 @@
 FROM python:3.12-slim-bookworm
 ENV PYTHONUNBUFFERED=1 PORT=10000
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements-relay.txt .
+RUN pip install --no-cache-dir -r requirements-relay.txt
 COPY relay_server.py /app/relay_server.py
 COPY login.html /app/login.html
 COPY controller.html /app/controller.html
