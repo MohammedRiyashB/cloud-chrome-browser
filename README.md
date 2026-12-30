@@ -1,6 +1,6 @@
 # Cloud Chrome
 
-Cloud Chrome runs Chromium in a Kaggle notebook and presents its screen to a TV or browser through a lightweight Render WebSocket relay.
+Cloud Chrome runs Chromium in a Kaggle notebook and presents a normal web-browsing session to a TV or browser through a lightweight Render WebSocket relay. It opens Google as the default start page; users can navigate to any supported website.
 
 ## Current architecture
 
@@ -53,8 +53,8 @@ Install the repository requirements, install Playwright Chromium and its system 
 
 Keep the notebook cell running while using the TV. If the agent is restarted, pull the latest `main` branch first.
 
-## GeForce NOW compatibility and limitations
+## Browser compatibility and limitations
 
-This is a Linux Chromium remote-browser prototype, not an NVIDIA-certified GeForce NOW client. GeForce NOW may require supported browser builds, DRM/CDM, hardware decoding, GPU features, or APIs unavailable in Kaggle. A Windows user-agent string cannot add those capabilities.
+This is a remote Chromium browser prototype. Some websites may require DRM/CDM, hardware decoding, GPU features, or browser APIs unavailable in Kaggle. A Windows user-agent string cannot add those capabilities.
 
 Kaggle sessions are temporary. Render Free services can sleep and have limited resources. Higher resolutions can reduce frame rate or cause memory / CPU pressure. Start with 1080p or 720p and move up only when the measured stream remains stable.
