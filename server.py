@@ -220,12 +220,17 @@ class BrowserSession:
                     "-ac", "+extension", "RANDR",
                     stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
                 )
-                await asyncio.sleep(1.5)
-                if self.display_process.returncode is not None:
-                    error = await self.display_process.stderr.read()
-                    raise RuntimeError(
-                        "Virtual display failed: " + error.decode(errors="replace")[:300]
-                    )
+                display_socket = f"/tmp/.X11-unix/X{display_num}"
+                display_deadline = asyncio.get_running_loop().time() + 10
+                while not os.path.exists(display_socket):
+                    if self.display_process.returncode is not None:
+                        error = await self.display_process.stderr.read()
+                        raise RuntimeError(
+                            "Virtual display failed: " + error.decode(errors="replace")[:300]
+                        )
+                    if asyncio.get_running_loop().time() >= display_deadline:
+                        raise RuntimeError("Virtual display did not become ready within 10 seconds.")
+                    await asyncio.sleep(0.1)
                 # PulseAudio is optional and disabled by default to save memory.
                 self.audio_enabled = await start_audio() if ENABLE_AUDIO else False
                 env = os.environ.copy()
@@ -314,7 +319,14 @@ class BrowserSession:
                 self.current = await self.context.new_page()
                 start_url = os.getenv("START_URL", "https://play.geforcenow.com/").strip()
                 print("[browser] opening:", start_url, flush=True)
-                await self.current.goto(start_url, wait_until="domcontentloaded", timeout=60000)
+                try:
+                    await self.current.goto(start_url, wait_until="domcontentloaded", timeout=60000)
+                except Exception as exc:
+                    print("[browser] startup URL failed; keeping browser available:", str(exc)[:220], flush=True)
+                    try:
+                        await self.current.goto("about:blank", wait_until="commit", timeout=5000)
+                    except Exception as fallback_exc:
+                        print("[browser] blank-page fallback failed:", str(fallback_exc)[:180], flush=True)
                 await self._log_browser_capabilities(self.current)
                 self.started = True
 

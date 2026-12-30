@@ -145,6 +145,17 @@ async def run_session(ws):
             await asyncio.sleep(5)
             await send_json(ws,{"type":"heartbeat","ts":time.time()})
 
+    def stream_finished(task):
+        nonlocal started, stream_task
+        if stream_task is task:
+            stream_task = None
+            started = False
+        if not task.cancelled():
+            try:
+                task.exception()
+            except Exception:
+                pass
+
     heartbeat_task = asyncio.create_task(heartbeat(),name="agent-heartbeat")
     try:
         async for raw in ws:
@@ -161,6 +172,7 @@ async def run_session(ws):
                     ),
                     name="cloud-chrome-stream",
                 )
+                stream_task.add_done_callback(stream_finished)
             elif kind == "stop" and started:
                 if stream_task:
                     stream_task.cancel()
@@ -211,7 +223,11 @@ async def main():
                 except Exception as exc:
                     raise RuntimeError("Render relay returned an invalid authentication response") from exc
                 if ack.get("type") != "agent-authenticated":
-                    raise RuntimeError(ack.get("message") or "Render relay rejected the Cloud Chrome agent")
+                    rejection = ack.get("message") or "Render relay rejected the Cloud Chrome agent"
+                    if ack.get("type") == "agent-error":
+                        print("Relay rejected this agent; stopping retries:", str(rejection)[:240], flush=True)
+                        return
+                    raise RuntimeError(rejection)
                 print("Authenticated to Render relay; control channel ready", flush=True)
                 delay = 2
                 await run_session(ws)

@@ -85,6 +85,31 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn('socket.close(1013, "Cloud browser startup timed out")', source)
 
 
+    def test_deployed_inline_scripts_have_closing_tags(self):
+        for name in ("login.html", "controller.html"):
+            source = (ROOT / name).read_text(encoding="utf-8").lower()
+            self.assertEqual(
+                source.count("<script"),
+                source.count("</script"),
+                f"{name} has an unclosed inline script",
+            )
+
+    def test_agent_resets_started_state_after_stream_task_finishes(self):
+        source = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
+        self.assertIn("def stream_finished(task):", source)
+        self.assertIn("stream_task.add_done_callback(stream_finished)", source)
+
+    def test_slow_mse_viewer_does_not_block_agent_receive_loop(self):
+        source = (ROOT / "relay_server.py").read_text(encoding="utf-8")
+        self.assertIn('frame_queue.put_nowait(message["bytes"])', source)
+        self.assertIn("TV stream could not keep up; reconnect", source)
+        self.assertNotIn('await frame_queue.put(message["bytes"])', source)
+
+    def test_relay_rejection_stops_duplicate_agent_retry_loop(self):
+        source = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
+        self.assertIn('if ack.get("type") == "agent-error":', source)
+        self.assertIn("Relay rejected this agent; stopping retries:", source)
+
     def test_render_image_uses_relay_only_dependencies(self):
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         relay_requirements = (ROOT / "requirements-relay.txt").read_text(encoding="utf-8")

@@ -115,6 +115,13 @@ async def agent_socket(ws: WebSocket):
     registered = False
     frame_queue = asyncio.Queue(maxsize=8)
     stream_mode = "jpeg"
+    blocked_viewer = None
+
+    async def close_slow_viewer(target):
+        try:
+            await target.close(code=1013, reason="TV stream could not keep up; reconnect")
+        except Exception:
+            pass
     try:
         auth = await asyncio.wait_for(ws.receive_json(), timeout=15)
         supplied = str(auth.get("secret", "")) if isinstance(auth, dict) else ""
@@ -167,17 +174,23 @@ async def agent_socket(ws: WebSocket):
         await ws.send_json({"type": "agent-authenticated"})
 
         async def forward_latest_frames():
+            nonlocal blocked_viewer
             while True:
                 frame = await frame_queue.get()
                 current_viewer = viewer
-                if current_viewer is None:
+                if current_viewer is None or current_viewer is blocked_viewer:
                     continue
                 try:
                     async with viewer_send_lock:
-                        if viewer is current_viewer:
-                            await current_viewer.send_bytes(frame)
+                        if viewer is current_viewer and current_viewer is not blocked_viewer:
+                            await asyncio.wait_for(current_viewer.send_bytes(frame), timeout=8)
                 except Exception as exc:
-                    print("[relay] frame forwarding:", str(exc)[:140], flush=True)
+                    if viewer is current_viewer:
+                        blocked_viewer = current_viewer
+                        print("[relay] TV consumer is too slow; restarting viewer:", str(exc)[:140], flush=True)
+                        asyncio.create_task(close_slow_viewer(current_viewer))
+                    else:
+                        print("[relay] frame forwarding:", str(exc)[:140], flush=True)
 
         forward_task = asyncio.create_task(forward_latest_frames(), name="relay-frame-forwarder")
         while True:
@@ -187,12 +200,26 @@ async def agent_socket(ws: WebSocket):
             agent_last_seen = time.monotonic()
 
             # Control/status messages must be processed even before a TV viewer connects.
+            if blocked_viewer is not None and viewer is not blocked_viewer:
+                blocked_viewer = None
             if message.get("bytes") is not None:
-                if viewer is None:
+                current_viewer = viewer
+                if current_viewer is None or current_viewer is blocked_viewer:
                     continue
                 if stream_mode == "mse":
-                    # H.264/MP4 chunks are ordered media data: never drop arbitrary chunks.
-                    await frame_queue.put(message["bytes"])
+                    # MP4 chunks cannot be dropped safely. Reset a slow TV session
+                    # instead of blocking this websocket loop and starving controls.
+                    try:
+                        frame_queue.put_nowait(message["bytes"])
+                    except asyncio.QueueFull:
+                        blocked_viewer = current_viewer
+                        while not frame_queue.empty():
+                            try:
+                                frame_queue.get_nowait()
+                            except asyncio.QueueEmpty:
+                                break
+                        print("[relay] MSE queue full; restarting slow TV viewer", flush=True)
+                        asyncio.create_task(close_slow_viewer(current_viewer))
                 else:
                     # JPEG frames are independent: retain only the newest frame.
                     while not frame_queue.empty():
@@ -214,6 +241,8 @@ async def agent_socket(ws: WebSocket):
                     agent_ready.set()
                     print("[relay] agent control channel ready", flush=True)
                 elif kind == "stream-config":
+                    if viewer is not blocked_viewer:
+                        blocked_viewer = None
                     stream_mode = "mse" if payload.get("mode") == "mse" else "jpeg"
                     print("[relay] stream configured:", stream_mode, flush=True)
                     while not frame_queue.empty():
