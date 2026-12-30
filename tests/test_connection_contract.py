@@ -202,5 +202,31 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn('os.getenv("CAPTURE_MODE", "page")', encoder)
         self.assertIn('capture_preference in ("display", "x11", "x11grab")', encoder)
 
+    def test_gamepad_packets_are_queued_during_startup_and_replayed(self):
+        source = (ROOT / "server.py").read_text(encoding="utf-8")
+        command = source.split("    async def command(self,message):", 1)[1].split(
+            "\\n    async def close", 1
+        )[0]
+        gamepad_handler = command.split(
+            "        if not self.started or not self.page:", 1
+        )[0]
+        self.assertIn('if kind == "gamepad":', gamepad_handler)
+        self.assertLess(
+            gamepad_handler.index("self.gamepad_packet = packet"),
+            gamepad_handler.index("if not self.started or not page:"),
+        )
+        self.assertIn(
+            'return {"ok":True,"pending":True,"input":"gamepad"}',
+            gamepad_handler,
+        )
+
+        startup = source.split("    async def start(self):", 1)[1].split(
+            "\\n    def _attach_page_diagnostics", 1
+        )[0]
+        self.assertLess(
+            startup.index("self.started = True"),
+            startup.index("await self._apply_gamepad_page(self.current)"),
+        )
+
 if __name__ == "__main__":
     unittest.main()
