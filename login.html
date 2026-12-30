@@ -100,12 +100,15 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
 
     <label for="profile">STREAM QUALITY</label>
     <select id="profile">
-      <option value="720p">720p · smoother / lower bandwidth</option>
-      <option value="1080p" selected>1080p · recommended</option>
-      <option value="1440p">1440p · experimental</option>
-      <option value="4k">4K · experimental / high load</option>
+      <option value="720p60">720p · 60 FPS · smooth / lower bandwidth</option>
+      <option value="1080p60" selected>1080p · 60 FPS · recommended</option>
+      <option value="720p120">720p · 120 FPS target · experimental</option>
+      <option value="1080p120">1080p · 120 FPS target · very high load</option>
+      <option value="1080p30">1080p · 30 FPS · higher image quality</option>
+      <option value="1440p60">1440p · 60 FPS target · high load</option>
+      <option value="4k30">4K · 30 FPS target · extreme load</option>
     </select>
-    <div id="profile-note">Higher quality needs more Kaggle CPU, memory and network bandwidth. 4K is not guaranteed.</div>
+    <div id="profile-note">FPS is a target, not a guarantee. Actual smoothness depends on Kaggle CPU, bandwidth and TV decoding.</div>
 
     <button id="connect" type="submit">CONNECT TO TV</button>
     <button id="gamepad-option" type="button">🎮  PHONE GAMEPAD</button>
@@ -121,7 +124,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
 <script>
 (() => {
   const $=id=>document.getElementById(id);
-  let ws=null,url=null,ready=false,lastMove=0;
+  let ws=null,url=null,ready=false,lastMove=0,touchPointer=null;
   const status=s=>$("status").textContent=s;
   $("controller-url").textContent=location.origin+"/controller";
   const send=o=>{if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(o));};
@@ -219,15 +222,45 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     };
   }
   $("screen").addEventListener("pointerdown",e=>{
-    if(!ready)return;e.preventDefault();$("screen").setPointerCapture(e.pointerId);
-    cmd("pointer",{action:"down",...imagePoint(e),button:e.button});
+    if(!ready)return;
+    e.preventDefault();
+    $("screen").setPointerCapture(e.pointerId);
+    const point=imagePoint(e);
+    if(e.pointerType==="touch"){
+      touchPointer=e.pointerId;
+      cmd("touch",{action:"start",...point});
+    }else{
+      cmd("pointer",{action:"down",...point,button:e.button});
+    }
   });
   $("screen").addEventListener("pointerup",e=>{
-    if(!ready)return;e.preventDefault();cmd("pointer",{action:"up",...imagePoint(e),button:e.button});
+    if(!ready)return;
+    e.preventDefault();
+    const point=imagePoint(e);
+    if(touchPointer===e.pointerId){
+      cmd("touch",{action:"end",...point});
+      touchPointer=null;
+    }else{
+      cmd("pointer",{action:"up",...point,button:e.button});
+    }
+  });
+  $("screen").addEventListener("pointercancel",e=>{
+    if(touchPointer===e.pointerId){
+      cmd("touch",{action:"cancel",...imagePoint(e)});
+      touchPointer=null;
+    }
   });
   $("screen").addEventListener("pointermove",e=>{
-    if(!ready)return;const n=performance.now();if(n-lastMove<20)return;lastMove=n;
-    cmd("pointer",{action:"move",...imagePoint(e)});
+    if(!ready)return;
+    const now=performance.now();
+    if(now-lastMove<8)return;
+    lastMove=now;
+    const point=imagePoint(e);
+    if(touchPointer===e.pointerId){
+      cmd("touch",{action:"move",...point});
+    }else{
+      cmd("pointer",{action:"move",...point});
+    }
   });
   $("screen").addEventListener("wheel",e=>{
     if(!ready)return;e.preventDefault();
