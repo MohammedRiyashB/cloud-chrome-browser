@@ -18,14 +18,16 @@ async def run_session(ws):
     heartbeat_task = asyncio.create_task(heartbeat())
     async def frames():
         while True:
+            frame_started = time.monotonic()
             page = session.page
             if page and not page.is_closed():
                 try:
-                    frame = await page.screenshot(type="jpeg", quality=server.QUALITY, animations="disabled", timeout=7000)
+                    frame = await page.screenshot(type="jpeg", quality=server.QUALITY, timeout=7000)
                     await ws.send(frame)
                 except Exception as exc:
                     await ws.send(json.dumps({"type":"status","message":"Frame capture: "+str(exc)[:120]}))
-            await asyncio.sleep(1.0/max(2, min(20, server.FPS)))
+            interval = 1.0 / max(2, min(20, server.FPS))
+            await asyncio.sleep(max(0.0, interval - (time.monotonic() - frame_started)))
     frame_task = None
     try:
         async for raw in ws:
