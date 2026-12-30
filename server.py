@@ -266,7 +266,6 @@ class BrowserSession:
             await self.current.goto(start_url, wait_until="domcontentloaded", timeout=60000)
             await self._log_browser_capabilities(self.current)
             self.started = True
-            await self.start_screencast()
 
     def _attach_page_diagnostics(self, page):
         def on_console(message):
@@ -565,7 +564,7 @@ class BrowserSession:
                 return {"ok":False,"error":"Unknown browser command."}
         except Exception as exc:
             return {"ok":False,"error":str(exc)[:180]}
-        if self.stream_page is not self.page:
+        if self.stream_cdp is not None and self.stream_page is not self.page:
             await self.start_screencast()
         return {"ok":True,"tabs":await self.tabs(),"url":self.page.url if self.page else ""}
 

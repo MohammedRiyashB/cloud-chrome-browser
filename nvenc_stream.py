@@ -44,26 +44,64 @@ async def nvenc_available():
         return False
 
 
+async def x11grab_available(display,width,height):
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg or not display:
+        return False
+    env = os.environ.copy()
+    env["DISPLAY"] = display
+    command = [
+        ffmpeg,"-hide_banner","-loglevel","error",
+        "-f","x11grab","-video_size",str(width)+"x"+str(height),
+        "-framerate","1","-i",display+".0",
+        "-frames:v","1","-f","null","-",
+    ]
+    process = None
+    try:
+        process = await asyncio.create_subprocess_exec(
+            *command,stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,env=env,
+        )
+        await asyncio.wait_for(process.wait(),timeout=8)
+        return process.returncode == 0
+    except Exception:
+        if process and process.returncode is None:
+            process.kill()
+            await process.wait()
+        return False
+
+
 class NvencEncoder:
-    def __init__(self,process,mime,audio_enabled,bitrate):
+    def __init__(self,process,mime,audio_enabled,bitrate,capture_mode):
         self.process = process
         self.mime = mime
         self.audio_enabled = audio_enabled
         self.bitrate = bitrate
+        self.capture_mode = capture_mode
 
     @classmethod
-    async def start(cls,width,height,fps,audio_enabled=False):
+    async def start(cls,width,height,fps,audio_enabled=False,display=None):
         ffmpeg = shutil.which("ffmpeg")
         if not ffmpeg:
             raise RuntimeError("FFmpeg is not installed")
         bitrate = 4_000_000 if width <= 1280 else (7_000_000 if width <= 1920 else 12_000_000)
         codec = "avc1.4D002A"
         mime = 'video/mp4; codecs="' + codec + (",mp4a.40.2" if audio_enabled else "") + '"'
+        capture_mode = "mjpeg"
+        input_args = [
+            "-thread_queue_size","4","-f","mjpeg","-framerate",str(fps),"-i","pipe:0",
+        ]
+        if display and await x11grab_available(display,width,height):
+            capture_mode = "x11grab"
+            input_args = [
+                "-thread_queue_size","4","-f","x11grab","-draw_mouse","1",
+                "-framerate",str(fps),"-video_size",str(width)+"x"+str(height),
+                "-i",display+".0",
+            ]
         command = [
             ffmpeg,"-hide_banner","-loglevel","error","-nostats",
             "-threads","1","-filter_threads","1",
-            "-thread_queue_size","4","-f","mjpeg","-framerate",str(fps),"-i","pipe:0",
-        ]
+        ] + input_args
         if audio_enabled:
             command += ["-thread_queue_size","32","-f","pulse","-i","cloudsink.monitor"]
         command += [
@@ -83,12 +121,15 @@ class NvencEncoder:
         env["PULSE_ALLOW_RUNNING_AS_ROOT"] = "1"
         env["PULSE_SERVER"] = "unix:/run/pulse/native"
         process = await asyncio.create_subprocess_exec(
-            *command,stdin=asyncio.subprocess.PIPE,stdout=asyncio.subprocess.PIPE,
+            *command,
+            stdin=asyncio.subprocess.PIPE if capture_mode == "mjpeg" else asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,env=env,limit=256*1024,
         )
-        if process.stdin is None or process.stdout is None:
+        if process.stdout is None or (capture_mode == "mjpeg" and process.stdin is None):
             raise RuntimeError("FFmpeg pipes were not created")
-        return cls(process,mime,audio_enabled,bitrate)
+        print("[nvenc] capture mode:",capture_mode,flush=True)
+        return cls(process,mime,audio_enabled,bitrate,capture_mode)
 
     async def write_jpeg(self,frame):
         if self.process.returncode is not None or self.process.stdin is None:

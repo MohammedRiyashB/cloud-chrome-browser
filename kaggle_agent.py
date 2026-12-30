@@ -53,11 +53,14 @@ async def h264_stream(ws, profile, audio_requested):
     encoder = await NvencEncoder.start(
         width=profile["width"], height=profile["height"],
         fps=profile["fps"], audio_enabled=audio_enabled,
+        display=session.display_name,
     )
+    if encoder.capture_mode == "mjpeg":
+        await session.start_screencast()
     await send_json(ws, {
         "type":"stream-config", "mode":"mse", "mime":encoder.mime,
-        "encoder":"NVIDIA T4 H.264 NVENC", "audio":encoder.audio_enabled,
-        "bitrate":encoder.bitrate
+        "encoder":"NVIDIA T4 H.264 NVENC", "capture":encoder.capture_mode,
+        "audio":encoder.audio_enabled, "bitrate":encoder.bitrate
     })
 
     async def feed_frames():
@@ -77,10 +80,9 @@ async def h264_stream(ws, profile, audio_requested):
             await ws.send(chunk)
         raise RuntimeError("FFmpeg NVENC output ended unexpectedly")
 
-    tasks = [
-        asyncio.create_task(feed_frames(),name="nvenc-frame-input"),
-        asyncio.create_task(send_encoded(),name="nvenc-mp4-output"),
-    ]
+    tasks = [asyncio.create_task(send_encoded(),name="nvenc-mp4-output")]
+    if encoder.capture_mode == "mjpeg":
+        tasks.append(asyncio.create_task(feed_frames(),name="nvenc-frame-input"))
     try:
         done, pending = await asyncio.wait(tasks,return_when=asyncio.FIRST_COMPLETED)
         for task in done:
@@ -101,7 +103,6 @@ async def stream_session(ws, profile_name, video_mode, audio_mode):
         profile = server.configure_stream_profile(profile_name)
         print("[agent] selected profile:",profile,flush=True)
         await session.start()
-        await session.start_screencast()
         if video_mode == "mse" and await nvenc_available():
             try:
                 await h264_stream(ws,profile,audio_mode)
@@ -113,6 +114,7 @@ async def stream_session(ws, profile_name, video_mode, audio_mode):
 
         else:
             print("[nvenc] not requested or unavailable; using JPEG fallback",flush=True)
+        await session.start_screencast()
         await send_json(ws,{"type":"stream-config","mode":"jpeg","encoder":"JPEG fallback"})
         await jpeg_stream(ws)
     except asyncio.CancelledError:
@@ -161,7 +163,7 @@ async def run_session(ws):
                 started = False
             elif kind == "command" and started:
                 result = await session.command(msg)
-                if session.stream_page is not session.page:
+                if session.stream_cdp is not None and session.stream_page is not session.page:
                     await session.start_screencast()
                 if msg.get("command") not in ("gamepad","pointer","touch","keydown","keyup","text"):
                     await send_json(ws,{"type":"status","result":result})
