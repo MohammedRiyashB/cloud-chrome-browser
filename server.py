@@ -193,7 +193,7 @@ class BrowserSession:
             await self.context.add_init_script(script=GAMEPAD_SCRIPT)
             self.context.on("page",self._page_opened)
             self.current = await self.context.new_page()
-            await self.current.goto("https://www.google.com/", wait_until="domcontentloaded", timeout=30000)
+            await self.current.goto("https://duckduckgo.com/", wait_until="domcontentloaded", timeout=30000)
             self.started = True
 
     def _page_opened(self,page):
@@ -239,7 +239,7 @@ class BrowserSession:
                     if "." in host or host.lower() == "localhost":
                         raw = "https://"+raw
                     else:
-                        raw = "https://www.google.com/search?q="+quote_plus(raw)
+                        raw = "https://html.duckduckgo.com/html/?q="+quote_plus(raw)
                 if urlsplit(raw).scheme not in ("http","https"):
                     return {"ok":False,"error":"Only HTTP and HTTPS addresses are supported."}
                 await page.goto(raw,wait_until="domcontentloaded",timeout=35000)
