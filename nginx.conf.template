@@ -1,98 +1,42 @@
+map $http_upgrade $connection_upgrade { default upgrade; '' close; }
 server {
-    listen ${PORT};
-    server_name _;
-
-    client_max_body_size 20m;
-
-    location = /healthz {
-        auth_request off;
-        default_type text/plain;
-        add_header Cache-Control "no-store";
-        return 200 "ok";
-    }
-
-    # Plain HTML form login: avoids browser-native Basic Auth prompts on Tizen.
-    location = /login {
-        proxy_pass http://127.0.0.1:9000/login;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header Content-Length $content_length;
-        proxy_set_header Content-Type $content_type;
-    }
-
-    location = /session {
-        proxy_pass http://127.0.0.1:9000/session;
-        proxy_set_header Cookie $http_cookie;
-    }
-
-    location = /browser {
-        proxy_pass http://127.0.0.1:9000/browser;
-        proxy_set_header Cookie $http_cookie;
-    }
-
-    location = /_auth {
-        internal;
-        proxy_pass http://127.0.0.1:9000/auth;
-        proxy_pass_request_body off;
-        proxy_set_header Content-Length "";
-        proxy_set_header Cookie $http_cookie;
-    }
-
-    location = / {
-        root /opt/novnc;
-        try_files /login.html =404;
-        add_header Cache-Control "no-store";
-    }
-
-    location = /vnc_lite.html {
-        auth_request /_auth;
-        root /opt/novnc;
-        try_files $uri =404;
-        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
-    }
-
-    location ^~ /modern/ {
-        auth_request /_auth;
-        root /opt;
-        try_files $uri =404;
-        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
-    }
-
-    location ^~ /websockify {
-        auth_request /_auth;
-        proxy_pass http://127.0.0.1:6080/websockify;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_set_header Host $host;
-        proxy_set_header Cookie $http_cookie;
-        proxy_read_timeout 3600s;
-        proxy_send_timeout 3600s;
-        proxy_buffering off;
-    }
-
-    location ^~ /core/ {
-        auth_request /_auth;
-        root /opt/novnc;
-        try_files $uri =404;
-        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
-    }
-
-    location ^~ /app/ {
-        auth_request /_auth;
-        root /opt/novnc;
-        try_files $uri =404;
-        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
-    }
-
-    location ^~ /vendor/ {
-        auth_request /_auth;
-        root /opt/novnc;
-        try_files $uri =404;
-        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
-    }
-
-    location / {
-        return 302 /;
-    }
+ listen ${PORT};
+ server_name _;
+ client_max_body_size 1m;
+ location = /healthz { access_log off; default_type text/plain; return 200 "ok"; }
+ location = /auth {
+  internal;
+  proxy_pass http://127.0.0.1:9000/auth;
+  proxy_pass_request_body off;
+  proxy_set_header Content-Length "";
+  proxy_set_header Cookie $http_cookie;
+ }
+ location = /session { proxy_pass http://127.0.0.1:9000/session; proxy_set_header Cookie $http_cookie; }
+ location = /login { proxy_pass http://127.0.0.1:9000/login; proxy_set_header Cookie $http_cookie; }
+ location = /viewer {
+  auth_request /auth;
+  alias /opt/app/viewer.html;
+  default_type text/html;
+  add_header Cache-Control "no-store";
+ }
+ location = /stream {
+  auth_request /auth;
+  proxy_pass http://127.0.0.1:9001;
+  proxy_http_version 1.1;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection $connection_upgrade;
+  proxy_set_header Host $host;
+  proxy_read_timeout 3600s;
+  proxy_send_timeout 3600s;
+  proxy_buffering off;
+ }
+ location = /browser {
+  auth_request /auth;
+  return 302 /viewer;
+ }
+ location = / {
+  root /opt/app;
+  try_files /login.html =404;
+  add_header Cache-Control "no-store";
+ }
 }

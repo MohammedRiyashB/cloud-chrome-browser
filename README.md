@@ -1,25 +1,10 @@
-# GeForce NOW Cloud Browser
+# GeForce NOW Cloud Stream (noVNC-free)
 
-A dedicated remote Chromium session for opening NVIDIA GeForce NOW and streaming its desktop to a browser/TV using noVNC.
-
-## How it works
-1. Render runs Chromium inside Xvfb.
-2. Chromium opens https://play.geforcenow.com/mall/ at startup.
-3. x11vnc + websockify stream the desktop to the website.
-4. The existing TV-friendly noVNC viewer and modern noVNC viewer route user input back to Chromium.
+The remote Linux Chromium opens GeForce NOW. A single authenticated WebSocket carries fragmented MP4 (H.264/AAC) desktop video to a Media Source Extensions player and carries keyboard, pointer and gamepad events back to xdotool. There is no VNC server, noVNC client, or VNC protocol.
 
 ## Render environment
-Required:
-- BROWSER_USER (defaults to browser)
-- BROWSER_PASSWORD (required; set a strong password)
+Required: BROWSER_PASSWORD (strong password). BROWSER_USER defaults to browser.
+Optional: SCREEN_WIDTH=1366, SCREEN_HEIGHT=768, VIDEO_BITRATE=3500k.
 
-Optional:
-- SCREEN_WIDTH (defaults to 1366)
-- SCREEN_HEIGHT (defaults to 768)
-
-The service listens on PORT (Render supplies this) and exposes /healthz.
-
-## Important compatibility and performance notes
-This is a Linux Chromium desktop running on Render, not an Android device or a native NVIDIA app. NVIDIA's browser support matrix can change and may reject unsupported Linux browser/platform combinations. The current Render Free service has no dedicated GPU; Chromium uses software rendering (SwiftShader). Remote desktop streaming adds another encode/decode and network hop, so low-latency GeForce NOW gameplay is not guaranteed. This project is an integration prototype, not a claim of NVIDIA certification.
-
-For best results, test the NVIDIA sign-in and game launch flow first. If NVIDIA blocks the Linux browser or the software-rendered stream is too slow, the reliable fix is a supported local Android/Chrome device or a GPU-enabled remote host—not a website-only compatibility switch.
+## Important
+This is a software-rendered Linux Chromium desktop. Render Free has no dedicated GPU; encoding is CPU-based and this design adds capture/encode/decode latency. The target TV browser must support WebSocket, MSE fragmented MP4 with H.264/AAC, and autoplay after user interaction. NVIDIA may not support or permit this Linux Chromium environment. No performance or GeForce NOW certification is guaranteed.

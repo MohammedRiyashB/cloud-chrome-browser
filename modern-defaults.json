@@ -1,8 +1,0 @@
-{
-  "quality": 5,
-  "compression": 1,
-  "resize": "scale",
-  "reconnect": true,
-  "reconnect_delay": 1500,
-  "logging": "warn"
-}
