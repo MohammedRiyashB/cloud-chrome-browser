@@ -439,7 +439,9 @@ class BrowserSession:
                 )
                 return {"ok":True,"input":"gamepad"}
             elif kind in ("pointer", "keydown", "keyup", "text"):
-                return {"ok":True,"input":kind}
+                # Allow the post-command active-tab check to reattach screencast
+                # when a click opens a popup or a new browser tab.
+                pass
             elif kind == "zoom":
                 self.zoom = max(0.5,min(2.0,self.zoom+float(message.get("delta",0))))
                 await page.evaluate("(v)=>{document.documentElement.style.zoom=String(v)}",self.zoom)
