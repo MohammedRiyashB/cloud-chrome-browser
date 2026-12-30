@@ -5,5 +5,6 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY relay_server.py /app/relay_server.py
 COPY login.html /app/login.html
+COPY controller.html /app/controller.html
 EXPOSE 10000
 CMD ["sh","-c","exec uvicorn relay_server:app --host 0.0.0.0 --port $PORT --workers 1 --no-access-log"]
