@@ -13,6 +13,30 @@ import relay_server
 
 
 class RelayWebSocketIntegrationTests(unittest.TestCase):
+    def test_pin_rate_limiter_counts_only_failed_attempts(self):
+        ip = "pin-limit-unit-test"
+        relay_server.pin_attempts.pop(ip, None)
+        for _ in range(20):
+            self.assertFalse(relay_server.pin_rate_limited(ip))
+        self.assertEqual(relay_server.pin_attempts[ip], [])
+
+        for _ in range(10):
+            relay_server.record_pin_failure(ip)
+        self.assertTrue(relay_server.pin_rate_limited(ip))
+        relay_server.pin_attempts.pop(ip, None)
+
+    def test_controller_rejects_and_rate_limits_invalid_pins(self):
+        with TestClient(relay_server.app) as client:
+            relay_server.pin_attempts.clear()
+            for _ in range(10):
+                with client.websocket_connect("/controller/ws") as phone:
+                    phone.send_json({"pin": "000000"})
+                    self.assertIn("Invalid or expired PIN", phone.receive_json()["message"])
+
+            with client.websocket_connect("/controller/ws") as phone:
+                phone.send_json({"pin": "000000"})
+                self.assertIn("Too many PIN attempts", phone.receive_json()["message"])
+
     def test_tv_password_login_is_rate_limited(self):
         with TestClient(relay_server.app) as client:
             relay_server.browser_login_attempts.clear()
