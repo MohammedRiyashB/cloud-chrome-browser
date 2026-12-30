@@ -637,11 +637,23 @@ class BrowserSession:
                     else:
                         await page.mouse.up(button=button)
                 elif action == "wheel":
+                    dx = max(-2400,min(2400,float(message.get("deltaX",0))))
+                    dy = max(-3600,min(3600,float(message.get("deltaY",0))))
                     await page.mouse.move(x,y)
-                    await page.mouse.wheel(
-                        max(-1200,min(1200,float(message.get("deltaX",0)))),
-                        max(-2400,min(2400,float(message.get("deltaY",0))))
-                    )
+                    # CDP wheel dispatch is consistent across Chromium targets and
+                    # supports horizontal as well as vertical TV mouse scrolling.
+                    cdp = await self.context.new_cdp_session(page)
+                    try:
+                        await cdp.send("Input.dispatchMouseEvent",{
+                            "type":"mouseWheel","x":x,"y":y,
+                            "deltaX":dx,"deltaY":dy,
+                            "modifiers":0,"pointerType":"mouse"
+                        })
+                    finally:
+                        await cdp.detach()
+                elif action == "click":
+                    button = {0:"left",1:"middle",2:"right"}.get(int(message.get("button",0)),"left")
+                    await page.mouse.click(x,y,button=button)
             elif kind == "keydown":
                 key = str(message.get("key",""))[:60]
                 if key:
