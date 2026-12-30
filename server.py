@@ -195,7 +195,10 @@ class BrowserSession:
             except Exception:
                 pass
             has_render_node = os.path.exists("/dev/dri/renderD128")
-            hardware_gpu = bool(gpu_detail or has_render_node)
+            gpu_available = bool(gpu_detail or has_render_node)
+            # Colab/Kaggle may expose a CUDA device without a working Chromium display GPU.
+            # Keep the known-stable software renderer by default; opt in only for testing.
+            hardware_gpu = gpu_available and os.getenv("ENABLE_HARDWARE_GPU", "0").strip().lower() in ("1", "true", "yes", "on")
             print(
                 "[GPU] " + ("hardware device detected: " + (gpu_detail or "/dev/dri/renderD128")
                             if hardware_gpu else "no GPU device detected; using CPU renderer"),
