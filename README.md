@@ -324,6 +324,8 @@ docker run --rm -p 10000:10000 \
 
 > [!NOTE]
 > This image contains the **Render relay and TV web interface only**. It is not the notebook browser agent and does not contain the T4/NVENC runtime. Start `kaggle_agent.py` separately in Colab or Kaggle. Package visibility can be managed under [GitHub Packages settings](https://github.com/users/MohammedRiyashB/packages/container/cloud-chrome-browser) using [GitHub's access and visibility guide](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility).
+>
+> **GHCR publishing permission:** the existing package must grant this repository's GitHub Actions access with the **Write** role. Open the package settings, find **Manage Actions access**, add `MohammedRiyashB/cloud-chrome-browser`, and select **Write**. This is separate from choosing whether the package is Public or Private. After changing access, rerun [Publish Docker image to GHCR](https://github.com/MohammedRiyashB/cloud-chrome-browser/actions/workflows/publish-ghcr.yml) and select the release tag. The workflow uses the repository's `GITHUB_TOKEN`; do not commit a personal access token.
 
 ## 🛠️ Configuration reference
 

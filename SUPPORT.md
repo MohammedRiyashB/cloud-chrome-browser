@@ -57,6 +57,7 @@ If the notebook session stops, the relay cannot keep the remote browser running 
 | Phone connects but game input is ignored | The phone uses browser-level Gamepad API emulation, not native USB/Bluetooth HID or XInput. Test compatibility in the actual TV browser and game. |
 | Video is delayed or stutters | Try `720p30`, reduce other network traffic, use a stable network connection, and inspect notebook and Render logs. Internet latency cannot be eliminated by a setting. |
 | Notebook disconnects | Restart the notebook agent and reconnect the TV. GPU allocation and notebook session duration are controlled by the notebook platform. |
+| GHCR image publish fails with `permission_denied: write_package` | The Docker build may have completed, but the existing package denied the repository token. Open the [container package settings](https://github.com/users/MohammedRiyashB/packages/container/cloud-chrome-browser), use **Manage Actions access**, add `MohammedRiyashB/cloud-chrome-browser` with **Write** access, then rerun the [GHCR publishing workflow](https://github.com/MohammedRiyashB/cloud-chrome-browser/actions/workflows/publish-ghcr.yml). Package visibility (Public/Private) is a separate setting; do not add a personal access token to source code. |
 
 ## 📡 Useful live endpoints
 
