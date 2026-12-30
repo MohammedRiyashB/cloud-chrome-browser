@@ -61,7 +61,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
 <main id="stage">
   <img id="screen" alt="Remote cloud browser" tabindex="0"><video id="video-screen" class="inactive" autoplay playsinline muted tabindex="0"></video>
   <div id="pair-pin"><span>PHONE GAMEPAD · ENTER THIS PIN</span><strong id="pair-code">------</strong></div>
-  <div id="bar"><span id="status">Disconnected</span><button id="keyboard-toggle" type="button">⌨ KEYBOARD</button><button id="sound" type="button" disabled>SOUND OFF</button><button id="full" type="button">⛶</button></div>\n  <form id="tv-keyboard" autocomplete="off">
+  <div id="bar"><span id="status">Disconnected</span><button id="keyboard-toggle" type="button">⌨ KEYBOARD</button><button id="sound" type="button" disabled>SOUND OFF</button><button id="full" type="button">⛶</button></div>
+  <form id="tv-keyboard" autocomplete="off">
   <div id="tv-keyboard-head">
     <input id="tv-text" type="text" readonly placeholder="Type a website, email or search…">
     <button id="tv-send" type="submit">ENTER</button>
@@ -93,7 +94,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
 <section id="login">
   <form id="panel">
     <div id="logo">CLOUD <span>CHROME</span></div>
-    <p>Connect to the Chromium session running in Kaggle. Keep the Kaggle notebook cell running during your session.</p>
+    <p>Connect to the Chromium session running in Colab. Keep the Colab notebook cell running during your session.</p>
 
     <label for="password">ACCESS PASSWORD</label>
     <input id="password" type="password" placeholder="Access password" autocomplete="current-password" required>
@@ -126,6 +127,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   const $ = id => document.getElementById(id);
   const jpegScreen = $("screen"), videoScreen = $("video-screen");
   let ws = null, imageUrl = null, mseUrl = null, ready = false;
+  let retryTimer = null, retryDelay = 1000, lastPassword = "";
   let lastMove = 0, touchPointer = null, controllerLinked = false;
   let frameCount = 0, fpsStart = performance.now();
   let streamMode = "jpeg", mediaSource = null, sourceBuffer = null;
@@ -142,6 +144,9 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
 
   function setConnected() {
     ready = true;
+    retryDelay = 1000;
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
     if (!$("login").classList.contains("hide")) $("login").classList.add("hide");
     activeScreen().focus({preventScroll:true});
   }
@@ -233,19 +238,37 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     status(controllerLinked ? "PHONE GAMEPAD · T4 H.264" : "LIVE · T4 H.264");
   });
 
-  function connect(password) {
-    if (ws) try { ws.close(); } catch (_) {}
+  function connect(password, automatic = false) {
+    if (!automatic) {
+      lastPassword = password;
+      retryDelay = 1000;
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    if (ws) {
+      const previous = ws;
+      ws = null;
+      try { previous.close(1000, "Replaced by a new connection attempt"); } catch (_) {}
+    }
     if (imageUrl) { URL.revokeObjectURL(imageUrl); imageUrl = null; }
     startJpeg(); ready = false;
-    $("error").textContent = ""; $("connect").disabled = true; $("connect").textContent = "CONNECTING…";
+    $("error").textContent = automatic ? "Connection interrupted. Retrying automatically…" : "";
+    $("connect").disabled = true; $("connect").textContent = automatic ? "RETRYING…" : "CONNECTING…";
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    ws = new WebSocket(proto + "//" + location.host + "/ws"); ws.binaryType = "arraybuffer";
-    ws.onopen = () => send({
-      password, profile:$("profile").value,
-      videoMode:canMse ? "mse" : "jpeg", audioMode:canMseAudio
-    });
-    ws.onmessage = event => {
+    const socket = new WebSocket(proto + "//" + location.host + "/ws");
+    socket.binaryType = "arraybuffer";
+    ws = socket;
+    socket.onopen = () => {
+      if (ws !== socket) return;
+      socket.send(JSON.stringify({
+        password, profile:$("profile").value,
+        videoMode:canMse ? "mse" : "jpeg", audioMode:canMseAudio
+      }));
+    };
+    socket.onmessage = event => {
+      if (ws !== socket) return;
       if (event.data instanceof ArrayBuffer) {
+        retryDelay = 1000;
         if (streamMode === "mse") appendMse(event.data);
         else updateJpegFrame(event.data);
         return;
@@ -273,18 +296,42 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       if (message.type === "error" || message.type === "agent-error") {
         $("error").textContent = message.message || "Connection error";
         $("login").classList.remove("hide");
-        $("connect").disabled = false; $("connect").textContent = "CONNECT TO TV"; status("Error");
+        $("connect").disabled = false; $("connect").textContent = "CONNECT TO TV";
+        status("Connection issue");
       }
     };
-    ws.onerror = () => {
-      $("error").textContent = "Cannot connect to Render gateway.";
-      $("connect").disabled = false; $("connect").textContent = "CONNECT TO TV";
+    socket.onerror = () => {
+      if (ws !== socket) return;
+      $("error").textContent = "Cannot reach the Render gateway. Checking the connection…";
+      $("connect").disabled = true; $("connect").textContent = "RETRYING…";
     };
-    ws.onclose = () => {
-      ready = false; status("Disconnected");
-      $("connect").disabled = false; $("connect").textContent = "CONNECT TO TV";
-      $("login").classList.remove("hide"); $("pair-pin").style.display = "none";
+    socket.onclose = event => {
+      if (ws !== socket) return;
+      ready = false;
+      $("pair-pin").style.display = "none";
       startJpeg();
+      const retryable = [1006, 1011, 1012, 1013].includes(event.code);
+      if (retryable && lastPassword) {
+        status("CONNECTION LOST · RETRYING");
+        $("login").classList.remove("hide");
+        $("connect").disabled = true; $("connect").textContent = "RETRYING…";
+        if (!$("error").textContent) {
+          $("error").textContent = "Cloud connection interrupted. Reconnecting automatically…";
+        }
+        const wait = retryDelay;
+        retryDelay = Math.min(retryDelay * 2, 10000);
+        retryTimer = setTimeout(() => {
+          retryTimer = null;
+          if (lastPassword) connect(lastPassword, true);
+        }, wait);
+        return;
+      }
+      status("Disconnected");
+      $("connect").disabled = false; $("connect").textContent = "CONNECT TO TV";
+      $("login").classList.remove("hide");
+      if (event.code === 1008 && !$("error").textContent) {
+        $("error").textContent = "Access rejected. Check the browser password.";
+      }
     };
   }
 
