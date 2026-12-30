@@ -58,7 +58,7 @@ async def run_session(ws):
             kind = msg.get("type")
             if kind == "start" and not started:
                 try:
-                    profile = server.configure_stream_profile(msg.get("profile", "1080p"))
+                    profile = server.configure_stream_profile(msg.get("profile", "1080p60"))
                     print("Selected stream profile:", profile, flush=True)
                     await session.start()
                     await session.start_screencast()
