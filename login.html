@@ -26,7 +26,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
 #error{color:#ffaaa0;font-size:12px;min-height:18px;margin-top:10px}
 #bar{position:fixed;top:10px;right:10px;z-index:3;display:flex;gap:8px;align-items:center;pointer-events:auto}
 #status{background:#101810dd;border:1px solid #35432b;border-radius:18px;padding:8px 12px;font-size:11px}
-#full{background:#1d2919;color:white;border:1px solid #43543a;min-height:34px}
+#full,#keyboard-toggle{background:#1d2919;color:white;border:1px solid #43543a;min-height:34px}#keyboard-toggle{font-size:12px}#tv-keyboard{position:fixed;z-index:8;left:50%;bottom:14px;transform:translateX(-50%);width:min(680px,94vw);display:none;padding:12px;border:1px solid #71805e;border-radius:14px;background:#10170feF;box-shadow:0 10px 35px #000b}#tv-keyboard.open{display:flex;gap:8px}#tv-text{flex:1;min-width:0;height:44px;font-size:18px}#tv-send,#tv-close{min-width:64px;height:44px}
 #pair-pin{position:fixed;top:10px;left:10px;z-index:3;display:none;padding:9px 13px;border:1px solid #d9e4c3aa;border-radius:12px;background:#111a0ee8;box-shadow:0 6px 24px #0008;pointer-events:none}
 #pair-pin strong{display:block;color:#b8ee75;font-size:clamp(19px,2.5vw,30px);letter-spacing:.22em}
 #pair-pin span{font-size:9px;color:#e1e8d9;letter-spacing:.12em}
@@ -38,7 +38,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
 <main id="stage">
   <img id="screen" alt="Remote cloud browser" tabindex="0">
   <div id="pair-pin"><span>PHONE GAMEPAD · ENTER THIS PIN</span><strong id="pair-code">------</strong></div>
-  <div id="bar"><span id="status">Disconnected</span><button id="full" type="button">⛶</button></div>
+  <div id="bar"><span id="status">Disconnected</span><button id="keyboard-toggle" type="button">⌨ KEYBOARD</button><button id="full" type="button">⛶</button></div>\n  <form id="tv-keyboard"><input id="tv-text" type="text" autocomplete="off" placeholder="Type on TV…"><button id="tv-send" type="submit">SEND</button><button id="tv-close" type="button">×</button></form>
 </main>
 
 <section id="login">
@@ -118,7 +118,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
 
   $("panel").addEventListener("submit",e=>{e.preventDefault();connect($("password").value);});
   $("gamepad-option").addEventListener("click",()=>$("gamepad-help").classList.toggle("hide"));
-  $("full").addEventListener("click",()=>{
+  $("keyboard-toggle").addEventListener("click",()=>{    if(!$("tv-keyboard").classList.contains("open"))$("tv-keyboard").classList.add("open");    $("tv-text").focus();  });  $("tv-close").addEventListener("click",()=>$("tv-keyboard").classList.remove("open"));  $("tv-keyboard").addEventListener("submit",e=>{    e.preventDefault();    const value=$("tv-text").value;    if(value && ready){cmd("text",{text:value});$("tv-text").value="";}  });  $("tv-text").addEventListener("keydown",e=>{    if(e.key==="Enter"){e.preventDefault();$("tv-keyboard").requestSubmit();}    else if(e.key==="Escape"){$("tv-keyboard").classList.remove("open");$("screen").focus();}  });  $("full").addEventListener("click",()=>{
     if(!document.fullscreenElement)$("stage").requestFullscreen?.();
     else document.exitFullscreen?.();
   });
