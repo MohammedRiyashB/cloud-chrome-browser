@@ -3,103 +3,50 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#171b20">
-<title>Cloud Chrome</title>
+<meta name="theme-color" content="#080a08">
+<title>GeForce NOW</title>
 <style>
-:root{color-scheme:dark;--bg:#111418;--line:#303840;--text:#edf1f5;--green:#76b900}
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:Arial,Helvetica,sans-serif}
-button,input{font:inherit}button{color:inherit;border:0;cursor:pointer}
-#browser{height:100dvh;display:flex;flex-direction:column;background:#101317}
-#tabbar{height:43px;display:flex;align-items:end;gap:4px;padding:5px 8px 0;background:#171b20;overflow:hidden}
-#tabs{display:flex;align-items:end;gap:4px;min-width:0;overflow:auto}
-.tab{height:35px;min-width:92px;max-width:220px;display:flex;align-items:center;gap:8px;padding:0 12px;background:#252b32;border-radius:10px 10px 0 0;color:#c8d0d8;font-size:12px;white-space:nowrap;overflow:hidden}
-.tab.active{background:#303840;color:#fff}.tabtitle{overflow:hidden;text-overflow:ellipsis;flex:1}
-.tab .x{background:transparent;color:#aab3bc;font-size:16px;padding:0}
-#newtab{height:29px;width:30px;flex:0 0 30px;background:transparent;border-radius:8px;font-size:21px;color:#c5cdd6}
-#toolbar{min-height:54px;display:flex;align-items:center;gap:7px;padding:7px 10px;background:#303840;border-bottom:1px solid #222930}
-.navbtn{width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:transparent;color:#d9e0e7;font-size:18px}
-.navbtn:active,.navbtn:focus-visible{background:#47515b;outline:none}
-#addresswrap{height:38px;min-width:80px;flex:1;display:flex;align-items:center;gap:8px;padding:0 13px;border-radius:22px;background:#171c21;border:1px solid #3b444d}
-#lock{font-size:13px;color:#a7d58b}
-#address{height:100%;width:100%;min-width:0;background:transparent;border:0;outline:0;color:#f4f7fa;font-size:14px}
-#address::placeholder{color:#9ba6b1}
-#tools{display:flex;gap:4px;align-items:center}
-.tool{height:34px;min-width:34px;border-radius:18px;background:transparent;color:#e0e6ed;font-size:16px}
-#status{height:22px;padding:3px 12px;background:#20262d;color:#aab5bf;font-size:11px;display:flex;justify-content:space-between;gap:10px}
-#stage{position:relative;flex:1;min-height:0;background:#050607;display:flex;align-items:center;justify-content:center;overflow:hidden}
-#remoteVideo{display:block;width:100%;height:100%;object-fit:contain;background:#050607;outline:none;touch-action:none}
-#stage:fullscreen{position:fixed;inset:0;z-index:50}
-#hint{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);padding:8px 12px;border-radius:20px;background:#101820d9;color:#bec9d3;font-size:11px;pointer-events:none;opacity:.82;white-space:nowrap}
-#login{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:radial-gradient(ellipse at 75% 10%,#263b20,#101418 58%);padding:20px}
+:root{color-scheme:dark;font-family:Arial,Helvetica,sans-serif;background:#080a08;color:#f4f6f2}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080a08}
+#stage{position:fixed;inset:0;background:#080a08;display:grid;place-items:center}
+#screen{width:100%;height:100%;object-fit:contain;background:#080a08;outline:none;touch-action:none}
+#login{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:22px;background:radial-gradient(ellipse at 50% 15%,#1c2b14 0,#0c100b 46%,#080a08 100%)}
 #login.hidden{display:none}
-#panel{width:min(440px,100%);background:#1d252d;border:1px solid #3e4c58;border-radius:20px;padding:28px;box-shadow:0 24px 80px #0008}
-.brand{font-size:30px;font-weight:800;letter-spacing:-1.2px}.brand span{color:var(--green)}
-.sub{color:#b5c0ca;font-size:14px;line-height:1.55}
-#password{width:100%;height:48px;border:1px solid #52606d;border-radius:9px;background:#11171c;color:#fff;padding:0 13px;font-size:16px;outline:none}
-#connect{width:100%;height:48px;margin-top:14px;border-radius:9px;background:var(--green);color:#10150b;font-weight:800}
-#error{min-height:18px;color:#ffb2a9;font-size:12px;margin-top:10px}
-#warning{font-size:11px;color:#aab6c1;line-height:1.55;margin-top:16px;border-top:1px solid #3a4651;padding-top:12px}
-@media(max-width:640px){#toolbar{gap:3px;padding:6px}.navbtn{width:29px;flex-basis:29px}.tool{min-width:29px;font-size:14px}#tabbar{height:38px}.tab{height:31px;min-width:75px;padding:0 8px}#address{font-size:12px}.hide-mobile{display:none}}
+#panel{width:min(420px,100%);padding:30px;border:1px solid #35432b;border-radius:18px;background:#121811;box-shadow:0 24px 80px #000a}
+.logo{font-size:27px;font-weight:900;letter-spacing:-1px}.logo span{color:#76b900}
+p{color:#aeb8a8;font-size:13px;line-height:1.55;margin:12px 0 22px}
+input{width:100%;height:48px;padding:0 14px;border:1px solid #3c4937;border-radius:8px;background:#090d08;color:#fff;font-size:16px;outline:none}
+button{height:48px;width:100%;margin-top:12px;border:0;border-radius:8px;background:#76b900;color:#10150a;font-weight:800;font-size:14px;cursor:pointer}
+#error{min-height:18px;margin-top:12px;color:#ffaaa0;font-size:12px}
+#overlay{position:fixed;right:12px;top:12px;z-index:2;display:flex;gap:8px;align-items:center;opacity:.0;transition:opacity .2s}
+#stage:hover #overlay,#overlay:focus-within{opacity:1}
+#status{font-size:11px;color:#c4d1bc;background:#111a10d9;padding:8px 11px;border:1px solid #34452c;border-radius:20px}
+#full{width:38px;height:36px;margin:0;border-radius:18px;background:#1d2919;color:#fff;border:1px solid #43543a}
+@media(max-width:600px){#panel{padding:24px}.logo{font-size:24px}}
 </style>
 </head>
 <body>
-<div id="browser">
- <div id="tabbar"><div id="tabs"></div><button id="newtab" title="New tab">+</button></div>
- <div id="toolbar">
-  <button class="navbtn" id="back" title="Back">‹</button>
-  <button class="navbtn" id="forward" title="Forward">›</button>
-  <button class="navbtn" id="reload" title="Reload">↻</button>
-  <div id="addresswrap"><span id="lock">●</span><input id="address" type="text" placeholder="Search Google or enter address" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-  <div id="tools">
-   <button class="tool hide-mobile" id="zoomout" title="Zoom out">−</button>
-   <button class="tool hide-mobile" id="zoom" title="Zoom">100%</button>
-   <button class="tool hide-mobile" id="zoomin" title="Zoom in">+</button>
-   <button class="tool" id="fullscreen" title="Full screen">⛶</button>
-  </div>
- </div>
- <div id="status"><span id="state">Disconnected</span><span id="info">Remote Chromium · WebRTC</span></div>
- <main id="stage"><video id="remoteVideo" autoplay playsinline tabindex="0"></video><div id="hint">Click the page to control it · Keyboard, touch and gamepad input supported</div></main>
-</div>
-<div id="login">
+<main id="stage">
+ <video id="screen" autoplay playsinline tabindex="0"></video>
+ <div id="overlay"><span id="status">Connecting to cloud browser…</span><button id="full" title="Fullscreen">⛶</button></div>
+</main>
+<section id="login">
  <form id="panel">
-  <div class="brand">CLOUD <span>CHROME</span></div>
-  <p class="sub">Connect to your private cloud Chromium browser. Enter the password configured for this service.</p>
-  <input id="password" type="password" placeholder="Browser access password" autocomplete="current-password" required>
-  <button id="connect" type="submit">CONNECT TO CLOUD CHROME</button>
+  <div class="logo">GEFORCE <span>NOW</span></div>
+  <p>Connect to the cloud browser. GeForce NOW opens inside this page.</p>
+  <input id="password" type="password" placeholder="Access password" autocomplete="current-password" required>
+  <button id="connect" type="submit">CONNECT</button>
   <div id="error"></div>
-  <div id="warning">Remote Chromium video is delivered over WebRTC. Browser input and virtual gamepad events are forwarded to the cloud session. Performance depends on server CPU, network routing and TURN availability. This Linux browser is not certified by NVIDIA.</div>
  </form>
-</div>
+</section>
 <script>
-(() => {
- const $ = id => document.getElementById(id);
- const login = $("login"), password = $("password"), errorBox = $("error");
- const state = $("state"), info = $("info"), address = $("address");
- const video = $("remoteVideo"), stage = $("stage"), tabsHolder = $("tabs");
- let socket = null, peer = null, stream = null, authenticated = false;
- let tabs = [], lastGamepad = 0, lastPointer = 0;
-
- function setStatus(value){state.textContent=value;}
- function send(value){if(socket && socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify(value));}
- function command(name,extra){send(Object.assign({type:"command",command:name},extra||{}));}
- function showError(value){errorBox.textContent=value||"";}
- function drawTabs(items){
-  tabs=items||[];tabsHolder.innerHTML="";
-  tabs.forEach(tab=>{
-   const button=document.createElement("button");button.className="tab"+(tab.active?" active":"");
-   const title=document.createElement("span");title.className="tabtitle";title.textContent=tab.title||"New tab";
-   const close=document.createElement("span");close.className="x";close.textContent="×";
-   close.addEventListener("click",event=>{
-    event.stopPropagation();
-    if(tab.active)command("closetab");
-    else{command("switchtab",{index:tab.index});setTimeout(()=>command("closetab"),150);}
-   });
-   button.append(title,close);button.addEventListener("click",()=>command("switchtab",{index:tab.index}));
-   tabsHolder.appendChild(button);
-  });
- }
- function updateAddress(value){if(document.activeElement!==address)address.value=value||"";}
- async function waitForIce(pc){
+(()=>{
+ const $=id=>document.getElementById(id), video=$("screen"), login=$("login");
+ let socket=null,peer=null,authenticated=false,lastPad=0,lastMove=0;
+ const status=v=>$("status").textContent=v;
+ const send=v=>{if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify(v));};
+ const command=(name,extra={})=>send(Object.assign({type:"command",command:name},extra));
+ async function waitIce(pc){
   if(pc.iceGatheringState==="complete")return;
   await new Promise(resolve=>{
    const timer=setTimeout(resolve,10000);
@@ -108,118 +55,57 @@ button,input{font:inherit}button{color:inherit;border:0;cursor:pointer}
    });
   });
  }
- async function startPeer(config){
-  peer=new RTCPeerConnection({iceServers:config.iceServers||[]});
+ async function startPeer(data){
+  peer=new RTCPeerConnection({iceServers:data.iceServers||[]});
   peer.addTransceiver("video",{direction:"recvonly"});
   peer.addTransceiver("audio",{direction:"recvonly"});
-  stream=new MediaStream();
-  peer.ontrack=event=>{
-   if(!stream.getTracks().some(track=>track.id===event.track.id))stream.addTrack(event.track);
-   video.srcObject=stream;video.play().catch(()=>{});
-  };
-  peer.onconnectionstatechange=()=>{
-   setStatus("WebRTC "+peer.connectionState);
-   if(peer.connectionState==="failed")info.textContent="Connection failed · TURN relay may be required";
-  };
-  peer.oniceconnectionstatechange=()=>{
-   if(["connected","completed"].includes(peer.iceConnectionState))info.textContent="Remote Chromium connected";
-  };
-  const offer=await peer.createOffer();
-  await peer.setLocalDescription(offer);
-  await waitForIce(peer);
+  const stream=new MediaStream();
+  peer.ontrack=e=>{if(!stream.getTracks().some(t=>t.id===e.track.id))stream.addTrack(e.track);video.srcObject=stream;video.play().catch(()=>{});};
+  peer.onconnectionstatechange=()=>status("Cloud browser · "+peer.connectionState);
+  const offer=await peer.createOffer();await peer.setLocalDescription(offer);await waitIce(peer);
   send({type:"offer",sdp:peer.localDescription.sdp});
  }
- function onMessage(message){
-  if(message.type==="error"){showError(message.message||"Connection failed.");setStatus("Connection error");return;}
-  if(message.type==="authenticated"){
-   authenticated=true;login.classList.add("hidden");drawTabs(message.tabs);
-   updateAddress((message.tabs||[]).find(tab=>tab.active)?.url||"");
-   const size=message.resolution||{};
-   info.textContent="Chromium "+(size.width||1280)+"×"+(size.height||720)+" · "+(message.fps||12)+" FPS target · Audio "+(message.audio?"on":"off");
-   if(!message.turnConfigured)info.textContent+=" · TURN not configured";
-   startPeer(message).catch(err=>showError("WebRTC setup failed: "+err.message));
-   return;
-  }
-  if(message.type==="answer"&&peer){peer.setRemoteDescription({type:message.descriptionType||"answer",sdp:message.sdp}).catch(err=>showError("WebRTC answer failed: "+err.message));return;}
-  if(message.type==="tabs"){drawTabs(message.tabs);updateAddress(message.url);return;}
-  if(message.type==="command-result"&&message.error)showError(message.error);
- }
- function disconnect(){
-  authenticated=false;if(peer){peer.close();peer=null;}
-  if(socket){try{socket.close();}catch(e){}socket=null;}
-  video.srcObject=null;stream=null;login.classList.remove("hidden");setStatus("Disconnected");
- }
  function connect(secret){
-  showError("");setStatus("Connecting…");
+  $("error").textContent="";status("Connecting…");
   const protocol=location.protocol==="https:"?"wss:":"ws:";
   socket=new WebSocket(protocol+"//"+location.host+"/ws");
   socket.onopen=()=>send({type:"auth",password:secret});
-  socket.onmessage=event=>{try{onMessage(JSON.parse(event.data));}catch(e){}};
-  socket.onerror=()=>showError("WebSocket connection failed. Check the deployment.");
-  socket.onclose=()=>{if(authenticated)disconnect();};
+  socket.onmessage=async e=>{
+   let m;try{m=JSON.parse(e.data)}catch(_){return}
+   if(m.type==="error"){$("error").textContent=m.message||"Connection failed";status("Connection error");return}
+   if(m.type==="authenticated"){
+    authenticated=true;login.classList.add("hidden");status("Opening GeForce NOW…");
+    try{await startPeer(m)}catch(err){$("error").textContent="Stream setup failed: "+err.message}
+   }
+   if(m.type==="answer"&&peer)peer.setRemoteDescription({type:m.descriptionType||"answer",sdp:m.sdp}).catch(()=>{});
+  };
+  socket.onerror=()=>{$("error").textContent="Cloud connection failed. Check the Render deployment.";};
+  socket.onclose=()=>{authenticated=false;status("Disconnected");};
  }
- $("panel").addEventListener("submit",event=>{
-  event.preventDefault();const secret=password.value;if(!secret)return;
-  sessionStorage.setItem("cloudChromePassword",secret);
+ $("panel").addEventListener("submit",e=>{
+  e.preventDefault();const secret=$("password").value;if(!secret)return;
   $("connect").disabled=true;$("connect").textContent="CONNECTING…";connect(secret);
-  setTimeout(()=>{$("connect").disabled=false;$("connect").textContent="CONNECT TO CLOUD CHROME";},2500);
+  setTimeout(()=>{$("connect").disabled=false;$("connect").textContent="CONNECT";},3000);
  });
- const remembered=sessionStorage.getItem("cloudChromePassword");
- if(remembered){password.value=remembered;connect(remembered);}
- $("back").addEventListener("click",()=>command("back"));
- $("forward").addEventListener("click",()=>command("forward"));
- $("reload").addEventListener("click",()=>command("reload"));
- $("newtab").addEventListener("click",()=>command("newtab"));
- address.addEventListener("keydown",event=>{
-  if(event.key==="Enter"){event.preventDefault();command("navigate",{url:address.value});address.blur();}
- });
- address.addEventListener("focus",()=>address.select());
- $("fullscreen").addEventListener("click",async()=>{
-  try{if(!document.fullscreenElement)await stage.requestFullscreen();else await document.exitFullscreen();}catch(e){}
- });
- $("zoomout").addEventListener("click",()=>command("zoom",{delta:-0.1}));
- $("zoomin").addEventListener("click",()=>command("zoom",{delta:0.1}));
- $("zoom").addEventListener("click",()=>command("zoom",{delta:1}));
- function point(event){
-  const rect=video.getBoundingClientRect();
-  return{x:Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),y:Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height))};
+ $("full").addEventListener("click",async()=>{try{if(!document.fullscreenElement)await $("stage").requestFullscreen();else await document.exitFullscreen()}catch(_){}});
+ function coords(e){const r=video.getBoundingClientRect();return{x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};}
+ video.addEventListener("pointerdown",e=>{e.preventDefault();video.focus();const p=coords(e);command("pointer",{action:"down",x:p.x,y:p.y,button:e.button});});
+ video.addEventListener("pointerup",e=>{e.preventDefault();const p=coords(e);command("pointer",{action:"up",x:p.x,y:p.y,button:e.button});});
+ video.addEventListener("pointermove",e=>{const n=performance.now();if(n-lastMove<35)return;lastMove=n;const p=coords(e);command("pointer",{action:"move",x:p.x,y:p.y});});
+ video.addEventListener("wheel",e=>{e.preventDefault();const p=coords(e);command("pointer",{action:"wheel",x:p.x,y:p.y,deltaX:e.deltaX,deltaY:e.deltaY});},{passive:false});
+ video.addEventListener("contextmenu",e=>e.preventDefault());
+ function key(e,phase){
+  if(!authenticated)return;
+  if(phase==="down"&&["Tab","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Backspace"," "].includes(e.key))e.preventDefault();
+  command(phase==="down"?"keydown":"keyup",{key:e.key===" "?"Space":e.key});
  }
- video.addEventListener("pointerdown",event=>{
-  event.preventDefault();video.focus();const p=point(event);
-  command("pointer",{action:"down",x:p.x,y:p.y,button:event.button});
- });
- video.addEventListener("pointerup",event=>{
-  event.preventDefault();const p=point(event);
-  command("pointer",{action:"up",x:p.x,y:p.y,button:event.button});
- });
- video.addEventListener("pointermove",event=>{
-  const now=performance.now();if(now-lastPointer<35)return;lastPointer=now;
-  const p=point(event);command("pointer",{action:"move",x:p.x,y:p.y});
- });
- video.addEventListener("wheel",event=>{
-  event.preventDefault();const p=point(event);
-  command("pointer",{action:"wheel",x:p.x,y:p.y,deltaX:event.deltaX,deltaY:event.deltaY});
- },{passive:false});
- video.addEventListener("contextmenu",event=>event.preventDefault());
- stage.addEventListener("dblclick",()=>$("fullscreen").click());
- function forwardKey(event,phase){
-  if(event.target===address||event.target===password||!authenticated)return;
-  if(event.key==="F11"&&phase==="down"){event.preventDefault();$("fullscreen").click();return;}
-  if(phase==="down"&&["Tab","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Backspace"," "].includes(event.key))event.preventDefault();
-  const key=event.key===" "?"Space":event.key;
-  command(phase==="down"?"keydown":"keyup",{key});
- }
- document.addEventListener("keydown",event=>forwardKey(event,"down"),true);
- document.addEventListener("keyup",event=>forwardKey(event,"up"),true);
+ document.addEventListener("keydown",e=>key(e,"down"),true);
+ document.addEventListener("keyup",e=>key(e,"up"),true);
  setInterval(()=>{
   if(!authenticated||!navigator.getGamepads)return;
-  const now=performance.now();if(now-lastGamepad<50)return;lastGamepad=now;
-  const pad=Array.from(navigator.getGamepads()||[]).find(item=>item&&item.connected);
-  if(!pad)return;
-  command("gamepad",{
-   connected:true,axes:Array.from(pad.axes||[]),
-   buttons:Array.from(pad.buttons||[]).map(button=>typeof button==="number"?button:button.value)
-  });
+  const n=performance.now();if(n-lastPad<50)return;lastPad=n;
+  const pad=Array.from(navigator.getGamepads()||[]).find(p=>p&&p.connected);if(!pad)return;
+  command("gamepad",{connected:true,axes:Array.from(pad.axes||[]),buttons:Array.from(pad.buttons||[]).map(b=>typeof b==="number"?b:b.value)});
  },50);
  window.addEventListener("beforeunload",()=>{send({type:"close"});if(peer)peer.close();});
 })();
