@@ -369,6 +369,23 @@ class BrowserSession:
                         await self.current.goto("about:blank", wait_until="commit", timeout=5000)
                     except Exception as fallback_exc:
                         print("[browser] blank-page fallback failed:", str(fallback_exc)[:180], flush=True)
+                # Force the actual Chromium OS window into fullscreen as well as
+                # using --kiosk. This covers TV/Linux builds that ignore the
+                # startup fullscreen flags when Chromium is launched by Playwright.
+                try:
+                    browser_cdp = await self.browser.new_browser_cdp_session()
+                    try:
+                        window_info = await browser_cdp.send("Browser.getWindowForTarget")
+                        await browser_cdp.send("Browser.setWindowBounds", {
+                            "windowId": window_info["windowId"],
+                            "bounds": {"windowState": "fullscreen"}
+                        })
+                    finally:
+                        await browser_cdp.detach()
+                    await self.current.bring_to_front()
+                    print("[browser] fullscreen kiosk window enforced", flush=True)
+                except Exception as fullscreen_exc:
+                    print("[browser] CDP fullscreen fallback unavailable:", str(fullscreen_exc)[:180], flush=True)
                 await self._log_browser_capabilities(self.current)
                 self.started = True
 
