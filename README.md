@@ -5,7 +5,8 @@ Cloud Chrome runs Chromium in Google Colab or Kaggle and displays it on a Smart 
 ## Streaming pipeline
 
 - Chromium runs under Xvfb in the notebook runtime.
-- Preferred H.264 path captures the Xvfb display directly with FFmpeg `x11grab`; it avoids a per-frame JPEG encode/decode cycle. If that device path is unavailable, the agent uses CDP JPEG capture.
+- Default H.264 path captures only the GeForce NOW page through Playwright/CDP, then feeds those frames to the T4 NVENC encoder. Chromium tabs, address bars and other desktop UI are excluded from the TV stream.
+- Full X11 desktop capture is optional for diagnostics only: set `CAPTURE_MODE=display`.
 - When the TV supports H.264 Media Source Extensions and the notebook T4 encoder passes a live probe, the agent uses NVIDIA H.264 NVENC and fragmented MP4.
 - AAC audio is included when PulseAudio capture is available and the TV supports the combined MP4 codec.
 - Unsupported TV/browser or unavailable NVENC automatically uses the compatibility JPEG stream.
