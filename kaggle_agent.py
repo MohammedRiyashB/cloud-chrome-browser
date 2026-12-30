@@ -10,8 +10,15 @@ import server
 from server import session
 from nvenc_stream import NvencEncoder, nvenc_available
 
-RENDER_URL = os.environ["RENDER_URL"].rstrip("/")
-RELAY_SECRET = os.environ["RELAY_SECRET"]
+RENDER_URL = os.getenv("RENDER_URL", "").strip().rstrip("/")
+RELAY_SECRET = os.getenv("RELAY_SECRET", "").strip()
+
+if not RENDER_URL:
+    raise RuntimeError("Missing RENDER_URL. Set it to https://cloud-chrome-browser.onrender.com.")
+if not RENDER_URL.startswith(("https://", "http://")):
+    raise RuntimeError("RENDER_URL must start with https:// or http://.")
+if not RELAY_SECRET:
+    raise RuntimeError("Missing RELAY_SECRET. Set the shared secret from Render; do not print it.")
 
 
 SEND_LOCK = asyncio.Lock()
