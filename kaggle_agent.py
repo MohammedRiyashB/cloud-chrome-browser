@@ -1,12 +1,10 @@
 import asyncio, json, os, random, time
 import websockets
-from server import session, WIDTH, HEIGHT, FPS, QUALITY
+import server
+from server import session
 
 RENDER_URL = os.environ["RENDER_URL"].rstrip("/")
 RELAY_SECRET = os.environ["RELAY_SECRET"]
-AGENT_FPS = max(2, min(8, int(os.getenv("AGENT_FPS", "5"))))
-AGENT_WIDTH = max(640, min(1280, int(os.getenv("AGENT_WIDTH", "960"))))
-AGENT_HEIGHT = max(360, min(720, int(os.getenv("AGENT_HEIGHT", "540"))))
 
 async def run_session(ws):
     await ws.send(json.dumps({"type":"agent-ready"}))
@@ -23,11 +21,11 @@ async def run_session(ws):
             page = session.page
             if page and not page.is_closed():
                 try:
-                    frame = await page.screenshot(type="jpeg", quality=QUALITY, animations="disabled", timeout=7000)
+                    frame = await page.screenshot(type="jpeg", quality=server.QUALITY, animations="disabled", timeout=7000)
                     await ws.send(frame)
                 except Exception as exc:
                     await ws.send(json.dumps({"type":"status","message":"Frame capture: "+str(exc)[:120]}))
-            await asyncio.sleep(1.0/AGENT_FPS)
+            await asyncio.sleep(1.0/max(2, min(20, server.FPS)))
     frame_task = None
     try:
         async for raw in ws:
@@ -37,6 +35,8 @@ async def run_session(ws):
             kind = msg.get("type")
             if kind == "start" and not started:
                 try:
+                    profile = server.configure_stream_profile(msg.get("profile", "1080p"))
+                    print("Selected stream profile:", profile, flush=True)
                     await session.start()
                     page = session.page
                     await page.goto("https://play.geforcenow.com/mall/", wait_until="domcontentloaded", timeout=45000)
