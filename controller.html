@@ -94,7 +94,7 @@ button{font:inherit;cursor:pointer}
   const $ = id => document.getElementById(id);
   const buttons = Array(17).fill(0);
   const axes = [0,0,0,0];
-  let ws = null, linked = false, dirty = false, raf = 0, pingAt = 0, lastSent = 0;
+  let ws = null, linked = false, dirty = false, raf = 0, pingAt = 0, sequence = 0;
   let savedPin = "", manualDisconnect = false, retryTimer = 0, retryDelay = 1000;
   let dpadPointer = null;
   const stickResetters = [];
@@ -110,10 +110,10 @@ button{font:inherit;cursor:pointer}
   function flush(){
     raf = 0;
     if(!linked || !dirty) return;
+    dirty = false;
     const now = performance.now();
-    if(now - lastSent < 16){ raf = requestAnimationFrame(flush); return; }
-    dirty = false; lastSent = now;
-    send({type:"gamepad",axes:axes,buttons:buttons});
+    const seq = ++sequence;
+    send({type:"gamepad",axes:axes,buttons:buttons,seq,client_ts:now,ack:seq%12===0});
   }
   function setButton(index,on){
     const value = on ? 1 : 0;
@@ -212,10 +212,13 @@ button{font:inherit;cursor:pointer}
       if(ws!==socket)return;
       let m;try{m=JSON.parse(e.data)}catch(_){return;}
       if(m.type==="connected"){
-        linked=true;retryDelay=1000;$("pair-screen").classList.add("hide");$("controller-stage").classList.add("live");
+        linked=true;sequence=0;retryDelay=1000;$("pair-screen").classList.add("hide");$("controller-stage").classList.add("live");
         status("PHONE GAMEPAD · CONNECTED");markChanged();
+      }else if(m.type==="gamepad-ack" && Number.isFinite(Number(m.client_ts))){
+        const ms=Math.max(0,Math.round(performance.now()-Number(m.client_ts)));
+        status("INPUT RTT · "+ms+" ms");
       }else if(m.type==="pong" && pingAt){
-        const ms=Math.max(0,Math.round(performance.now()-pingAt));status("RELAY RTT · "+ms+" ms");pingAt=0;
+        const ms=Math.max(0,Math.round(performance.now()-pingAt));status("RENDER RTT · "+ms+" ms");pingAt=0;
       }else if(m.type==="error"){
         $("pair-error").textContent=m.message||"Could not connect.";
         $("pair-connect").disabled=false;$("pair-connect").textContent="TRY AGAIN";
