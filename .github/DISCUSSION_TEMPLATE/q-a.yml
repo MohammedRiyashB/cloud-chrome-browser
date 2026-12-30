@@ -23,7 +23,7 @@ body:
     id: version
     attributes:
       label: Project version
-      placeholder: v2027.1.10
+      placeholder: v2027.1.11
     validations:
       required: true
   - type: textarea
