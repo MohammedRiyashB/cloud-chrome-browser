@@ -19,23 +19,28 @@ from playwright.async_api import async_playwright
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PASSWORD = os.getenv("BROWSER_PASSWORD", "")
 # Conservative defaults for Render's 512 MB instance. All can be raised via env vars.
-WIDTH = max(640, min(3840, int(os.getenv("BROWSER_WIDTH", "960"))))
-HEIGHT = max(360, min(2160, int(os.getenv("BROWSER_HEIGHT", "540"))))
-FPS = max(4, min(20, int(os.getenv("STREAM_FPS", "6"))))
-QUALITY = max(30, min(85, int(os.getenv("STREAM_JPEG_QUALITY", "42"))))
+WIDTH = max(640, min(3840, int(os.getenv("BROWSER_WIDTH", "1920"))))
+HEIGHT = max(360, min(2160, int(os.getenv("BROWSER_HEIGHT", "1080"))))
+FPS = max(5, min(120, int(os.getenv("STREAM_FPS", "60"))))
+QUALITY = max(35, min(90, int(os.getenv("STREAM_JPEG_QUALITY", "68"))))
 
+# FPS values are capture targets. Chromium emits compositor frames when it can;
+# Kaggle CPU, network throughput and TV decoding determine delivered FPS.
 STREAM_PROFILES = {
-    "720p":  (1280, 720, 16, 62),
-    "1080p": (1920, 1080, 12, 64),
-    "1440p": (2560, 1440, 9, 58),
-    "4k":    (3840, 2160, 5, 48),
+    "720p60":   (1280, 720, 60, 72),
+    "720p120":  (1280, 720, 120, 60),
+    "1080p30":  (1920, 1080, 30, 76),
+    "1080p60":  (1920, 1080, 60, 68),
+    "1080p120": (1920, 1080, 120, 56),
+    "1440p60":  (2560, 1440, 60, 60),
+    "4k30":     (3840, 2160, 30, 50),
 }
 
 def configure_stream_profile(name):
     global WIDTH, HEIGHT, FPS, QUALITY
-    profile = str(name or "1080p").lower()
+    profile = str(name or "1080p60").lower()
     if profile not in STREAM_PROFILES:
-        profile = "1080p"
+        profile = "1080p60"
     WIDTH, HEIGHT, FPS, QUALITY = STREAM_PROFILES[profile]
     return {"profile": profile, "width": WIDTH, "height": HEIGHT, "fps": FPS, "quality": QUALITY}
 ENABLE_AUDIO = os.getenv("ENABLE_AUDIO", "0").strip().lower() in ("1", "true", "yes", "on")
@@ -129,6 +134,11 @@ class BrowserSession:
         self.display_process = None
         self.navigation_started = False
         self.navigation_task = None
+        self.stream_cdp = None
+        self.stream_page = None
+        self.stream_queue = None
+        self.touch_cdp = None
+        self.touch_page = None
 
     async def start(self):
         async with self.lock:
@@ -204,6 +214,7 @@ class BrowserSession:
             self.current = await self.context.new_page()
             await self.current.goto("https://duckduckgo.com/", wait_until="domcontentloaded", timeout=30000)
             self.started = True
+            await self.start_screencast()
 
     def _page_opened(self,page):
         self.current = page
@@ -216,6 +227,73 @@ class BrowserSession:
             self.current = self.context.pages[-1]
             return self.current
         return None
+
+    async def start_screencast(self):
+        page = self.page
+        if not page or page.is_closed() or not self.context:
+            return False
+        if self.stream_cdp is not None and self.stream_page is page:
+            return True
+        await self.stop_screencast()
+        cdp = await self.context.new_cdp_session(page)
+        queue = asyncio.Queue(maxsize=1)
+        loop = asyncio.get_running_loop()
+
+        def on_frame(event):
+            # Keep only the newest frame; never build a seconds-long backlog.
+            if queue.full():
+                try:
+                    queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    pass
+            try:
+                queue.put_nowait(event.get("data", ""))
+            except asyncio.QueueFull:
+                pass
+
+            async def acknowledge():
+                try:
+                    await cdp.send("Page.screencastFrameAck", {"sessionId": event["sessionId"]})
+                except Exception:
+                    pass
+
+            loop.create_task(acknowledge())
+
+        cdp.on("Page.screencastFrame", on_frame)
+        self.stream_cdp = cdp
+        self.stream_page = page
+        self.stream_queue = queue
+        await cdp.send("Page.enable")
+        # A 120 FPS target is experimental; virtual displays may top out near 60.
+        every_nth = max(1, round(60 / max(1, FPS)))
+        await cdp.send("Page.startScreencast", {
+            "format": "jpeg",
+            "quality": QUALITY,
+            "maxWidth": WIDTH,
+            "maxHeight": HEIGHT,
+            "everyNthFrame": every_nth,
+        })
+        return True
+
+    async def next_screencast_frame(self):
+        if self.stream_queue is None:
+            return None
+        return await self.stream_queue.get()
+
+    async def stop_screencast(self):
+        cdp = self.stream_cdp
+        self.stream_cdp = None
+        self.stream_page = None
+        self.stream_queue = None
+        if cdp is not None:
+            try:
+                await cdp.send("Page.stopScreencast")
+            except Exception:
+                pass
+            try:
+                await cdp.detach()
+            except Exception:
+                pass
 
     async def tabs(self):
         result = []
@@ -276,6 +354,49 @@ class BrowserSession:
                     self.current = remaining[min(index,len(remaining)-1)]
                 else:
                     await page.goto("about:blank")
+            elif kind == "touch":
+                x = max(0, min(WIDTH - 1, float(message.get("x", 0)) * WIDTH))
+                y = max(0, min(HEIGHT - 1, float(message.get("y", 0)) * HEIGHT))
+                action = str(message.get("action", ""))
+                if action == "start":
+                    if self.touch_cdp is not None:
+                        try:
+                            await self.touch_cdp.send("Input.dispatchTouchEvent", {
+                                "type": "touchCancel", "touchPoints": []
+                            })
+                            await self.touch_cdp.detach()
+                        except Exception:
+                            pass
+                    self.touch_cdp = await self.context.new_cdp_session(page)
+                    self.touch_page = page
+                    await self.touch_cdp.send("Emulation.setTouchEmulationEnabled", {
+                        "enabled": True, "maxTouchPoints": 1
+                    })
+                    await self.touch_cdp.send("Input.dispatchTouchEvent", {
+                        "type": "touchStart",
+                        "touchPoints": [{"x": x, "y": y, "id": 1, "force": 1}]
+                    })
+                elif action == "move" and self.touch_cdp is not None and self.touch_page is page:
+                    await self.touch_cdp.send("Input.dispatchTouchEvent", {
+                        "type": "touchMove",
+                        "touchPoints": [{"x": x, "y": y, "id": 1, "force": 1}]
+                    })
+                elif action in ("end", "cancel") and self.touch_cdp is not None:
+                    try:
+                        await self.touch_cdp.send("Input.dispatchTouchEvent", {
+                            "type": "touchEnd" if action == "end" else "touchCancel",
+                            "touchPoints": []
+                        })
+                        await self.touch_cdp.send("Emulation.setTouchEmulationEnabled", {
+                            "enabled": False
+                        })
+                    finally:
+                        try:
+                            await self.touch_cdp.detach()
+                        except Exception:
+                            pass
+                        self.touch_cdp = None
+                        self.touch_page = None
             elif kind == "pointer":
                 x = max(0,min(WIDTH-1,float(message.get("x",0))*WIDTH))
                 y = max(0,min(HEIGHT-1,float(message.get("y",0))*HEIGHT))
@@ -330,11 +451,24 @@ class BrowserSession:
                 return {"ok":False,"error":"Unknown browser command."}
         except Exception as exc:
             return {"ok":False,"error":str(exc)[:180]}
+        if self.stream_page is not self.page:
+            await self.start_screencast()
         return {"ok":True,"tabs":await self.tabs(),"url":self.page.url if self.page else ""}
 
     async def close(self):
         if self.navigation_task and not self.navigation_task.done():
             self.navigation_task.cancel()
+        await self.stop_screencast()
+        if self.touch_cdp is not None:
+            try:
+                await self.touch_cdp.send("Input.dispatchTouchEvent", {
+                    "type": "touchCancel", "touchPoints": []
+                })
+                await self.touch_cdp.detach()
+            except Exception:
+                pass
+            self.touch_cdp = None
+            self.touch_page = None
         async with self.lock:
             try:
                 if self.browser:
@@ -434,7 +568,9 @@ async def health():
         "chromium_available":bool(shutil.which("chromium") or shutil.which("chromium-browser")),
         "browser_started":session.started,
         "turn_configured":bool(TURN_URL and TURN_USER and TURN_SECRET),
-        "stream":"WebRTC"
+        "stream":"CDP screencast over WebSocket JPEG",
+        "fps_target":FPS,
+        "resolution":{"width":WIDTH,"height":HEIGHT}
     })
 
 @app.websocket("/ws")
