@@ -1,6 +1,6 @@
 # Cloud Chrome
 
-Cloud Chrome runs Chromium in a Kaggle notebook and streams the browser to a TV through a Render WebSocket relay.
+Cloud Chrome runs Chromium in a Google Colab or Kaggle notebook and streams the browser to a TV through a Render WebSocket relay. GeForce NOW is the default startup page.
 
 ## Architecture
 
@@ -51,6 +51,12 @@ Set `RENDER_URL` to the Render service URL and `RELAY_SECRET` to the same secret
 
 The virtual gamepad is software-emulated. Some sites require a physical USB/Bluetooth controller or native browser/OS APIs and may not accept it.
 
-## Compatibility and limits
+## GPU and GeForce NOW compatibility
 
-This is a remote Chromium browser, not a native TV browser or a gaming PC. DRM/CDM, hardware decoding, GPU features and some protected streaming services may not work in Kaggle. Kaggle sessions are temporary, and free cloud services have resource and sleep limits. Start with 720p60 or 1080p60 and increase the profile only while the measured stream remains stable.
+The notebook does not gain extra RAM or GPU power from a browser flag. The code checks for an NVIDIA GPU or a DRM render device and logs the detected renderer and browser media codecs. In Colab, select **Runtime > Change runtime type > T4 GPU** when available, then confirm that `nvidia-smi` detects it. GPU availability depends on the account's current Colab quota.
+
+When no GPU device is exposed, Chromium uses the CPU-based SwiftShader renderer. It can be adequate for ordinary browsing but is not equivalent to a gaming GPU and cannot guarantee game-stream decoding or smooth 3D rendering. The optional `ALLOW_UNSAFE_SWIFTSHADER=1` setting opts into Chromium's explicitly unsafe software-WebGL mode; leave it off for normal browsing unless you understand the security trade-off.
+
+NVIDIA's current requirements list browser playback for Chrome on Windows, macOS and ChromeOS. Its Linux section specifies the native app and a compatible GPU/video-codec stack, not a Linux Chrome browser. Therefore GeForce NOW inside a Colab Linux browser is experimental and may reach the game menu but still show a black game stream. RAM tuning cannot fix missing hardware video decoding or unsupported client platforms.
+
+Start with 720p60 for notebook-based streaming. These are capture targets, not guaranteed delivered FPS. Colab sessions and free cloud services are temporary and resource-limited.
