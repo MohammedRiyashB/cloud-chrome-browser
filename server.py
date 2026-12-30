@@ -28,6 +28,7 @@ QUALITY = max(35, min(90, int(os.getenv("STREAM_JPEG_QUALITY", "70"))))
 # FPS values are capture targets. Chromium emits compositor frames when it can;
 # Kaggle CPU, network throughput and TV decoding determine delivered FPS.
 STREAM_PROFILES = {
+    "720p30":   (1280, 720, 30, 55),
     "720p60":   (1280, 720, 60, 72),
     "720p120":  (1280, 720, 120, 60),
     "1080p30":  (1920, 1080, 30, 76),

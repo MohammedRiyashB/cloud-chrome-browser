@@ -19,6 +19,8 @@ viewer_send_lock = asyncio.Lock()
 agent_ready = asyncio.Event()
 agent_last_seen = 0.0
 AGENT_STALE_SECONDS = max(15, int(os.getenv("AGENT_STALE_SECONDS", "30")))
+# 128 x 16 KiB chunks ~= 2 MiB; absorb short TV/network scheduling stalls.
+MSE_FRAME_QUEUE_SIZE = 128
 pin_attempts = {}
 browser_login_attempts = {}
 
@@ -126,7 +128,7 @@ async def agent_socket(ws: WebSocket):
     await ws.accept()
     forward_task = None
     registered = False
-    frame_queue = asyncio.Queue(maxsize=8)
+    frame_queue = asyncio.Queue(maxsize=MSE_FRAME_QUEUE_SIZE)
     stream_mode = "jpeg"
     blocked_viewer = None
 
@@ -209,6 +211,7 @@ async def agent_socket(ws: WebSocket):
         while True:
             message = await ws.receive()
             if message.get("type") == "websocket.disconnect":
+                print("[relay] agent websocket closed: code", message.get("code"), "reason:", str(message.get("reason") or "")[:120], flush=True)
                 break
             agent_last_seen = time.monotonic()
 
@@ -231,7 +234,7 @@ async def agent_socket(ws: WebSocket):
                                 frame_queue.get_nowait()
                             except asyncio.QueueEmpty:
                                 break
-                        print("[relay] MSE queue full; restarting slow TV viewer", flush=True)
+                        print("[relay] MSE queue full (", frame_queue.qsize(), "chunks); restarting slow TV viewer", flush=True)
                         asyncio.create_task(close_slow_viewer(current_viewer))
                 else:
                     # JPEG frames are independent: retain only the newest frame.
@@ -257,7 +260,9 @@ async def agent_socket(ws: WebSocket):
                     if viewer is not blocked_viewer:
                         blocked_viewer = None
                     stream_mode = "mse" if payload.get("mode") == "mse" else "jpeg"
-                    print("[relay] stream configured:", stream_mode, flush=True)
+                    print("[relay] stream configured:", stream_mode,
+                          "capture:", payload.get("capture", "unknown"),
+                          "bitrate:", payload.get("bitrate", "unknown"), flush=True)
                     while not frame_queue.empty():
                         try:
                             frame_queue.get_nowait()
@@ -377,7 +382,7 @@ async def client_socket(ws: WebSocket):
         print("[viewer] TV client authenticated; preparing browser session", flush=True)
         profile = str(auth.get("profile", "720p60")).lower()
         allowed_profiles = (
-            "720p60", "720p120", "1080p30", "1080p60",
+            "720p30", "720p60", "720p120", "1080p30", "1080p60",
             "1080p120", "1440p60", "4k30"
         )
         if profile not in allowed_profiles:

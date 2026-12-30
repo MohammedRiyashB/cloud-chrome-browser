@@ -105,6 +105,18 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn("TV stream could not keep up; reconnect", source)
         self.assertNotIn('await frame_queue.put(message["bytes"])', source)
 
+    def test_mse_backpressure_falls_back_to_tv_safe_jpeg_profile(self):
+        relay = (ROOT / "relay_server.py").read_text(encoding="utf-8")
+        login = (ROOT / "login.html").read_text(encoding="utf-8")
+        server = (ROOT / "server.py").read_text(encoding="utf-8")
+        self.assertIn("MSE_FRAME_QUEUE_SIZE = 128", relay)
+        self.assertIn("asyncio.Queue(maxsize=MSE_FRAME_QUEUE_SIZE)", relay)
+        self.assertIn('const wasMse = streamMode === "mse";', login)
+        self.assertIn("event.code === 1013 && !forceJpeg", login)
+        self.assertIn('$("profile").value = "720p30";', login)
+        self.assertIn('"720p30":   (1280, 720, 30, 55)', server)
+        self.assertIn('"720p30", "720p60"', relay)
+
     def test_relay_rejection_stops_duplicate_agent_retry_loop(self):
         source = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
         self.assertIn('if ack.get("type") == "agent-error":', source)

@@ -139,6 +139,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     <label for="profile">STREAM PROFILE</label>
     <select id="profile">
       <option value="720p60" selected>720p · 60 FPS — Balanced</option>
+      <option value="720p30">720p · 30 FPS — TV compatibility</option>
       <option value="1080p60">1080p · 60 FPS — High quality</option>
       <option value="720p120">720p · 120 FPS — Experimental</option>
       <option value="1080p120">1080p · 120 FPS — Very high load</option>
@@ -167,12 +168,31 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   let lastMove = 0, touchPointer = null, controllerLinked = false;
   let frameCount = 0, fpsStart = performance.now();
   let streamMode = "jpeg", mediaSource = null, sourceBuffer = null, forceJpeg = false;
-  let mseQueue = [], mseQueuedBytes = 0;
+  let mseQueue = [], mseQueuedBytes = 0, mseFallbackTimer = null, mseFrameSeen = false;
   const H264_MIME = 'video/mp4; codecs="avc1.4D002A"';
   const H264_AAC_MIME = 'video/mp4; codecs="avc1.4D002A,mp4a.40.2"';
   const canMse = !!(window.MediaSource && MediaSource.isTypeSupported(H264_MIME));
   const canMseAudio = !!(canMse && MediaSource.isTypeSupported(H264_AAC_MIME));
   const status = value => $("status").textContent = value;
+  function clearMseFallbackTimer() {
+    if (mseFallbackTimer) clearTimeout(mseFallbackTimer);
+    mseFallbackTimer = null;
+  }
+  function markMseHealthy() {
+    mseFrameSeen = true;
+    clearMseFallbackTimer();
+  }
+  function switchToJpeg(reason) {
+    if (forceJpeg) return;
+    forceJpeg = true;
+    clearMseFallbackTimer();
+    $("profile").value = "720p30";
+    $("error").textContent = reason + " Switching to JPEG compatibility mode…";
+    status("MSE UNAVAILABLE · SWITCHING TO JPEG");
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+      try { ws.close(1013, "MSE playback fallback"); } catch (_) {}
+    }
+  }
   $("controller-url").textContent = location.origin + "/controller";
   const send = value => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(value)); };
   const cmd = (command, extra = {}) => send({type:"command", command, ...extra});
@@ -189,6 +209,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     if (!wasReady) activeScreen().focus({preventScroll:true});
   }
   function cleanMedia() {
+    clearMseFallbackTimer();
+    mseFrameSeen = false;
     if (mediaSource && mediaSource.readyState === "open") {
       try { mediaSource.endOfStream(); } catch (_) {}
     }
@@ -216,15 +238,14 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
         sourceBuffer.appendBuffer(next);
       }
     } catch (error) {
-      status("VIDEO BUFFER ERROR · " + String(error.message || error).slice(0,80));
+      switchToJpeg("TV video buffer error: " + String(error.message || error).slice(0,80) + ".");
     }
   }
   function appendMse(data) {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
     mseQueue.push(bytes); mseQueuedBytes += bytes.byteLength;
-    if (mseQueuedBytes > 512 * 1024) {
-      status("NETWORK TOO SLOW · RECONNECTING");
-      try { ws.close(1013, "TV video buffer overloaded"); } catch (_) {}
+    if (mseQueuedBytes > 2 * 1024 * 1024) {
+      switchToJpeg("TV cannot consume the H.264 stream quickly enough.");
       return;
     }
     drainMse();
@@ -233,14 +254,23 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     if (!canMse || !window.MediaSource || !MediaSource.isTypeSupported(mime)) return false;
     startJpeg(); streamMode = "mse";
     jpegScreen.classList.add("inactive"); videoScreen.classList.remove("inactive");
-    mediaSource = new MediaSource(); mseUrl = URL.createObjectURL(mediaSource);
+    mseFrameSeen = false;
+    mediaSource = new MediaSource();
+    const activeMediaSource = mediaSource;
+    mseUrl = URL.createObjectURL(mediaSource);
     videoScreen.src = mseUrl;
+    mseFallbackTimer = setTimeout(() => {
+      if (streamMode === "mse" && !mseFrameSeen && mediaSource === activeMediaSource) {
+        switchToJpeg("H.264 did not produce a playable video frame on this TV.");
+      }
+    }, 12000);
     mediaSource.addEventListener("sourceopen", () => {
-      if (!mediaSource || mediaSource.readyState !== "open") return;
+      if (mediaSource !== activeMediaSource || activeMediaSource.readyState !== "open") return;
       try {
-        sourceBuffer = mediaSource.addSourceBuffer(mime);
+        sourceBuffer = activeMediaSource.addSourceBuffer(mime);
         sourceBuffer.mode = "segments";
         sourceBuffer.addEventListener("updateend", drainMse);
+        sourceBuffer.addEventListener("error", () => switchToJpeg("The TV rejected the H.264 video data."));
         videoScreen.play().catch(() => status("VIDEO READY · TAP PLAY"));
         drainMse();
       } catch (error) {
@@ -262,6 +292,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     setConnected();
   }
   function countVideoFrames(now) {
+    if (streamMode === "mse") markMseHealthy();
     frameCount++;
     if (now - fpsStart >= 1000) {
       const fps = Math.round(frameCount * 1000 / (now - fpsStart));
@@ -270,6 +301,9 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     }
     if (videoScreen.requestVideoFrameCallback) videoScreen.requestVideoFrameCallback(countVideoFrames);
   }
+  videoScreen.addEventListener("timeupdate", () => {
+    if (streamMode === "mse" && videoScreen.currentTime > 0.15) markMseHealthy();
+  });
   videoScreen.addEventListener("playing", () => {
     setConnected();
     if (videoScreen.requestVideoFrameCallback) videoScreen.requestVideoFrameCallback(countVideoFrames);
@@ -334,9 +368,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
             $("sound").textContent = "◖  Sound off";
             status(message.audio ? "T4 NVENC H.264 · AUDIO READY" : "T4 NVENC H.264 · CONNECTING");
           } else if (!forceJpeg) {
-            forceJpeg = true;
-            status("TV MSE CODEC UNSUPPORTED · SWITCHING TO JPEG");
-            try { socket.close(1013,"TV codec compatibility fallback"); } catch (_) {}
+            switchToJpeg("This TV does not support the H.264 video format.");
           }
         } else {
           startJpeg(); status("COMPATIBILITY MODE · JPEG");
@@ -367,12 +399,18 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     };
     socket.onclose = event => {
       if (ws !== socket) return;
+      const wasMse = streamMode === "mse";
       if (startupTimer) clearTimeout(startupTimer);
       startupTimer = null;
       ready = false;
       $("pair-pin").style.display = "none";
       startJpeg();
       const retryable = [1006, 1011, 1012, 1013].includes(event.code);
+      if (retryable && wasMse && event.code === 1013 && !forceJpeg) {
+        forceJpeg = true;
+        $("profile").value = "720p30";
+        $("error").textContent = "The TV could not keep up with H.264. Switching to JPEG compatibility mode…";
+      }
       if (retryable && lastPassword) {
         status("CONNECTION LOST · RETRYING");
         $("login").classList.remove("hide");
