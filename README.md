@@ -17,11 +17,11 @@ Start with 720p60 for the T4 notebook with 2 CPU threads. Higher resolutions use
 
 ## Render configuration
 
-Configure BROWSER_PASSWORD and RELAY_SECRET on the Render service. Render supplies PORT automatically. Deploy this repository through its Dockerfile.
+Configure BROWSER_PASSWORD and RELAY_SECRET on the Render service. Render supplies PORT automatically. Deploy this repository through its Dockerfile. The Render image installs only the lightweight dependencies in `requirements-relay.txt`; browser/encoder packages are not installed into the relay container.
 
 ## Notebook setup
 
-Use a fresh Colab notebook, select a T4 GPU runtime when available, download the current repository source, install requirements, Xvfb/Chromium and FFmpeg, then start kaggle_agent.py. Set RENDER_URL and RELAY_SECRET to the Render URL and matching shared secret. Keep the notebook cell running.
+Use a fresh Colab notebook, select a T4 GPU runtime when available, download the current repository source, install the full `requirements.txt`, Xvfb/Chromium and FFmpeg, then start `kaggle_agent.py`. Set RENDER_URL and RELAY_SECRET to the Render URL and matching shared secret. Keep the notebook cell running.
 
 The agent checks /dev/nvidia0, FFmpeg h264_nvenc and a real short encode before selecting NVENC. It probes direct Xvfb `x11grab` capture; if unsupported, it falls back to CDP JPEG input. Chromium GPU display rendering requires `/dev/dri/renderD128` and remains disabled on this runtime.
 
