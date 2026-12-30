@@ -169,5 +169,22 @@ class ConnectionContractTests(unittest.TestCase):
 
 
 
+    def test_gfn_runs_in_a_chromeless_app_window_and_streams_page_only(self):
+        server = (ROOT / "server.py").read_text(encoding="utf-8")
+        encoder = (ROOT / "nvenc_stream.py").read_text(encoding="utf-8")
+
+        # A persistent context owns the --app window. A separate incognito
+        # browser.new_context() would open the normal Chrome tab/address UI.
+        self.assertIn("launch_persistent_context", server)
+        self.assertIn('"--app=data:text/html,"', server)
+        self.assertIn("existing_pages = self.context.pages", server)
+        self.assertIn("refusing to open a normal Chrome window", server)
+        self.assertNotIn("self.browser.new_context(", server)
+
+        # The video stream must capture the web page, not the complete X11
+        # desktop where Chromium's tab and address bars would be visible.
+        self.assertIn('os.getenv("CAPTURE_MODE", "page")', encoder)
+        self.assertIn('capture_preference in ("display", "x11", "x11grab")', encoder)
+
 if __name__ == "__main__":
     unittest.main()

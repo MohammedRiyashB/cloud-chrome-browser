@@ -5,7 +5,8 @@ Cloud Chrome runs Chromium in Google Colab or Kaggle and displays it on a Smart 
 ## Streaming pipeline
 
 - Chromium runs under Xvfb in the notebook runtime.
-- Preferred H.264 path captures the Xvfb display directly with FFmpeg `x11grab`; it avoids a per-frame JPEG encode/decode cycle. If that device path is unavailable, the agent uses CDP JPEG capture.
+- Default H.264 path captures only the GeForce NOW page through Playwright/CDP, then feeds those frames to the T4 NVENC encoder. Chromium tabs, address bars and other desktop UI are excluded from the TV stream.
+- Full X11 desktop capture is optional for diagnostics only: set `CAPTURE_MODE=display`.
 - When the TV supports H.264 Media Source Extensions and the notebook T4 encoder passes a live probe, the agent uses NVIDIA H.264 NVENC and fragmented MP4.
 - AAC audio is included when PulseAudio capture is available and the TV supports the combined MP4 codec.
 - Unsupported TV/browser or unavailable NVENC automatically uses the compatibility JPEG stream.
@@ -23,7 +24,7 @@ Configure BROWSER_PASSWORD and RELAY_SECRET on the Render service. Render suppli
 
 Use a fresh Colab notebook, select a T4 GPU runtime when available, download the current repository source, install the full `requirements.txt`, Xvfb/Chromium and FFmpeg, then start `kaggle_agent.py`. Set RENDER_URL and RELAY_SECRET to the Render URL and matching shared secret. Keep the notebook cell running.
 
-The agent checks /dev/nvidia0, FFmpeg h264_nvenc and a real short encode before selecting NVENC. It probes direct Xvfb `x11grab` capture; if unsupported, it falls back to CDP JPEG input. Chromium GPU display rendering requires `/dev/dri/renderD128` and remains disabled on this runtime.
+The agent checks /dev/nvidia0, FFmpeg h264_nvenc and a real short encode before selecting NVENC. It uses page-only CDP capture by default so no Chromium UI enters the TV stream. Set `CAPTURE_MODE=display` only when you explicitly need the complete Xvfb desktop for diagnostics. Chromium GPU display rendering requires `/dev/dri/renderD128` and remains disabled on this runtime.
 
 ## TV and phone controls
 
