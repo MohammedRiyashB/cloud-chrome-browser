@@ -100,15 +100,15 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
 
     <label for="profile">STREAM QUALITY</label>
     <select id="profile">
-      <option value="720p60">720p · 60 FPS · smooth / lower bandwidth</option>
-      <option value="1080p60" selected>1080p · 60 FPS · recommended</option>
+      <option value="720p60" selected>720p · 60 FPS · recommended for T4 + 2 CPU threads</option>
+      <option value="1080p60">1080p · 60 FPS · higher bandwidth</option>
       <option value="720p120">720p · 120 FPS target · experimental</option>
       <option value="1080p120">1080p · 120 FPS target · very high load</option>
       <option value="1080p30">1080p · 30 FPS · higher image quality</option>
       <option value="1440p60">1440p · 60 FPS target · high load</option>
       <option value="4k30">4K · 30 FPS target · extreme load</option>
     </select>
-    <div id="profile-note">FPS is a target, not a guarantee. Actual smoothness depends on Kaggle CPU, bandwidth and TV decoding.</div>
+    <div id="profile-note">720p60 is the balanced default. Higher resolutions increase capture and network load; actual FPS depends on CPU, network and TV decoding.</div>
 
     <button id="connect" type="submit">CONNECT TO TV</button>
     <button id="gamepad-option" type="button">🎮  PHONE GAMEPAD</button>
