@@ -127,7 +127,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   const $ = id => document.getElementById(id);
   const jpegScreen = $("screen"), videoScreen = $("video-screen");
   let ws = null, imageUrl = null, mseUrl = null, ready = false;
-  let retryTimer = null, retryDelay = 1000, lastPassword = "";
+  let retryTimer = null, retryDelay = 1000, startupTimer = null, lastPassword = "";
   let lastMove = 0, touchPointer = null, controllerLinked = false;
   let frameCount = 0, fpsStart = performance.now();
   let streamMode = "jpeg", mediaSource = null, sourceBuffer = null;
@@ -146,7 +146,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     ready = true;
     retryDelay = 1000;
     if (retryTimer) clearTimeout(retryTimer);
-    retryTimer = null;
+    if (startupTimer) clearTimeout(startupTimer);
+    retryTimer = null; startupTimer = null;
     if (!$("login").classList.contains("hide")) $("login").classList.add("hide");
     activeScreen().focus({preventScroll:true});
   }
@@ -258,6 +259,13 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     const socket = new WebSocket(proto + "//" + location.host + "/ws");
     socket.binaryType = "arraybuffer";
     ws = socket;
+    startupTimer = setTimeout(() => {
+      if (ws === socket && !ready) {
+        status("BROWSER STARTUP TIMEOUT · RETRYING");
+        $("error").textContent = "The browser did not send its first frame in 120 seconds. Reconnecting…";
+        try { socket.close(1013, "Cloud browser startup timed out"); } catch (_) {}
+      }
+    }, 120000);
     socket.onopen = () => {
       if (ws !== socket) return;
       socket.send(JSON.stringify({
@@ -307,6 +315,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     };
     socket.onclose = event => {
       if (ws !== socket) return;
+      if (startupTimer) clearTimeout(startupTimer);
+      startupTimer = null;
       ready = false;
       $("pair-pin").style.display = "none";
       startJpeg();
