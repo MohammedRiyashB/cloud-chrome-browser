@@ -52,7 +52,7 @@ async def x11grab_available(display,width,height):
     env["DISPLAY"] = display
     command = [
         ffmpeg,"-hide_banner","-loglevel","error",
-        "-f","x11grab","-video_size",str(width)+"x"+str(height),
+        "-f","x11grab","-draw_mouse","0","-video_size",str(width)+"x"+str(height),
         "-framerate","1","-i",display+".0",
         "-frames:v","1","-f","null","-",
     ]
@@ -94,7 +94,7 @@ class NvencEncoder:
         if display and await x11grab_available(display,width,height):
             capture_mode = "x11grab"
             input_args = [
-                "-thread_queue_size","4","-f","x11grab","-draw_mouse","1",
+                "-thread_queue_size","4","-f","x11grab","-draw_mouse","0",
                 "-framerate",str(fps),"-video_size",str(width)+"x"+str(height),
                 "-i",display+".0",
             ]
