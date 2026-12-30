@@ -84,7 +84,12 @@ class NvencEncoder:
         ffmpeg = shutil.which("ffmpeg")
         if not ffmpeg:
             raise RuntimeError("FFmpeg is not installed")
-        bitrate = 4_000_000 if width <= 1280 else (7_000_000 if width <= 1920 else 12_000_000)
+        if width <= 1280:
+            bitrate = 4_000_000 if fps >= 50 else 2_600_000
+        elif width <= 1920:
+            bitrate = 7_000_000 if fps >= 50 else 4_500_000
+        else:
+            bitrate = 12_000_000 if fps >= 50 else 8_000_000
         codec = "avc1.4D002A"
         mime = 'video/mp4; codecs="' + codec + (",mp4a.40.2" if audio_enabled else "") + '"'
         capture_mode = "mjpeg"
@@ -112,14 +117,14 @@ class NvencEncoder:
             "-map","0:v:0","-vf","format=yuv420p",
             "-c:v","h264_nvenc","-preset","p2","-tune","ull",
             "-rc","cbr","-b:v",str(bitrate),"-maxrate",str(bitrate),
-            "-bufsize",str(bitrate*2),"-profile:v","main","-level:v","4.2",
+            "-bufsize",str(bitrate),"-profile:v","main","-level:v","4.2",
             "-g",str(max(1,fps)),"-bf","0","-rc-lookahead","0","-pix_fmt","yuv420p",
         ]
         if audio_enabled:
             command += ["-map","1:a:0","-c:a","aac","-b:a","128k","-ar","48000","-ac","2"]
         command += [
             "-movflags","+empty_moov+default_base_moof+frag_keyframe",
-            "-frag_duration","180000","-flush_packets","1","-f","mp4","pipe:1",
+            "-frag_duration","80000","-flush_packets","1","-f","mp4","pipe:1",
         ]
         env = os.environ.copy()
         env["PULSE_ALLOW_RUNNING_AS_ROOT"] = "1"
