@@ -245,9 +245,6 @@ from getpass import getpass
 
 os.environ["RENDER_URL"] = "https://cloud-chrome-browser.onrender.com"
 os.environ["RELAY_SECRET"] = getpass("Render RELAY_SECRET: ")
-os.environ["FORCE_NVIDIA_EGL"] = "1"
-os.environ["ENABLE_HARDWARE_GPU"] = "1"
-
 subprocess.run(
     [sys.executable, "-u", "kaggle_agent.py"],
     check=True,
@@ -330,8 +327,10 @@ docker run --rm -p 10000:10000 \
 | `RELAY_SECRET` | Render + notebook | Authenticates the agent connection |
 | `RENDER_URL` | Notebook agent | Base URL of the Render relay |
 | `CAPTURE_MODE` | Notebook browser | Must be `x11grab`; direct Xvfb display capture is the only stream capture path |
-| `FORCE_NVIDIA_EGL` | Notebook browser | Defaults to `1`; selects NVIDIA EGL for Chromium when `/dev/nvidia0` and the NVIDIA EGL vendor JSON are available, even without `/dev/dri/renderD128` |
-| `ENABLE_HARDWARE_GPU` | Notebook browser | Legacy/DRM opt-in; NVIDIA EGL detection is preferred on Colab T4 |
+| `NVIDIA_EGL_LIBRARY` | Notebook browser | Optional explicit path or SONAME for `libEGL_nvidia.so.0` when it is outside standard driver-library paths |
+| `NVIDIA_EGL_VENDOR_FILE` | Notebook browser | Optional explicit GLVND NVIDIA EGL vendor JSON path; a temporary manifest is generated automatically when the driver library is found |
+| `ALLOW_SOFTWARE_GPU_FALLBACK` | Notebook browser | Defaults to `0`; set to `1` only to allow a software renderer when NVIDIA EGL prerequisites exist but Chromium fails renderer verification |
+| `ALLOW_UNSAFE_SWIFTSHADER` | Notebook browser | Explicitly opts into Chromium's unsafe SwiftShader WebGL fallback when NVIDIA EGL prerequisites are unavailable |
 | `ENABLE_AUDIO` | Notebook browser | Enables optional PulseAudio capture when available |
 | `BROWSER_WIDTH` / `BROWSER_HEIGHT` | Notebook browser | Capture viewport dimensions |
 | `STREAM_FPS` | Notebook browser | Capture target used by configured profiles |
