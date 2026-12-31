@@ -202,8 +202,6 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
         reason:String(reason || "").slice(0,140)
       });
       startJpeg();
-    } else if (ws && ws.readyState === WebSocket.CONNECTING) {
-      try { ws.close(1013, "MSE playback fallback"); } catch (_) {}
     }
   }
   $("controller-url").textContent = location.origin + "/controller";
