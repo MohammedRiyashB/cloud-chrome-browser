@@ -346,6 +346,7 @@ function setMode(next){
  if(!["our","gfn","compare"].includes(next))return;
  mode=next;$("modePanel").classList.remove("open");
  pushLocal(next==="gfn"?"gfn":"our","MODE SELECTED",next==="gfn"?"GeForce NOW native-style controller map":next==="compare"?"Both maps receive the same touch events":"Original Cloud Chrome standard gamepad");
+ targets().forEach(source=>queueRender(source,{event:"MODE_SELECTED",eventType:"SYSTEM",control:next.toUpperCase(),action:"SELECTED",nativeCode:-1,buttonIndex:-1}));
  updateView();telemetrySourcesChanged();
 }
 
@@ -376,6 +377,7 @@ function telemetrySourcesChanged(){
 function sendTelemetryBatch(source,extraEvents){
  if(!telemetryReady||!telemetry||telemetry.readyState!==WebSocket.OPEN)return;
  const state=sources[source],events=state.queue.splice(0,24).concat(extraEvents||[]);
+ if(!events.length)return;
  const packet={type:"batch",session,mode,source,events:events.map(e=>({
   event:e.event,eventType:e.eventType??"",control:e.control,action:e.action,androidAction:e.androidAction??-1,
   nativeCode:e.nativeCode??-1,buttonIndex:e.buttonIndex??-1,mappedControllerId:e.mappedControllerId??-1,
@@ -386,8 +388,7 @@ function sendTelemetryBatch(source,extraEvents){
 }
 setInterval(()=>{
  connectTelemetry();
- const active=mode==="compare"?["our","gfn"]:[mode];
- active.forEach(source=>sendTelemetryBatch(source,[]));
+ ["our","gfn"].forEach(source=>sendTelemetryBatch(source,[]));
 },1000);
 connectTelemetry();
 
@@ -482,6 +483,8 @@ window.addEventListener("pagehide",()=>{
 mode="our";updateView();
 pushLocal("our","READY","Original Cloud Chrome 17-button / 4-axis virtual pad loaded");
 pushLocal("gfn","READY","GFN 6.41.39474672 native-layout reference loaded · key codes + stick profile");
+queueRender("our",{event:"SESSION_READY",eventType:"SYSTEM",control:"OUR_PAD",action:"READY",nativeCode:-1,buttonIndex:-1});
+queueRender("gfn",{event:"SESSION_READY",eventType:"SYSTEM",control:"GFN_REFERENCE",action:"READY",nativeCode:-1,buttonIndex:-1});
 })();
 </script>
 </body>
