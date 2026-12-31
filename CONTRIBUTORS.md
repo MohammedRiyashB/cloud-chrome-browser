@@ -99,7 +99,7 @@ flowchart TB
   AI["AI assistance<br/>ChatGPT · Copilot"] --> DEV["Project development<br/>Python · FastAPI · Playwright"]
   SRC["Source & automation<br/>GitHub · Actions · Docker · GHCR"] --> DEV
   DEV --> AGENT["Notebook browser agent<br/>Colab / Kaggle · Chromium"]
-  GPU["Media acceleration<br/>NVIDIA · FFmpeg · PyAV · aiortc"] --> AGENT
+  GPU["Media acceleration<br/>NVIDIA · FFmpeg · x11grab"] --> AGENT
   HOST["Hosted relay<br/>Render · WebSockets"] --> TV["TV viewer + phone controller"]
   AGENT <--> HOST
   WEB["Browser APIs<br/>MSE · Gamepad"] --> TV
