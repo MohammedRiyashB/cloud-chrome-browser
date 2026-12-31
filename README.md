@@ -164,7 +164,7 @@ flowchart LR
 
 | Profile | Resolution target | Capture target | Intended use |
 |---|---:|---:|---|
-| **Auto · Network adaptive** | 1920 × 1080 first | 60 FPS, falls back to 720p60/30 | Recommended quality-first profile |
+| **Auto · Network adaptive** | 1280 × 720 first | 30 FPS, promotes to 720p60/1080p60 | Recommended stability-first profile |
 | `720p60` | 1280 × 720 | 60 FPS | Balanced manual profile |
 | `720p30` | 1280 × 720 | 30 FPS | Compatibility and weaker links |
 | `1080p30` | 1920 × 1080 | 30 FPS | Higher detail, lower frame target |
@@ -498,7 +498,7 @@ Replace `vX.Y.Z` with the release tag. Checksums detect accidental or malicious 
 ## Adaptive HD streaming and low-latency phone input
 
 - Chromium and Xvfb render on a fixed 1920×1080 surface. The NVENC output can switch between 720p30, 720p60, 1080p30 and 1080p60 without restarting the browser.
-- Auto mode starts at 720p60, steps down to 720p30 when TV playback is struggling, and promotes to 1080p60 after sustained healthy playback.
+- Auto mode starts at 720p30 to protect initial TV playback, then promotes to 720p60 and 1080p60 after sustained healthy playback.
 - FFmpeg captures the Full HD X11 surface and scales the encoded output to the selected profile. NVENC remains mandatory; there is no software encoder or image/JPEG fallback.
 - The phone Gamepad DataChannel is unordered with zero retransmits because controller state is replaceable. A 50 ms full-state snapshot and WebSocket backup recover lost updates without building a queue of stale stick positions.
 - Relay signaling supports optional TURN servers as well as STUN. To enable TURN, set these variables on the Render web service:
