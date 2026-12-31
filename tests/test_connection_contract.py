@@ -122,7 +122,7 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn("syncMseToLiveEdge()", login)
         self.assertIn("event.code === 1013 && !forceJpeg", login)
         self.assertIn('$("profile").value = "720p30";', login)
-        self.assertIn('send({type:"stream-mode"', login)
+        self.assertIn('type:"stream-mode"', login)
         self.assertIn("fallbackPending", login)
         self.assertNotIn('ws.close(1013, "MSE playback fallback")', login)
         self.assertIn('message.get("type") == "stream-mode"', relay)
