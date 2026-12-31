@@ -1,6 +1,6 @@
 """Authenticated WebRTC host agent. Render carries signaling only, never desktop media."""
 from __future__ import annotations
-import asyncio,json,logging,os,time
+import asyncio,json,logging,os,time,urllib.request
 from typing import Any
 import psutil,websockets
 from aiortc import RTCPeerConnection,RTCSessionDescription,RTCConfiguration,RTCIceServer,RTCRtpSender
@@ -13,6 +13,13 @@ class HostAgent:
   self.control_plane=control_plane.rstrip("/");self.session_id=session_id;self.token=host_token;self.cfg=config
   self.ws=None;self.peers={};self.input=InputController(str(config.qmp_socket),config.display)
   self.video_tracks={};self.audio_tracks={};self.nvenc=probe_nvenc();self.started=time.monotonic()
+ def _ice_servers(self):
+  url=self.control_plane+"/api/ice"
+  try:
+   with urllib.request.urlopen(url,timeout=8) as response:data=json.loads(response.read())
+   return [RTCIceServer(urls=x["urls"],username=x.get("username"),credential=x.get("credential")) for x in data.get("iceServers",[])]
+  except Exception as exc:
+   log.warning("ICE config unavailable; direct STUN/TURN may fail: %s",exc);return []
  def _ws_url(self):
   scheme="wss" if self.control_plane.startswith("https:") else "ws"
   base=self.control_plane.split("://",1)[1]
@@ -39,7 +46,7 @@ class HostAgent:
   if not isinstance(peer_id,str) or role not in {"tv","phone"}:return
   if message.get("type")=="bye":await self.close_peer(peer_id);return
   if message.get("type")!="offer" or peer_id in self.peers:return
-  pc=RTCPeerConnection(RTCConfiguration(iceServers=[]));self.peers[peer_id]=pc
+  ice=await asyncio.to_thread(self._ice_servers)\n  pc=RTCPeerConnection(RTCConfiguration(iceServers=ice));self.peers[peer_id]=pc
   @pc.on("datachannel")
   def on_datachannel(channel):
    @channel.on("message")
