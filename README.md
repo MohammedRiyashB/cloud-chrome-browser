@@ -145,9 +145,9 @@ flowchart LR
 | TV interface | `/` | Password-protected viewer and stream controls |
 | TV WebSocket | `/ws` | Video stream, browser input, status and quality messages |
 | Phone interface | `/controller` | Touch gamepad and PIN entry |
-| Virtual gamepad lab | `/gamepad-test` | Local touchscreen gamepad testing and optional live relay pairing |
+| Virtual gamepad lab | `/gamepad-test` | Dual touchscreen gamepad tests: Cloud Chrome standard mapping and GFN native-layout reference mapping |
 | Phone WebSocket | `/controller/ws` | Pairing and controller packets |
-| Notebook agent | `/agent` | Authenticated browser-agent connection |
+| Gamepad log WebSocket | `/gamepad-test/ws` | Bounded, sanitized input diagnostics written to Render runtime logs |\n| Notebook agent | `/agent` | Authenticated browser-agent connection |
 | Health endpoint | `/healthz` | Relay and agent connection status |
 
 ### Video pipeline
@@ -181,6 +181,20 @@ The listed FPS values are capture targets, not guaranteed display or game frame 
 The phone and TV send the Standard Gamepad layout (17 buttons and four stick axes) through the relay. The notebook first attempts to load the kernel `uinput` module and use `/dev/uinput`; if the kernel has registered the device but its node is missing, it attempts the standard device-node recovery. When available, Chromium and evdev consumers see a persistent Linux virtual Xbox 360-compatible controller. Analog triggers use `ABS_Z` and `ABS_RZ`; the D-pad uses hat axes. If the notebook kernel does not include or permit `uinput` (for example, `modprobe` reports that the module is not present), application code cannot manufacture a kernel device. In that case the agent installs a browser Gamepad API bridge in the top-level page and each embedded frame, exposing a stable standard-mapped controller with 4 axes and 17 buttons. This is a compatibility path, not a native OS device; GeForce NOW/game recognition must still be verified in the live session.
 
 The input acknowledgement shown on the phone measures a sampled phone-to-agent acknowledgement path. It does **not** measure the time until a game reacts or the resulting video frame reaches the TV. A true 0 ms internet round trip is not possible.
+
+### Dual Virtual Gamepad Lab
+
+Open the [Virtual Gamepad Test Lab](https://cloud-chrome-browser.onrender.com/gamepad-test) on a phone and tap the central gamepad icon to choose a mode:
+
+- **Our Virtual Gamepad** — Cloud Chrome's Standard Gamepad 17-button / four-axis mapping.
+- **GeForce NOW Virtual Gamepad** — a reference simulation of the Android key codes and stick settings observed in the uploaded GeForce NOW 6.41.39474672 APK.
+- **Dual Test** — one touchscreen interaction updates both mapping states and creates separate Our / GFN event logs.
+
+The GFN reference includes the overlay BACK, MENU and START key codes, ABXY, shoulder/trigger buttons, D-pad, both sticks, Android action values, raw key codes and NVIDIA stick deadzone/scale. The GFN event format is a simulation based on static APK inspection; it is not the proprietary NVIDIA runtime or JNI implementation.
+
+When connected to a TV PIN, the selected virtual pad is normalized to the Cloud Chrome 17-button/four-axis contract before it is sent through the existing relay. The separate diagnostics WebSocket writes sanitized lines with the `[gamepad-lab]` prefix to Render runtime logs. These are service logs, not permanent database records.
+
+The source-based mapping report is in [docs/GFN_GAMEPAD_AUDIT.md](docs/GFN_GAMEPAD_AUDIT.md).
 
 ## 🚀 Getting started
 
@@ -395,7 +409,7 @@ Useful links: [CI workflow](https://github.com/MohammedRiyashB/cloud-chrome-brow
 | `relay_server.py` | Render FastAPI/WebSocket relay, authentication, phone pairing and stream forwarding |
 | `login.html` | TV viewer, login, playback, quality selection and TV input handling |
 | `controller.html` | Phone pairing screen and touch gamepad |
-| `gamepad-test.html` | Touchscreen virtual gamepad test lab with 17 buttons, four axes, diagnostics, and optional relay pairing |
+| `gamepad-test.html` | Dual touchscreen virtual gamepad lab: Cloud Chrome standard pad, GFN native-layout reference simulator, separate logs and optional relay pairing |\n| `docs/GFN_GAMEPAD_AUDIT.md` | Static inspection findings for the uploaded GeForce NOW Android package and virtual-controller mapping |
 | `kaggle_agent.py` | Notebook-side authenticated agent, streaming loop and reconnect logic |
 | `server.py` | Notebook-side Playwright Chromium lifecycle, direct X11 capture setup, and gamepad routing |
 | `nvenc_stream.py` | FFmpeg H.264 NVENC capability probe and optional encoding path |
