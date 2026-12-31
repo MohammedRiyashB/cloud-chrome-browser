@@ -239,6 +239,7 @@ Use a fresh Google Colab or Kaggle notebook and select a GPU runtime (NVIDIA T4 
 ```python
 from pathlib import Path
 from getpass import getpass
+from IPython.display import display, IFrame
 import os
 import subprocess
 import sys
@@ -261,6 +262,13 @@ os.environ["RENDER_URL"] = "https://cloud-chrome-browser.onrender.com"
 os.environ["RELAY_SECRET"] = getpass("Render RELAY_SECRET: ")
 os.environ["ENABLE_AUDIO"] = "1"
 os.environ["CAPTURE_MODE"] = "x11grab"
+
+# Render the existing controller UI directly inside this Colab cell output.
+display(IFrame(
+    src="https://cloud-chrome-browser.onrender.com/controller",
+    width="100%",
+    height=720
+))
 
 os.chdir(repo)
 subprocess.run([sys.executable, "-u", "colab_bootstrap.py"], check=True)
