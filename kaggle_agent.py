@@ -32,6 +32,45 @@ if not RELAY_SECRET:
 SEND_LOCK = asyncio.Lock()
 
 
+def build_rtc_ice_servers(config):
+    """Validate relay-provided ICE servers before passing them to aiortc."""
+    defaults = [
+        RTCIceServer(urls="stun:stun.l.google.com:19302"),
+        RTCIceServer(urls="stun:stun.cloudflare.com:3478"),
+    ]
+    if not WEBRTC_AVAILABLE or not isinstance(config, list):
+        return defaults
+    servers = []
+    for item in config[:8]:
+        if not isinstance(item, dict):
+            continue
+        raw_urls = item.get("urls")
+        urls = [raw_urls] if isinstance(raw_urls, str) else raw_urls
+        if not isinstance(urls, list) or not urls or len(urls) > 8:
+            continue
+        urls = [
+            url.strip() for url in urls
+            if isinstance(url, str)
+            and url.strip().lower().startswith(("stun:", "stuns:", "turn:", "turns:"))
+        ]
+        if not urls:
+            continue
+        needs_credentials = any(url.lower().startswith(("turn:", "turns:")) for url in urls)
+        username = item.get("username")
+        credential = item.get("credential")
+        if needs_credentials and not (isinstance(username, str) and username and isinstance(credential, str) and credential):
+            continue
+        try:
+            servers.append(RTCIceServer(
+                urls=urls,
+                username=username if isinstance(username, str) else None,
+                credential=credential if isinstance(credential, str) else None,
+            ))
+        except (TypeError, ValueError):
+            continue
+    return servers or defaults
+
+
 async def send_packet(ws, payload):
     async with SEND_LOCK:
         await ws.send(payload)
@@ -102,6 +141,8 @@ async def run_session(ws):
     active_pc = None
     peer_connections = set()
     input_lock = asyncio.Lock()
+    pending_webrtc_packet = None
+    webrtc_input_task = None
 
     async def apply_webrtc_gamepad(data, channel, owner_pc):
         if not started or owner_pc is not active_pc:
@@ -126,8 +167,20 @@ async def run_session(ws):
             except Exception:
                 pass
 
+    async def flush_latest_webrtc_gamepad():
+        nonlocal pending_webrtc_packet, webrtc_input_task
+        try:
+            while pending_webrtc_packet is not None:
+                packet = pending_webrtc_packet
+                pending_webrtc_packet = None
+                data, channel, owner_pc = packet
+                await apply_webrtc_gamepad(data, channel, owner_pc)
+        finally:
+            webrtc_input_task = None
+
     async def close_webrtc():
-        nonlocal active_pc
+        nonlocal active_pc, pending_webrtc_packet
+        pending_webrtc_packet = None
         pc = active_pc
         active_pc = None
         if pc is not None:
@@ -137,7 +190,7 @@ async def run_session(ws):
             except Exception:
                 pass
 
-    async def handle_webrtc_offer(signal):
+    async def handle_webrtc_offer(signal, ice_server_config=None):
         nonlocal active_pc
         if not WEBRTC_AVAILABLE:
             await send_json(ws, {
@@ -157,10 +210,19 @@ async def run_session(ws):
             return
 
         await close_webrtc()
-        ice_servers = [
-            RTCIceServer(urls="stun:stun.l.google.com:19302"),
-            RTCIceServer(urls="stun:stun.cloudflare.com:3478"),
-        ]
+        ice_servers = build_rtc_ice_servers(ice_server_config)
+        print(
+            "[webrtc] ICE server configuration:",
+            len(ice_servers), "server(s); TURN:",
+            any(
+                any(url.lower().startswith(("turn:", "turns:")) for url in (
+                    item if isinstance(item, list) else [item]
+                ))
+                for ice in ice_servers
+                for item in [ice.urls]
+            ),
+            flush=True,
+        )
         pc = RTCPeerConnection(
             configuration=RTCConfiguration(iceServers=ice_servers)
         )
@@ -184,10 +246,13 @@ async def run_session(ws):
                 except (UnicodeDecodeError, TypeError, ValueError):
                     return
                 if isinstance(data, dict) and data.get("type") == "gamepad":
-                    asyncio.create_task(
-                        apply_webrtc_gamepad(data, channel, pc),
-                        name="webrtc-gamepad-input",
-                    )
+                    nonlocal pending_webrtc_packet, webrtc_input_task
+                    pending_webrtc_packet = (data, channel, pc)
+                    if webrtc_input_task is None or webrtc_input_task.done():
+                        webrtc_input_task = asyncio.create_task(
+                            flush_latest_webrtc_gamepad(),
+                            name="webrtc-gamepad-latest-state",
+                        )
 
         @pc.on("connectionstatechange")
         async def on_connection_state_change():
@@ -262,7 +327,7 @@ async def run_session(ws):
                 stream_task.add_done_callback(stream_finished)
             elif kind == "quality" and started:
                 requested = str(msg.get("profile","")).lower()
-                if requested in ("720p30","720p60") and requested != profile_name:
+                if requested in ("720p30","720p60","1080p60") and requested != profile_name:
                     previous_task = stream_task
                     stream_task = None
                     if previous_task is not None:
@@ -278,7 +343,7 @@ async def run_session(ws):
             elif kind == "stream-mode" and started:
                 await send_json(ws, {"type":"agent-error","message":"H.264-only mode enforced; stream mode switching is disabled."})
             elif kind == "webrtc-signal":
-                await handle_webrtc_offer(msg.get("signal"))
+                await handle_webrtc_offer(msg.get("signal"), msg.get("ice_servers"))
             elif kind == "webrtc-close":
                 await close_webrtc()
                 if started:
@@ -327,6 +392,10 @@ async def run_session(ws):
         if stream_task:
             stream_task.cancel()
             await asyncio.gather(stream_task,return_exceptions=True)
+        if webrtc_input_task is not None and not webrtc_input_task.done():
+            webrtc_input_task.cancel()
+            await asyncio.gather(webrtc_input_task, return_exceptions=True)
+        pending_webrtc_packet = None
         await close_webrtc()
         for pc in list(peer_connections):
             try:
