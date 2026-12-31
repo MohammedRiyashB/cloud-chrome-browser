@@ -266,7 +266,7 @@ class ConnectionContractTests(unittest.TestCase):
         server = (ROOT / "server.py").read_text(encoding="utf-8")
         agent = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
         encoder = (ROOT / "nvenc_stream.py").read_text(encoding="utf-8")
-        self.assertIn("MSE_FRAME_QUEUE_SIZE = 24", relay)
+        self.assertIn("MSE_FRAME_QUEUE_SIZE = 48", relay)
         self.assertIn("asyncio.Queue(maxsize=MSE_FRAME_QUEUE_SIZE)", relay)
         self.assertIn('stream_mode = "mse"', relay)
         self.assertIn('if payload.get("mode") != "mse":', relay)
