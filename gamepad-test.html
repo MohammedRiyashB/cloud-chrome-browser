@@ -175,8 +175,8 @@ const CONTROL={
 };
 const DISPLAY={DPAD_UP:"D-UP",DPAD_DOWN:"D-DOWN",DPAD_LEFT:"D-LEFT",DPAD_RIGHT:"D-RIGHT"};
 const sources={
- our:{buttons:Array(17).fill(0),axes:[0,0,0,0],active:new Map(),logs:[],queue:[],seq:0},
- gfn:{buttons:Array(17).fill(0),axes:[0,0,0,0],active:new Map(),logs:[],queue:[],seq:0}
+ our:{buttons:Array(17).fill(0),axes:[0,0,0,0],active:new Map(),logs:[],queue:[],wireEvents:[],seq:0},
+ gfn:{buttons:Array(17).fill(0),axes:[0,0,0,0],active:new Map(),logs:[],queue:[],wireEvents:[],seq:0}
 };
 let mode="our",session=(crypto.randomUUID?crypto.randomUUID():"lab-"+Date.now()+"-"+Math.random().toString(16).slice(2));
 let telemetry=null,telemetryReady=false,telemetryRetry=1000,telemetryTimer=0,telemetryAck=0;
@@ -203,8 +203,10 @@ function pushLocal(source,type,detail){
  $("logStatus").textContent="Latest: "+source.toUpperCase()+" · "+type;
 }
 function queueRender(source,event){
- const s=sources[source];s.queue.push(event);
+ const s=sources[source],copy=JSON.parse(JSON.stringify(event));
+ s.queue.push(copy);s.wireEvents.push(copy);
  if(s.queue.length>100)s.queue.splice(0,s.queue.length-100);
+ if(s.wireEvents.length>600)s.wireEvents.splice(0,s.wireEvents.length-600);
 }
 function makeKeyEvent(source,name,action,value,duration=0){
  const mapped=mapControl(name,source);
@@ -438,7 +440,7 @@ $("disconnect").onclick=()=>{$("disconnectBtn").click();};
 function clearAll(){
  ["our","gfn"].forEach(source=>{
   const state=sources[source];state.buttons.fill(0);state.axes.fill(0);state.active.clear();
-  state.queue=[];state._lastAxisLog=0;
+  state.queue=[];state.wireEvents=[];state._lastAxisLog=0;
   document.getElementById(source+"Log").replaceChildren();
   state.logs=[];
  });
