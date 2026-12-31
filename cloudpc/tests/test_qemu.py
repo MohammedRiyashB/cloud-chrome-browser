@@ -12,7 +12,8 @@ class QemuTests(unittest.TestCase):
     args=build_command(str(iso),str(p/"disk.qcow2"),tpm_socket=str(p/"tpm.sock"))
    joined=" ".join(args)
    self.assertIn("q35,smm=on,accel=kvm",joined);self.assertIn("tpm-tis,tpmdev=tpm0",joined)
-   self.assertIn("property=secure,value=on",joined);self.assertIn("bus=sata.1",joined)\n   self.assertIn("hda-output,audiodev=cloudpc-audio",joined)
+   self.assertIn("property=secure,value=on",joined);self.assertIn("bus=sata.1",joined)
+   self.assertIn("hda-output,audiodev=cloudpc-audio",joined)
  def test_installed_disk_boots_without_iso(self):
   with tempfile.TemporaryDirectory() as root:
    p=Path(root);code=p/"code";vars=p/"vars";code.touch();vars.touch()
