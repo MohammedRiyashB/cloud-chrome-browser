@@ -1,4 +1,4 @@
-import asyncio, hmac, json, os, secrets, time
+import asyncio, hmac, json, math, os, secrets, time
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.websockets import WebSocketState
@@ -81,27 +81,28 @@ async def send_controller(payload):
         except Exception:
             return False
 
+def clean_gamepad_number(value, low, high):
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    if not math.isfinite(number):
+        return 0.0
+    return max(low, min(high, number))
+
+
 def clean_axis_values(values):
     if not isinstance(values, list):
-        return [0.0, 0.0, 0.0, 0.0]
-    result = []
-    for value in values[:8]:
-        try:
-            result.append(max(-1.0, min(1.0, float(value))))
-        except (TypeError, ValueError):
-            result.append(0.0)
-    return result
+        values = []
+    result = [clean_gamepad_number(value, -1.0, 1.0) for value in values[:4]]
+    return result + [0.0] * (4 - len(result))
+
 
 def clean_button_values(values):
     if not isinstance(values, list):
-        return [0.0] * 17
-    result = []
-    for value in values[:17]:
-        try:
-            result.append(max(0.0, min(1.0, float(value))))
-        except (TypeError, ValueError):
-            result.append(0.0)
-    return result
+        values = []
+    result = [clean_gamepad_number(value, 0.0, 1.0) for value in values[:17]]
+    return result + [0.0] * (17 - len(result))
 
 def pin_rate_limited(ip):
     now = time.time()
@@ -419,11 +420,21 @@ async def client_socket(ws: WebSocket):
         await send_client(ws, {"type": "progress", "message": "Starting Cloud Chrome browser…"})
         while True:
             message = await ws.receive_json()
+            if not isinstance(message, dict):
+                continue
             if message.get("type") == "command":
                 if agent is None:
                     await send_client(ws, {"type": "error", "message": "Kaggle agent disconnected."})
                     break
-                await send_agent(message)
+                forwarded = message
+                if message.get("command") == "gamepad":
+                    forwarded = {
+                        **message,
+                        "connected": message.get("connected") is True,
+                        "axes": clean_axis_values(message.get("axes")),
+                        "buttons": clean_button_values(message.get("buttons")),
+                    }
+                await send_agent(forwarded)
             elif message.get("type") == "ping":
                 await send_client(ws, {"type": "pong"})
             elif message.get("type") == "quality":
