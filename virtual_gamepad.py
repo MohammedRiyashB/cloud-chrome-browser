@@ -1,16 +1,15 @@
-"""Refactored Multi-Backend Virtual Gamepad Engine.
+"""Optional native Linux Xbox gamepad backend.
 
-Provides a seamless fallback architecture when /dev/uinput is unavailable.
-Supports native uinput, Chromium browser-level shim gamepad injection, and CDP-level keyboard/mouse fallback.
+When /dev/uinput is unavailable, BrowserSession installs its Gamepad API shim
+inside Chromium. This module never fabricates a device node: a character device
+must already be registered by the host kernel.
 """
 from __future__ import annotations
 
+import logging
 import math
 import os
-import shutil
 import stat
-import subprocess
-import logging
 
 logger = logging.getLogger("virtual_gamepad")
 
@@ -20,33 +19,41 @@ BUTTON_KEYS = {
     10: "BTN_THUMBL", 11: "BTN_THUMBR", 16: "BTN_MODE",
 }
 
+
 def _number(value, low, high):
     try:
-        return max(low, min(high, float(value)))
-    except (TypeError, ValueError):
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
         return 0.0
+    if not math.isfinite(number):
+        return 0.0
+    return max(low, min(high, number))
+
 
 class BaseGamepadBackend:
     def update(self, packet: dict) -> None:
         raise NotImplementedError()
+
     def close(self) -> None:
         pass
 
+
 class NativeUInputBackend(BaseGamepadBackend):
-    """Standard backend using /dev/uinput and python-evdev."""
+    """Emit a standard Xbox-compatible device through a real Linux uinput node."""
+
     def __init__(self, device, ecodes):
         self.device = device
         self.ecodes = ecodes
         self._last = {}
 
     def update(self, packet: dict) -> None:
-        connected = bool(packet.get("connected", False))
+        connected = packet.get("connected") is True
         axes = list(packet.get("axes") or [])[:4]
         axes += [0.0] * (4 - len(axes))
         buttons = list(packet.get("buttons") or [])[:17]
         buttons += [0.0] * (17 - len(buttons))
-        axes = [_number(v, -1.0, 1.0) for v in axes]
-        buttons = [_number(v, 0.0, 1.0) for v in buttons]
+        axes = [_number(value, -1.0, 1.0) for value in axes]
+        buttons = [_number(value, 0.0, 1.0) for value in buttons]
         if not connected:
             axes = [0.0] * 4
             buttons = [0.0] * 17
@@ -62,108 +69,74 @@ class NativeUInputBackend(BaseGamepadBackend):
             (e.EV_ABS, e.ABS_HAT0X): 1 if buttons[15] > 0.5 else (-1 if buttons[14] > 0.5 else 0),
             (e.EV_ABS, e.ABS_HAT0Y): 1 if buttons[13] > 0.5 else (-1 if buttons[12] > 0.5 else 0),
         }
+        for index, key_name in BUTTON_KEYS.items():
+            values[(e.EV_KEY, getattr(e, key_name))] = 1 if buttons[index] > 0.5 else 0
 
-        for idx, key_name in BUTTON_KEYS.items():
-            val = 1 if buttons[idx] > 0.5 else 0
-            code = getattr(e, key_name)
-            values[(e.EV_KEY, code)] = val
-
-        for (ev_type, code), val in values.items():
-            if self._last.get((ev_type, code)) != val:
-                self.device.write(ev_type, code, val)
-                self._last[(ev_type, code)] = val
+        for (event_type, code), value in values.items():
+            if self._last.get((event_type, code)) != value:
+                self.device.write(event_type, code, value)
+                self._last[(event_type, code)] = value
         self.device.syn()
 
     def close(self) -> None:
+        try:
+            self.update({"connected": False, "axes": [0.0] * 4, "buttons": [0.0] * 17})
+        except Exception:
+            pass
         try:
             self.device.close()
         except Exception:
             pass
 
-class ChromiumGamepadBackend(BaseGamepadBackend):
-    """Injects a JavaScript-level Gamepad API shim into Chromium."""
-    def __init__(self):
-        self.current_state = {"axes": [0.0, 0.0, 0.0, 0.0], "buttons": [0.0]*17, "connected": True}
-        self.playwright_page = None
 
-    def set_page(self, page):
-        self.playwright_page = page
+NativeVirtualGamepad = NativeUInputBackend
 
-    def update(self, packet: dict) -> None:
-        self.current_state.update(packet)
-        if self.playwright_page:
-            try:
-                js_code = f"window._virtualGamepadState = {self.current_state};"
-                self.playwright_page.evaluate(js_code)
-            except Exception as e:
-                logger.warning(f"Failed to update Chromium Gamepad Backend: {e}")
 
-class CDPInputBackend(BaseGamepadBackend):
-    """Translates gamepad actions into browser CDP keyboard/mouse triggers fallback."""
-    def __init__(self):
-        self.playwright_page = None
+def get_best_backend(path: str = "/dev/uinput") -> NativeUInputBackend | None:
+    """Return a native backend only when the host exposes a real writable uinput node.
 
-    def set_page(self, page):
-        self.playwright_page = page
-
-    def update(self, packet: dict) -> None:
-        if not self.playwright_page:
-            return
-        try:
-            axes = packet.get("axes", [0.0, 0.0, 0.0, 0.0])
-            if len(axes) >= 2:
-                if axes[1] < -0.5:
-                    self.playwright_page.keyboard.down("ArrowUp")
-                else:
-                    self.playwright_page.keyboard.up("ArrowUp")
-                if axes[1] > 0.5:
-                    self.playwright_page.keyboard.down("ArrowDown")
-                else:
-                    self.playwright_page.keyboard.up("ArrowDown")
-        except Exception as e:
-            logger.warning(f"CDP fallback transmission error: {e}")
-
-def _try_create_uinput_node(path):
+    None means BrowserSession must use its in-Chromium Gamepad API bridge.
+    Deliberately do not call mknod: a device node without kernel uinput support
+    is not a virtual gamepad and may hide the actual container limitation.
+    """
     try:
-        if os.path.exists(path):
+        info = os.stat(path)
+        if not stat.S_ISCHR(info.st_mode):
+            logger.info("uinput path exists but is not a character device; using Chromium Gamepad API shim.")
             return None
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        os.mknod(path, stat.S_IFCHR | 0o660, os.makedev(10, 223))
-        return None
-    except Exception as e:
-        return str(e)
+        if not os.access(path, os.W_OK):
+            logger.info("uinput character device is not writable; using Chromium Gamepad API shim.")
+            return None
 
-def get_best_backend(path="/dev/uinput") -> BaseGamepadBackend:
-    """Factory returning the best available Gamepad Engine backend."""
-    _try_create_uinput_node(path)
-    if os.path.exists(path) and os.access(path, os.W_OK):
-        try:
-            from evdev import AbsInfo, UInput, ecodes
-            key_codes = [getattr(ecodes, name) for name in BUTTON_KEYS.values()]
-            abs_codes = [
-                (ecodes.ABS_X, AbsInfo(0, -32768, 32767, 0, 0, 0)),
-                (ecodes.ABS_Y, AbsInfo(0, -32768, 32767, 0, 0, 0)),
-                (ecodes.ABS_RX, AbsInfo(0, -32768, 32767, 0, 0, 0)),
-                (ecodes.ABS_RY, AbsInfo(0, -32768, 32767, 0, 0, 0)),
-                (ecodes.ABS_Z, AbsInfo(0, 0, 255, 0, 0, 0)),
-                (ecodes.ABS_RZ, AbsInfo(0, 0, 255, 0, 0, 0)),
-                (ecodes.ABS_HAT0X, AbsInfo(0, -1, 1, 0, 0, 0)),
-                (ecodes.ABS_HAT0Y, AbsInfo(0, -1, 1, 0, 0, 0)),
-            ]
-            device = UInput(
-                {ecodes.EV_KEY: key_codes, ecodes.EV_ABS: abs_codes},
-                name="Microsoft X-Box 360 pad",
-                vendor=0x045E,
-                product=0x028E,
-                version=0x0114,
-                bustype=ecodes.BUS_USB,
-                phys="cloud-chrome/gamepad0",
-                devnode=path,
-            )
-            logger.info("NativeUInputBackend initialized successfully.")
-            return NativeUInputBackend(device, ecodes)
-        except Exception as e:
-            logger.info(f"Failed to load NativeUInputBackend: {e}. Falling back to ChromiumGamepadBackend.")
+        from evdev import AbsInfo, UInput, ecodes
 
-    logger.info("Selecting ChromiumGamepadBackend as fallback.")
-    return ChromiumGamepadBackend()
+        key_codes = [getattr(ecodes, name) for name in BUTTON_KEYS.values()]
+        abs_codes = [
+            (ecodes.ABS_X, AbsInfo(0, -32768, 32767, 0, 0, 0)),
+            (ecodes.ABS_Y, AbsInfo(0, -32768, 32767, 0, 0, 0)),
+            (ecodes.ABS_RX, AbsInfo(0, -32768, 32767, 0, 0, 0)),
+            (ecodes.ABS_RY, AbsInfo(0, -32768, 32767, 0, 0, 0)),
+            (ecodes.ABS_Z, AbsInfo(0, 0, 255, 0, 0, 0)),
+            (ecodes.ABS_RZ, AbsInfo(0, 0, 255, 0, 0, 0)),
+            (ecodes.ABS_HAT0X, AbsInfo(0, -1, 1, 0, 0, 0)),
+            (ecodes.ABS_HAT0Y, AbsInfo(0, -1, 1, 0, 0, 0)),
+        ]
+        device = UInput(
+            {ecodes.EV_KEY: key_codes, ecodes.EV_ABS: abs_codes},
+            name="Microsoft X-Box 360 pad",
+            vendor=0x045E,
+            product=0x028E,
+            version=0x0114,
+            bustype=ecodes.BUS_USB,
+            phys="cloud-chrome/gamepad0",
+            devnode=path,
+        )
+        logger.info("Native uinput Xbox-compatible device initialized.")
+        return NativeUInputBackend(device, ecodes)
+    except FileNotFoundError:
+        logger.info("No /dev/uinput device; BrowserSession will use the Chromium Gamepad API shim.")
+    except PermissionError as exc:
+        logger.info("No permission to use uinput (%s); BrowserSession will use the Chromium Gamepad API shim.", exc)
+    except Exception as exc:
+        logger.info("Native uinput unavailable (%s); BrowserSession will use the Chromium Gamepad API shim.", exc)
+    return None

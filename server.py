@@ -63,53 +63,43 @@ TURN_SECRET = os.getenv("TURN_CREDENTIAL", "").strip()
 
 GAMEPAD_SCRIPT = r"""
 (() => {
- const state = {connected:false,axes:[0,0,0,0],buttons:Array(17).fill(0),timestamp:0,gamepad:null};
- const makeButton = () => ({value:0,pressed:false,touched:false});
+ if(window.__cloudGamepadShimInstalled)return;
+ const state={connected:false,axes:[0,0,0,0],buttons:Array(17).fill(0),timestamp:0,gamepad:null};
+ const makeButton=()=>({value:0,pressed:false,touched:false});
  state.gamepad = {
   id:"Xbox 360 Controller (XInput STANDARD GAMEPAD)",index:0,connected:false,
   mapping:"standard",timestamp:0,axes:new Float32Array(4),
   buttons:Array.from({length:17},makeButton),vibrationActuator:undefined,hapticActuators:[]
  };
- const refresh = () => {
+ const nativeGetGamepads=typeof navigator.getGamepads==="function"?navigator.getGamepads.bind(navigator):null;
+ const refresh=()=>{
   const pad=state.gamepad;
   pad.connected=state.connected;pad.timestamp=state.timestamp;
-  for(let i=0;i<4;i++){
-   const value=Number(state.axes[i] ?? 0);
-   pad.axes[i]=Number.isFinite(value)?Math.max(-1,Math.min(1,value)):0;
-  }
-  for(let i=0;i<17;i++){
-   const value=Number(state.buttons[i] ?? 0);
-   const safe=Number.isFinite(value)?Math.max(0,Math.min(1,value)):0;
-   pad.buttons[i].value=safe;pad.buttons[i].pressed=safe>0.5;pad.buttons[i].touched=safe>0;
-  }
+  for(let i=0;i<4;i++){const value=Number(state.axes[i]??0);pad.axes[i]=Number.isFinite(value)?Math.max(-1,Math.min(1,value)):0;}
+  for(let i=0;i<17;i++){const value=Number(state.buttons[i]??0);const safe=Number.isFinite(value)?Math.max(0,Math.min(1,value)):0;pad.buttons[i].value=safe;pad.buttons[i].pressed=safe>0.5;pad.buttons[i].touched=safe>0;}
  };
- const getPads = () => {
-  refresh();
-  const pads=new Array(4).fill(null);
-  if(state.connected)pads[0]=state.gamepad;
+ const getPads=()=>{
+  refresh();const pads=new Array(4).fill(null);
+  if(nativeGetGamepads){try{const physical=nativeGetGamepads();for(let i=0;i<Math.min(4,physical.length);i++)pads[i]=physical[i]||null;}catch(_){}}
+  if(state.connected){state.gamepad.index=0;pads[0]=state.gamepad;}
   return pads;
  };
- const installGamepadGetter = name => {
-  for(const target of [navigator,Object.getPrototypeOf(navigator)]){
-   try{
-    Object.defineProperty(target,name,{configurable:true,enumerable:true,writable:true,value:getPads});
-    return true;
-   }catch(e){}
+ const installGetter=name=>{
+  for(const target of [Object.getPrototypeOf(navigator),navigator]){
+   try{Object.defineProperty(target,name,{configurable:true,enumerable:true,writable:true,value:getPads});return true;}catch(_){}
   }
-  console.warn("[Cloud Chrome] "+name+" override failed");
-  return false;
+  console.warn("[Cloud Chrome] "+name+" Gamepad API override failed");return false;
  };
- const apiInstalled=installGamepadGetter("getGamepads");
- installGamepadGetter("webkitGetGamepads");
- const dispatchGamepadEvent = type => {
+ const apiInstalled=installGetter("getGamepads");installGetter("webkitGetGamepads");
+ const dispatchGamepadEvent=type=>{
   let event;
   try{event=new GamepadEvent(type,{gamepad:state.gamepad});}
-  catch(e){event=new Event(type);try{Object.defineProperty(event,"gamepad",{value:state.gamepad});}catch(_){}}
+  catch(_){event=new Event(type);try{Object.defineProperty(event,"gamepad",{value:state.gamepad});}catch(__){}}
   window.dispatchEvent(event);
  };
- window.__cloudSetGamepad = packet => {
-  const was=state.connected;
-  state.connected=!!packet.connected;
+ window.__cloudSetGamepad=packet=>{
+  if(!packet||typeof packet!=="object")return;
+  const was=state.connected;state.connected=packet.connected===true;
   state.axes=Array.isArray(packet.axes)?packet.axes.slice(0,4):[0,0,0,0];
   state.buttons=Array.isArray(packet.buttons)?packet.buttons.slice(0,17):Array(17).fill(0);
   state.timestamp=performance.now();refresh();
@@ -117,11 +107,10 @@ GAMEPAD_SCRIPT = r"""
   else if(!state.connected&&was)dispatchGamepadEvent("gamepaddisconnected");
  };
  refresh();
- window.__cloudGamepadStatus=()=>({
-  connected:state.connected,id:state.gamepad.id,mapping:state.gamepad.mapping,
-  axes:state.gamepad.axes.length,buttons:state.gamepad.buttons.length,apiInstalled
- });
-})();"""
+ window.__cloudGamepadStatus=()=>({connected:state.connected,id:state.gamepad.id,index:state.gamepad.index,mapping:state.gamepad.mapping,axes:state.gamepad.axes.length,buttons:state.gamepad.buttons.length,apiInstalled});
+ window.__cloudGamepadShimInstalled=true;
+})();
+"""
 
 def get_ice_servers():
     servers = [RTCIceServer(urls="stun:stun.l.google.com:19302")]
@@ -245,7 +234,7 @@ class BrowserSession:
             return False
 
     async def _apply_gamepad_page(self, page):
-        if self.native_gamepad is not None and not isinstance(self.native_gamepad, str):
+        if self.native_gamepad is not None:
             return
         # Browser compatibility mode only. Update embedded player frames in
         # parallel so a slow cross-origin frame cannot queue each stick packet.
@@ -258,7 +247,7 @@ class BrowserSession:
             applied = sum(result is True for result in results)
             if applied and not self.gamepad_bridge_logged:
                 print(
-                    "[gamepad] browser Gamepad API fallback installed in "
+                    "[gamepad] browser Gamepad API shim active in 
                     + str(applied) + "/" + str(len(frames))
                     + " frame(s); standard mapping, 4 axes, 17 buttons",
                     flush=True,
@@ -337,7 +326,7 @@ class BrowserSession:
                     pass
             except ProcessLookupError:
                 pass
-        if self.native_gamepad is not None and not isinstance(self.native_gamepad, str):
+        if self.native_gamepad is not None:
             try:
                 self.native_gamepad.close()
             except Exception as exc:
@@ -402,14 +391,12 @@ class BrowserSession:
                     if asyncio.get_running_loop().time() >= display_deadline:
                         raise RuntimeError("Xvfb display socket did not become ready within 10 seconds.")
                     await asyncio.sleep(0.1)
-                if self.native_gamepad is None:
-                    self.native_gamepad = get_best_backend()
-                    if self.native_gamepad is not None and not isinstance(self.native_gamepad, str):
-                        print("[gamepad] backend: native Linux uinput Xbox 360-compatible controller", flush=True)
-                    else:
-                        print("[gamepad] backend: browser Gamepad API fallback; " + gamepad_reason, flush=True)
-                    if self.native_gamepad is not None and not isinstance(self.native_gamepad, str):
-                        self.native_gamepad.update(self.gamepad_packet)
+                self.native_gamepad = get_best_backend()
+                if self.native_gamepad is not None:
+                    print("[gamepad] backend: native Linux uinput Xbox 360-compatible controller", flush=True)
+                    self.native_gamepad.update(self.gamepad_packet)
+                else:
+                    print("[gamepad] backend: browser Gamepad API shim (PadShim-style; no uinput required)", flush=True)
                 # PulseAudio is optional; ENABLE_AUDIO defaults to on and can be set to 0 to skip capture.
                 self.audio_enabled = await start_audio() if ENABLE_AUDIO else False
                 env = os.environ.copy()
@@ -810,7 +797,7 @@ class BrowserSession:
                     buttons = [0.0] * 17
                 packet = {"connected": connected, "axes": axes, "buttons": buttons}
                 self.gamepad_packet = packet
-                if self.native_gamepad is not None and not isinstance(self.native_gamepad, str):
+                if self.native_gamepad is not None:
                     self.native_gamepad.update(packet)
                     return {"ok": True, "pending": not self.started, "input": "native-uinput"}
                 page = self.page
@@ -987,6 +974,8 @@ async def health():
         "stream":"H.264 NVENC fragmented MP4 only; direct X11 capture; no JPEG fallback",
         "capture":"x11grab",
         "gamepad_backend":"native-uinput" if session.native_gamepad is not None else "browser-gamepad",
+        "gamepad_protocol":"standard-17-button-4-axis",
+        "gamepad_connected":bool(session.gamepad_packet.get("connected")),
         "fps_target":FPS,
         "resolution":{"width":WIDTH,"height":HEIGHT}
     })
