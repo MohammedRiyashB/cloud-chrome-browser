@@ -13,7 +13,6 @@ from fastapi.responses import FileResponse, JSONResponse
 from playwright.async_api import async_playwright
 from virtual_gamepad import create_virtual_gamepad
 from gpu_runtime import chromium_gpu_args, is_nvidia_renderer, probe_nvidia_egl
-from gpu_runtime import chromium_gpu_args, is_nvidia_renderer, probe_nvidia_egl
 
 def clean_gamepad_values(values, count, low, high):
     if not isinstance(values, (list, tuple)):
