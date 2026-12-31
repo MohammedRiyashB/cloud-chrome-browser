@@ -1,124 +1,274 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#090c12"><title>Cloud PC · K120 Keyboard</title>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#090b0f"><title>Cloud PC · Remote Keyboard</title>
 <style>
-:root{color-scheme:dark;--bg:#090c12;--line:#303b4e;--muted:#91a0b6}
-*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:#f4f7fb;font:14px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-body{padding:max(8px,env(safe-area-inset-top)) 10px max(12px,env(safe-area-inset-bottom))}main{width:min(1100px,100%);margin:auto}
-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:3px 2px 10px}.brand{display:flex;align-items:center;gap:9px}
-.logo{width:36px;height:36px;display:grid;place-items:center;border:1px solid #465267;border-radius:10px;background:linear-gradient(145deg,#344052,#131b27);font-weight:850;font-size:11px}
-h1{font-size:18px;margin:0}.sub{font-size:11px;color:var(--muted);margin:2px 0 0}.status{border:1px solid #303b4e;border-radius:20px;padding:7px 10px;background:#121a25;color:#bcc9dc;font-size:11px;white-space:nowrap}.status:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#68768a;margin-right:6px}.status.online:before{background:#45d49a}
-.panel{padding:10px;margin:9px 0;background:linear-gradient(145deg,#172130,#101722);border:1px solid #303b4e;border-radius:14px}
-.login{display:grid;grid-template-columns:1fr 1fr auto;gap:7px;align-items:center}input,select{min-width:0;height:41px;border:1px solid #35445c;border-radius:9px;padding:0 10px;background:#090f18;color:white;font:14px system-ui}
-button{font:600 12px system-ui;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent}.primary{height:41px;border:0;border-radius:9px;padding:0 14px;background:#477ff0;color:white}.error{grid-column:1/-1;color:#ff9b9b;font-size:11px;min-height:14px}
-.ime{display:flex;align-items:end;gap:7px}.imebox{flex:1;min-width:0}.ime label{display:block;color:var(--muted);font-size:10px;margin:0 0 4px 2px}#keys{width:100%;height:41px;outline:none}#keys:focus{border-color:#75a4ff;box-shadow:0 0 0 2px #477ff033}
-.tool{height:41px;border:1px solid #35445a;border-radius:9px;padding:0 10px;background:#202c3d;color:#e3ecfa;white-space:nowrap}.tool:disabled{opacity:.4}
-.tabs{display:flex;gap:6px;margin:9px 0}.tabs button{flex:1;height:36px;border:1px solid #303b4e;border-radius:9px;background:#141d2a;color:#aab8cd}.tabs button.active{background:#29436d;border-color:#6b95d9;color:white}
-.keyboard{display:grid;grid-template-columns:minmax(0,1fr) 128px 154px;gap:8px;align-items:start}.case{min-width:0;padding:9px;background:linear-gradient(150deg,#39424e 0%,#202833 25%,#151c25 100%);border:1px solid #485363;border-radius:16px;box-shadow:0 10px 24px #0006,inset 0 1px #ffffff18}
-.heading{display:flex;align-items:center;justify-content:space-between;color:#91a0b6;font-size:9px;letter-spacing:1px;text-transform:uppercase;margin:0 2px 6px}
-.row{display:flex;gap:3px;margin:4px 0;min-width:0}.key{position:relative;display:grid;place-items:center;flex:1;min-width:0;height:40px;padding:2px;border:1px solid #080b10;border-radius:5px;background:linear-gradient(180deg,#394452,#252e3a 55%,#1b222c);box-shadow:0 2px 0 #070a0f,0 3px 4px #0007,inset 0 1px #ffffff20;color:#eff4fc;font-size:10px;font-weight:650;line-height:1;text-align:center;overflow:hidden}
-.key:active{transform:translateY(1px);background:#40516a;box-shadow:0 1px 0 #070a0f}.key.w{flex:1.55}.key.xw{flex:2.1}.key.space{flex:5}.key.active{background:linear-gradient(180deg,#527bb8,#294a7f);border-color:#9bbcff}
-.frow{overflow-x:auto;padding-bottom:5px;scrollbar-width:thin}.frow .key{height:31px;min-width:34px;font-size:9px}
-.side{display:flex;flex-direction:column;gap:8px}.navgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.navgrid .key{height:39px;font-size:9px}
-.arrows{width:105px;max-width:100%;margin:7px auto 0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,33px);gap:3px}.arrows .key{height:33px;font-size:12px}.up{grid-column:2}.left{grid-column:1;grid-row:2}.down{grid-column:2;grid-row:2}.right{grid-column:3;grid-row:2}
-.numpad{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.numpad .key{height:39px;font-size:10px}.numpad .tall{grid-row:span 2;height:82px}.numpad .double{grid-column:span 2}
-.shortcuts{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}.shortcuts button{height:32px;padding:0 9px;border:1px solid #344258;border-radius:8px;background:#172233;color:#cbd8ed;font-size:10px}
-.locked{opacity:.5;filter:saturate(.6);pointer-events:none}.foot{text-align:center;color:#718098;font-size:10px;margin:9px 0 2px}
-@media(max-width:759px),(orientation:portrait){.login{grid-template-columns:1fr 1fr}.login .primary{grid-column:1/-1}.keyboard{grid-template-columns:minmax(0,1fr)}.keyboard .side{display:none}.keyboard[data-mode="nav"] .maincase,.keyboard[data-mode="nav"] .numcase{display:none}.keyboard[data-mode="nav"] .navcase{display:flex}.keyboard[data-mode="num"] .maincase,.keyboard[data-mode="num"] .navcase{display:none}.keyboard[data-mode="num"] .numcase{display:flex}.tabs{display:flex}.case{padding:7px}.key{height:41px;font-size:9px}.row{gap:2px}.ime{gap:5px}.tool{padding:0 8px;font-size:10px}}
-@media(min-width:760px) and (orientation:landscape){.tabs{display:none}.keyboard .side{display:flex}}
-@media(max-width:410px){body{padding-left:6px;padding-right:6px}.key{height:38px;font-size:8px}.case{padding:6px}.key.w{flex:1.35}.key.xw{flex:1.8}.key.space{flex:4.5}}
-@media(orientation:landscape) and (max-height:520px){body{padding-top:4px;padding-bottom:4px}header{margin-bottom:5px}.logo{width:29px;height:29px}h1{font-size:15px}.panel{padding:6px;margin:5px 0}.key{height:29px;font-size:8px}.row{margin:3px 0}.frow .key{height:26px}.navgrid .key,.numpad .key{height:28px}.numpad .tall{height:60px}.arrows{grid-template-rows:repeat(2,24px);width:88px}.arrows .key{height:24px}.case{padding:6px}}
+:root{color-scheme:dark;--bg:#090b0f;--line:#48515d;--muted:#9ba4b1}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:#f4f4f4;font-family:Arial,Roboto,system-ui,sans-serif}
+body{overscroll-behavior:none;touch-action:manipulation}button,input{font:inherit}button{cursor:pointer;touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
+#unlock-screen{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:16px;background:radial-gradient(ellipse at 50% 12%,#202733,#0d1118 52%,#07090d)}
+.unlock-card{width:min(380px,100%);border:1px solid #343b46;border-radius:22px;padding:22px;background:linear-gradient(155deg,#1b2029,#11151c 70%);box-shadow:0 24px 70px #000b,inset 0 1px #ffffff18;text-align:center}
+.mark{width:53px;height:53px;margin:0 auto 12px;border:1px solid #59616d;border-radius:15px;display:grid;place-items:center;background:linear-gradient(145deg,#4a4f57,#181c22);box-shadow:0 4px 12px #0008;font-weight:900;font-size:12px}
+.unlock-card h1{font-size:19px;letter-spacing:.5px;margin:0 0 4px}.hint{font-size:12px;color:#aab2bf;margin:0 0 18px}
+#session-wrap{margin-bottom:13px;text-align:left}#session-wrap label{display:block;color:#aab2bf;font-size:10px;font-weight:700;letter-spacing:1px;margin:0 0 5px 3px}
+#session{height:42px;width:100%;border-radius:10px;border:1px solid #434c59;background:#0c1016;color:white;padding:0 12px;font-size:13px;outline:none}
+.pin-title{font-size:10px;letter-spacing:1.6px;font-weight:800;color:#b9c3d1;margin-bottom:10px}
+.pin-dots{display:flex;justify-content:center;gap:12px;margin:0 0 16px}.pin-dot{height:12px;width:12px;border:1px solid #788392;border-radius:50%;background:#0b0e13}.pin-dot.filled{background:#e8eef8;border-color:white;box-shadow:0 0 10px #dce8ff55}
+.pin-pad{width:min(250px,100%);margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pin-key{height:48px;border-radius:11px;border:1px solid #404957;background:linear-gradient(180deg,#383e48,#222832);box-shadow:0 3px 0 #090b10,inset 0 1px #ffffff1b;color:#f5f7fb;font-size:18px;font-weight:650}
+.pin-key:active{transform:translateY(2px);box-shadow:0 1px 0 #090b10;background:#465365}.pin-key.utility{font-size:11px;color:#bac5d5}
+.pin-actions{margin-top:13px}#unlock{height:46px;width:100%;border:0;border-radius:11px;background:linear-gradient(180deg,#8fb8ff,#477fe6);color:#061225;font-size:12px;font-weight:900;letter-spacing:1px;box-shadow:0 4px 15px #407de54a}
+#unlock:disabled{opacity:.42;filter:grayscale(.4)}#pin-error{min-height:16px;margin-top:8px;color:#ff9b9b;font-size:11px}.unlock-foot{font-size:9px;color:#788493;margin-top:12px}
+#keyboard-screen{position:fixed;inset:0;z-index:1;display:grid;grid-template-rows:33px minmax(0,1fr);gap:5px;padding:max(4px,env(safe-area-inset-top)) max(5px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(5px,env(safe-area-inset-left));background:radial-gradient(ellipse at 45% 0%,#222833,#0d1016 62%,#080a0e)}
+.topbar{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px}
+.brand{display:flex;align-items:center;gap:7px;min-width:0}.brand-mark{height:23px;width:30px;border:1px solid #606873;border-radius:6px;display:grid;place-items:center;background:linear-gradient(140deg,#444b56,#171c24);font-size:8px;font-weight:900}
+.brand-name{font-size:10px;letter-spacing:1.1px;font-weight:850;white-space:nowrap}.brand-sub{font-size:8px;color:#8f9aaa;letter-spacing:.4px}
+.actions{display:flex;align-items:center;gap:5px}.status{border:1px solid #3c4654;border-radius:30px;padding:5px 8px;font-size:9px;color:#b9c5d5;white-space:nowrap;background:#131923}.status:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#758194;margin-right:5px}.status.online:before{background:#54d69c;box-shadow:0 0 7px #54d69c}
+.top-action{height:25px;border:1px solid #424c5a;border-radius:7px;background:#1a202a;color:#cbd5e3;font-size:9px;padding:0 8px}
+#keyboard-deck{min-height:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) 13.5% 16%;gap:5px;align-items:stretch}
+.keyboard-case{min-width:0;min-height:0;padding:5px;border:1px solid #555c65;border-radius:11px;background:linear-gradient(155deg,#353a42 0%,#1d222a 23%,#14181f 100%);box-shadow:0 7px 22px #0009,inset 0 1px #ffffff1e,inset 0 -2px #0008;display:flex;flex-direction:column;gap:4px}
+.main-case{display:grid;grid-template-rows:.75fr 1.05fr 1.05fr 1.05fr 1.05fr .92fr;gap:4px}
+.function-row{display:flex;gap:3px;min-width:0;min-height:0;align-items:stretch}.fn-gap{width:1.2%;min-width:2px;flex:none}
+.lights{display:flex;align-items:center;justify-content:space-around;min-width:35px;flex:1}.light{width:4px;height:4px;border-radius:50%;background:#66705f;box-shadow:0 0 5px #b1db7777}
+.key-row{display:grid;gap:3px;min-width:0;min-height:0}
+.key{position:relative;min-width:0;min-height:0;border:1px solid #090b0e;border-radius:4px;background:linear-gradient(180deg,#41454b 0%,#333840 30%,#292d33 78%,#20242a 100%);box-shadow:0 2px 0 #07080a,0 3px 4px #0008,inset 0 1px #ffffff23,inset 0 -1px #0008;color:#f1f3f6;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px;padding:2px;overflow:hidden;font-weight:700;line-height:1;text-align:center}
+.key:active,.key.pressed{transform:translateY(1px);background:linear-gradient(180deg,#59616d,#343b46 65%,#252b33);box-shadow:0 1px 0 #07080a,inset 0 1px #ffffff20}
+.key .upper{font-size:clamp(5px,.72vw,9px);font-weight:500;color:#bdc5d0;line-height:1}.key .main{font-size:clamp(7px,1vw,12px);white-space:nowrap;line-height:1}
+.key.function{font-size:clamp(6px,.78vw,9px)}.key.function .main{font-size:clamp(6px,.78vw,9px)}.key.special .main{font-size:clamp(6px,.8vw,10px)}
+.key.modifier{align-items:flex-start;padding-left:5px}.key.modifier .main{font-size:clamp(6px,.83vw,10px)}.key.space{padding:0}
+.nav-case{display:grid;grid-template-rows:1fr .95fr;gap:6px}.nav-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:3px;min-height:0}
+.arrow-wrap{display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 1fr;gap:3px;min-height:0;padding:0 4px}.arrow-wrap .key{font-size:clamp(9px,1.3vw,16px)}
+.arrow-wrap .up{grid-column:2;grid-row:1}.arrow-wrap .left{grid-column:1;grid-row:2}.arrow-wrap .down{grid-column:2;grid-row:2}.arrow-wrap .right{grid-column:3;grid-row:2}
+.numpad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(5,minmax(0,1fr));gap:3px;min-height:0;flex:1}
+.numpad .key .main{font-size:clamp(7px,1vw,12px)}.numpad .tall{grid-row:span 2}.numpad .double{grid-column:span 2}
+.key:focus-visible,button:focus-visible{outline:2px solid #8bb6ff;outline-offset:1px}
+#toast{position:fixed;z-index:30;left:50%;bottom:max(15px,env(safe-area-inset-bottom));transform:translateX(-50%);border:1px solid #465265;border-radius:9px;background:#131923ee;padding:8px 13px;color:#e3eaf4;font-size:10px;max-width:90vw;text-align:center;pointer-events:none}
+#keyboard-deck.locked{opacity:.42;filter:grayscale(.5);pointer-events:none}
+@media(orientation:portrait){
+ #keyboard-screen{grid-template-rows:30px minmax(0,1fr)}
+ #keyboard-deck{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+ .nav-case,.num-case{display:none}
+ .main-case{grid-template-rows:.6fr repeat(5,1fr);gap:3px;padding:4px}
+ .key-row{gap:2px}.function-row{gap:2px}.key{border-radius:3px}
+ .key .upper{font-size:clamp(5px,1.2vw,8px)}.key .main{font-size:clamp(7px,1.65vw,11px)}
+}
+@media(max-height:350px) and (orientation:landscape){
+ #keyboard-screen{grid-template-rows:27px minmax(0,1fr);gap:3px;padding:3px 4px}
+ #keyboard-deck{gap:3px}.keyboard-case{padding:3px;gap:2px}.main-case{gap:2px}
+ .key-row,.function-row{gap:2px}.key{border-radius:3px}.top-action{height:22px}
+}
 </style></head>
-<body><main>
-<header><div class="brand"><div class="logo">K120</div><div><h1>Cloud PC Keyboard</h1><p class="sub">Full-size K120-style · phone as your Windows keyboard</p></div></div><div class="status" id="status">Not connected</div></header>
-<section class="panel login" id="login"><input id="session" placeholder="Session ID" autocomplete="off" aria-label="Session ID"><input id="token" type="password" placeholder="Phone access token" autocomplete="off" aria-label="Phone access token"><button class="primary" id="connect" type="button">Connect keyboard</button><div class="error" id="error" role="status"></div></section>
-<section class="panel ime"><div class="imebox"><label for="keys">PHONE KEYBOARD · LIVE GBOARD / IME TEXT</label><input id="keys" type="text" placeholder="Tap to open your phone keyboard…" autocomplete="off" autocapitalize="off" spellcheck="false" disabled></div><button class="tool" id="paste" disabled>Paste</button><button class="tool" id="clear" disabled>Clear</button></section>
-<div class="tabs" role="tablist"><button class="active" data-mode="main" role="tab" aria-selected="true">Main keys</button><button data-mode="nav" role="tab" aria-selected="false">Navigation</button><button data-mode="num" role="tab" aria-selected="false">Numpad</button></div>
-<section class="keyboard locked" id="keyboard" data-mode="main">
- <div class="case maincase"><div class="heading"><span>Function row</span><select id="layout" aria-label="Keyboard layout" style="width:auto;height:27px;padding:0 6px;font-size:10px"><option value="qwertz" selected>Hungarian / QWERTZ</option><option value="qwerty">US QWERTY</option><option value="azerty">Dutch / AZERTY</option></select></div><div class="row frow" id="function-row"></div><div class="heading" style="margin-top:5px"><span>Alphanumeric keys</span><span id="layout-label">QWERTZ</span></div><div id="alpha-rows"></div></div>
- <div class="side navcase"><div class="case"><div class="heading">Navigation</div><div class="navgrid" id="nav-grid"></div><div class="heading" style="margin-top:11px">Arrow keys</div><div class="arrows" id="arrow-grid"></div></div></div>
- <div class="side numcase"><div class="case"><div class="heading">Numeric keypad</div><div class="numpad" id="numpad"></div></div></div>
+<body>
+<section id="unlock-screen" aria-label="Phone keyboard unlock"><div class="unlock-card">
+ <div class="mark">CLOUD</div><h1>REMOTE KEYBOARD</h1><p class="hint">Enter your six-digit session PIN to connect</p>
+ <div id="session-wrap" hidden><label for="session">SESSION ID</label><input id="session" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste session ID"></div>
+ <div class="pin-title">6-DIGIT ACCESS PIN</div>
+ <div class="pin-dots"><span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span></div>
+ <div class="pin-pad" id="pin-pad">
+  <button class="pin-key" data-digit="1">1</button><button class="pin-key" data-digit="2">2</button><button class="pin-key" data-digit="3">3</button>
+  <button class="pin-key" data-digit="4">4</button><button class="pin-key" data-digit="5">5</button><button class="pin-key" data-digit="6">6</button>
+  <button class="pin-key" data-digit="7">7</button><button class="pin-key" data-digit="8">8</button><button class="pin-key" data-digit="9">9</button>
+  <button class="pin-key utility" data-action="clear">CLEAR</button><button class="pin-key" data-digit="0">0</button><button class="pin-key utility" data-action="back">⌫</button>
+ </div>
+ <div class="pin-actions"><button id="unlock" disabled>ENTER &amp; OPEN FULL SCREEN</button></div>
+ <div id="pin-error" role="status"></div><div class="unlock-foot">PIN is exchanged securely for a private keyboard session.</div>
+</div></section>
+<section id="keyboard-screen" hidden>
+ <header class="topbar"><div class="brand"><div class="brand-mark">PC</div><div><div class="brand-name">CLOUD PC</div><div class="brand-sub">K120 FULL-SIZE KEYBOARD</div></div></div>
+  <div class="actions"><div class="status" id="status">Connecting</div><button class="top-action" id="sound-toggle">SOUND ON</button><button class="top-action" id="exit-fullscreen">EXIT</button></div>
+ </header>
+ <section id="keyboard-deck" class="locked">
+  <div class="keyboard-case main-case"><div class="function-row" id="function-row"></div>
+   <div class="key-row" id="number-row"></div><div class="key-row" id="top-row"></div><div class="key-row" id="home-row"></div><div class="key-row" id="bottom-row"></div><div class="key-row" id="modifier-row"></div>
+  </div>
+  <div class="keyboard-case nav-case"><div class="nav-grid" id="nav-grid"></div><div class="arrow-wrap" id="arrow-grid"></div></div>
+  <div class="keyboard-case num-case"><div class="numpad" id="numpad"></div></div>
+ </section>
 </section>
-<section class="shortcuts" id="shortcuts"><button data-chord="ControlLeft+KeyC">Ctrl + C</button><button data-chord="ControlLeft+KeyV">Ctrl + V</button><button data-chord="ControlLeft+KeyA">Ctrl + A</button><button data-chord="AltLeft+Tab">Alt + Tab</button><button data-chord="MetaLeft+KeyE">Win + E</button><button data-chord="MetaLeft+KeyD">Win + D</button><button data-chord="ControlLeft+AltLeft+Delete">Ctrl + Alt + Del</button></section>
-<p class="foot">Tap a key · Blue modifier = held · Keyboard layout follows your Windows input language</p>
-</main>
+<div id="toast" hidden></div>
 <script>
 (()=>{
 'use strict';
 const $=id=>document.getElementById(id);
-let ws=null,pc=null,channel=null,session='',token='',connected=false,closing=false,retry=1000,timer=null,scheduled=false,composing=false;
+const query=new URLSearchParams(location.search);
+let sessionId=query.get('session')||'',phoneToken='',ws=null,pc=null,channel=null;
+let retryTimer=null,retryDelay=1000,connected=false,soundEnabled=true,audioContext=null,wakeLock=null;
+let pin='',activeModifiers=new Set(),reconnectAllowed=true;
 const modifierCodes=new Set(['ShiftLeft','ShiftRight','ControlLeft','ControlRight','AltLeft','AltRight','MetaLeft','MetaRight']);
-const activeMods=new Set();
-const status=value=>{$('status').textContent=value};
-const error=value=>{$('error').textContent=value};
-function setConnected(value){connected=value;$('status').classList.toggle('online',value);$('keys').disabled=!value;$('paste').disabled=!value;$('clear').disabled=!value;$('keyboard').classList.toggle('locked',!value);$('shortcuts').classList.toggle('locked',!value);$('login').style.display=value?'none':'grid'}
-function cleanup(){if(channel){channel.onopen=null;channel.onclose=null;try{channel.close()}catch(_){}}channel=null;if(pc){pc.onconnectionstatechange=null;try{pc.close()}catch(_){}}pc=null;if(ws){ws.onclose=null;try{ws.close()}catch(_){}}ws=null}
-function reconnect(reason){if(!connected||closing||scheduled)return;scheduled=true;const wait=retry;retry=Math.min(30000,retry*2);status(reason+' · reconnecting');timer=setTimeout(()=>{scheduled=false;cleanup();connect(true)},wait)}
-function signal(message){if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'peer_message',message}))}
-function send(event){if(channel&&channel.readyState==='open'){channel.send(JSON.stringify(event));return true}return false}
+function showToast(message){const box=$('toast');box.textContent=message;box.hidden=false;clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>box.hidden=true,1800)}
+function getAudio(){const Ctor=window.AudioContext||window.webkitAudioContext;if(!Ctor)return null;if(!audioContext)audioContext=new Ctor();if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});return audioContext}
+function playClick(){
+ if(!soundEnabled)return;const ctx=getAudio();if(!ctx)return;
+ const now=ctx.currentTime,length=Math.floor(ctx.sampleRate*.018),buffer=ctx.createBuffer(1,length,ctx.sampleRate),samples=buffer.getChannelData(0);
+ for(let i=0;i<length;i++){const fade=1-i/length;samples[i]=(Math.random()*2-1)*fade*fade}
+ const noise=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();noise.buffer=buffer;
+ filter.type='bandpass';filter.frequency.value=2450;filter.Q.value=.75;
+ gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.075,now+.0015);gain.gain.exponentialRampToValueAtTime(.0001,now+.019);
+ noise.connect(filter);filter.connect(gain);gain.connect(ctx.destination);noise.start(now);noise.stop(now+.02);
+ const osc=ctx.createOscillator(),body=ctx.createGain();osc.type='sine';osc.frequency.setValueAtTime(190,now);osc.frequency.exponentialRampToValueAtTime(95,now+.025);
+ body.gain.setValueAtTime(.0001,now);body.gain.exponentialRampToValueAtTime(.025,now+.002);body.gain.exponentialRampToValueAtTime(.0001,now+.028);
+ osc.connect(body);body.connect(ctx.destination);osc.start(now);osc.stop(now+.03);
+}
+function updatePin(){document.querySelectorAll('.pin-dot').forEach((dot,index)=>dot.classList.toggle('filled',index<pin.length));$('unlock').disabled=pin.length!==6}
+function addPinDigit(digit){if(pin.length>=6)return;pin+=digit;playClick();updatePin()}
+function clearPin(){pin='';updatePin()}
+function backPin(){pin=pin.slice(0,-1);playClick();updatePin()}
+function setStatus(value,online){$('status').textContent=value;$('status').classList.toggle('online',!!online)}
+function send(payload){if(channel&&channel.readyState==='open'){channel.send(JSON.stringify(payload));return true}return false}
 function sendKey(code,action){return send({type:'key',action:action,code:code})}
-function updateMods(){document.querySelectorAll('.key[data-code]').forEach(button=>button.classList.toggle('active',activeMods.has(button.dataset.code)))}
+function updateModifierVisuals(){document.querySelectorAll('.key[data-code]').forEach(button=>button.classList.toggle('pressed',activeModifiers.has(button.dataset.code)))}
 function tapKey(code){
- if(!connected){status('Connect the phone first');return}
- if(modifierCodes.has(code)){if(activeMods.has(code)){sendKey(code,'up');activeMods.delete(code)}else{sendKey(code,'down');activeMods.add(code)}updateMods();return}
- sendKey(code,'down');sendKey(code,'up');for(const modifier of activeMods)sendKey(modifier,'up');activeMods.clear();updateMods();if(navigator.vibrate)navigator.vibrate(7)
+ if(!connected){showToast('Waiting for Cloud PC connection');return}
+ if(modifierCodes.has(code)){
+  if(activeModifiers.has(code)){sendKey(code,'up');activeModifiers.delete(code)}else{sendKey(code,'down');activeModifiers.add(code)}
+  updateModifierVisuals();playClick();if(navigator.vibrate)navigator.vibrate(8);return;
+ }
+ sendKey(code,'down');sendKey(code,'up');
+ for(const modifier of activeModifiers)sendKey(modifier,'up');
+ activeModifiers.clear();updateModifierVisuals();playClick();if(navigator.vibrate)navigator.vibrate(7);
 }
-function sendText(value){if(!value||!connected)return;const valueText=String(value);for(let i=0;i<valueText.length;i+=4000)send({type:'text',text:valueText.slice(i,i+4000)})}
-function chord(value){if(!connected){status('Connect the phone first');return}const codes=value.split('+');codes.forEach(code=>sendKey(code,'down'));[...codes].reverse().forEach(code=>sendKey(code,'up'));if(navigator.vibrate)navigator.vibrate(7)}
-function makeKey(label,code,extra){const button=document.createElement('button');button.type='button';button.className='key'+(extra?' '+extra:'');button.dataset.code=code;button.setAttribute('aria-label',label);button.textContent=label;button.addEventListener('click',()=>tapKey(code));return button}
-function addRow(parent,defs){const row=document.createElement('div');row.className='row';defs.forEach(def=>row.appendChild(makeKey(def[1],def[0],def[2])));parent.appendChild(row)}
-const layouts={qwerty:{},azerty:{KeyQ:'A',KeyW:'Z',KeyA:'Q',KeyZ:'W',Backquote:'²',Digit1:'&',Digit2:'é',Digit3:'"',Digit4:"'",Digit5:'(',Digit6:'-',Digit7:'è',Digit8:'_',Digit9:'ç',Digit0:'à',Minus:')',Equal:'='},qwertz:{KeyY:'Z',KeyZ:'Y'}};
+function makeKey(label,code,options){
+ const opts=options||{},button=document.createElement('button');button.type='button';
+ button.className='key'+(opts.className?' '+opts.className:'');button.dataset.code=code;button.setAttribute('aria-label',opts.aria||label);
+ if(opts.upper){const upper=document.createElement('span');upper.className='upper';upper.textContent=opts.upper;button.appendChild(upper)}
+ const main=document.createElement('span');main.className='main';main.textContent=label;button.appendChild(main);
+ button.addEventListener('click',()=>tapKey(code));return button;
+}
+function renderRow(id,columns,definitions){
+ const parent=$(id);parent.innerHTML='';parent.style.gridTemplateColumns=columns;
+ definitions.forEach(def=>parent.appendChild(makeKey(def[1],def[0],{className:def[2],upper:def[3],aria:def[4]})));
+}
 function renderKeyboard(){
- const layout=$('layout').value;const alpha=$('alpha-rows');alpha.innerHTML='';$('layout-label').textContent=layout.toUpperCase();
- const display=(code,fallback)=>layouts[layout][code]||fallback;
- const f=[['Escape','Esc'],['F1','F1'],['F2','F2'],['F3','F3'],['F4','F4'],['F5','F5'],['F6','F6'],['F7','F7'],['F8','F8'],['F9','F9'],['F10','F10'],['F11','F11'],['F12','F12'],['PrintScreen','PrtSc'],['ScrollLock','ScrLk'],['Pause','Pause']];
- $('function-row').innerHTML='';f.forEach(def=>$('function-row').appendChild(makeKey(def[1],def[0])));
- const row1=[['Backquote',display('Backquote','~')],...Array.from({length:10},(_,i)=>['Digit'+((i+1)%10),display('Digit'+((i+1)%10),String((i+1)%10))]),['Minus',display('Minus','-')],['Equal',display('Equal','=')],['Backspace','Backspace','xw']];
- const row2=[['Tab','Tab','w'],...['Q','W','E','R','T','Y','U','I','O','P'].map(c=>['Key'+c,display('Key'+c,c)]),['BracketLeft','['],['BracketRight',']'],['Backslash','\\','w']];
- const row3=[['CapsLock','Caps','w'],...['A','S','D','F','G','H','J','K','L'].map(c=>['Key'+c,display('Key'+c,c)]),['Semicolon',';'],['Quote',"'"],['Enter','Enter','xw']];
- const row4=[['ShiftLeft','Shift','xw'],...['Z','X','C','V','B','N','M'].map(c=>['Key'+c,display('Key'+c,c)]),['Comma',','],['Period','.'],['Slash','/'],['ShiftRight','Shift','xw']];
- const row5=[['ControlLeft','Ctrl','w'],['MetaLeft','Win','w'],['AltLeft','Alt','w'],['Space','Space','space'],['AltRight','Alt','w'],['ContextMenu','Menu','w'],['ControlRight','Ctrl','w']];
- [row1,row2,row3,row4,row5].forEach(def=>addRow(alpha,def));updateMods()
+ const functionRow=$('function-row'),functionKeys=[['Escape','Esc'],['F1','F1'],['F2','F2'],['F3','F3'],['F4','F4'],['F5','F5'],['F6','F6'],['F7','F7'],['F8','F8'],['F9','F9'],['F10','F10'],['F11','F11'],['F12','F12'],['PrintScreen','PrtSc'],['ScrollLock','Scroll'],['Pause','Pause']];
+ functionKeys.forEach((def,index)=>{
+  if([1,5,9,13].includes(index)){const gap=document.createElement('span');gap.className='fn-gap';functionRow.appendChild(gap)}
+  functionRow.appendChild(makeKey(def[1],def[0],{className:'function special'}));
+ });
+ const lights=document.createElement('div');lights.className='lights';
+ ['Caps','Num','Scroll'].forEach(()=>{const light=document.createElement('i');light.className='light';lights.appendChild(light)});
+ functionRow.appendChild(lights);
+ renderRow('number-row','1fr repeat(10,1fr) 1fr 1fr 1.7fr',[
+  ['Backquote','¬','', '~'],['Digit1','1','','!'],['Digit2','2','','"'],['Digit3','3','','£'],['Digit4','4','','$'],['Digit5','5','','%'],['Digit6','6','','^'],['Digit7','7','','&'],['Digit8','8','','*'],['Digit9','9','','('],['Digit0','0','',')'],['Minus','-','_'],['Equal','=','+'],['Backspace','Backspace','special']
+ ]);
+ renderRow('top-row','1.35fr repeat(10,1fr) 1fr 1fr 1fr 1.5fr',[
+  ['Tab','Tab','special'],['KeyQ','Q'],['KeyW','W'],['KeyE','E'],['KeyR','R'],['KeyT','T'],['KeyY','Y'],['KeyU','U'],['KeyI','I'],['KeyO','O'],['KeyP','P'],['BracketLeft','[','', '{'],['BracketRight',']','', '}'],['Backslash','\\','', '|'],['Enter','Enter','special']
+ ]);
+ renderRow('home-row','1.75fr repeat(9,1fr) 1fr 1fr 1fr 1.55fr',[
+  ['CapsLock','Caps Lock','special'],['KeyA','A'],['KeyS','S'],['KeyD','D'],['KeyF','F'],['KeyG','G'],['KeyH','H'],['KeyJ','J'],['KeyK','K'],['KeyL','L'],['Semicolon',';','',':'],['Quote',"'",'','@'],['Backslash','#','', '~'],['Enter','Enter','special']
+ ]);
+ renderRow('bottom-row','2fr repeat(7,1fr) 1fr 1fr 1fr 2fr',[
+  ['ShiftLeft','Shift','modifier'],['KeyZ','Z'],['KeyX','X'],['KeyC','C'],['KeyV','V'],['KeyB','B'],['KeyN','N'],['KeyM','M'],['Comma',',','', '<'],['Period','.','', '>'],['Slash','/','', '?'],['ShiftRight','Shift','modifier']
+ ]);
+ renderRow('modifier-row','1.1fr 1.1fr 1.1fr 5fr 1.1fr 1.1fr 1.1fr 1.1fr',[
+  ['ControlLeft','Ctrl','modifier'],['MetaLeft','Win','modifier'],['AltLeft','Alt','modifier'],['Space',' ','space'],['AltRight','Alt Gr','modifier'],['MetaRight','Win','modifier'],['ContextMenu','Menu','modifier'],['ControlRight','Ctrl','modifier']
+ ]);
+ [['Insert','Ins'],['Home','Home'],['PageUp','Page Up'],['Delete','Del'],['End','End'],['PageDown','Page Down']].forEach(def=>$('nav-grid').appendChild(makeKey(def[1],def[0],{className:'special'})));
+ [['ArrowUp','▲','up'],['ArrowLeft','◀','left'],['ArrowDown','▼','down'],['ArrowRight','▶','right']].forEach(def=>$('arrow-grid').appendChild(makeKey(def[1],def[0],{className:def[2]})));
+ [
+  ['NumLock','Num'],['NumpadDivide','/'],['NumpadMultiply','*'],['NumpadSubtract','−'],
+  ['Numpad7','7'],['Numpad8','8'],['Numpad9','9'],['NumpadAdd','+','tall'],
+  ['Numpad4','4'],['Numpad5','5'],['Numpad6','6'],
+  ['Numpad1','1'],['Numpad2','2'],['Numpad3','3'],['NumpadEnter','Enter','tall'],
+  ['Numpad0','0','double'],['NumpadDecimal','.']
+ ].forEach(def=>$('numpad').appendChild(makeKey(def[1],def[0],{className:def[2]||''})));
 }
-[['Insert','Ins'],['Home','Home'],['PageUp','PgUp'],['Delete','Del'],['End','End'],['PageDown','PgDn']].forEach(def=>$('nav-grid').appendChild(makeKey(def[1],def[0])));
-[['ArrowUp','↑','up'],['ArrowLeft','←','left'],['ArrowDown','↓','down'],['ArrowRight','→','right']].forEach(def=>$('arrow-grid').appendChild(makeKey(def[1],def[0],def[2])));
-[['NumLock','Num'],['NumpadDivide','/'],['NumpadMultiply','*'],['NumpadSubtract','−'],['Numpad7','7'],['Numpad8','8'],['Numpad9','9'],['NumpadAdd','+','tall'],['Numpad4','4'],['Numpad5','5'],['Numpad6','6'],['Numpad1','1'],['Numpad2','2'],['Numpad3','3'],['NumpadEnter','Enter','tall'],['Numpad0','0','double'],['NumpadDecimal','.']].forEach(def=>$('numpad').appendChild(makeKey(def[1],def[0],def[2])));
-document.querySelectorAll('.tabs [data-mode]').forEach(button=>button.addEventListener('click',()=>{$('keyboard').dataset.mode=button.dataset.mode;document.querySelectorAll('.tabs [data-mode]').forEach(other=>{const active=other===button;other.classList.toggle('active',active);other.setAttribute('aria-selected',String(active))})}));
-$('layout').addEventListener('change',renderKeyboard);
-document.querySelectorAll('[data-chord]').forEach(button=>button.addEventListener('click',()=>chord(button.dataset.chord)));
-$('keys').addEventListener('compositionstart',()=>{composing=true});
-$('keys').addEventListener('compositionend',event=>{composing=false;if(event.data)sendText(event.data);$('keys').value=''});
-$('keys').addEventListener('beforeinput',event=>{
- if(composing||event.isComposing||event.inputType==='insertCompositionText')return;
- if(event.inputType==='insertText'&&event.data){sendText(event.data);event.preventDefault()}
- else if(event.inputType==='insertLineBreak'||event.inputType==='insertParagraph'){tapKey('Enter');event.preventDefault()}
- else if(event.inputType==='deleteContentBackward'){tapKey('Backspace');event.preventDefault()}
- else if(event.inputType==='insertFromPaste'){const value=event.data||(event.dataTransfer&&event.dataTransfer.getData('text/plain'));if(value){sendText(value);event.preventDefault()}}
-});
-$('keys').addEventListener('input',event=>{if(composing||event.isComposing)return;if($('keys').value){sendText($('keys').value);$('keys').value=''}});
-$('paste').addEventListener('click',async()=>{try{const value=await navigator.clipboard.readText();if(value)sendText(value);else error('Phone clipboard is empty')}catch(_){error('Clipboard permission denied by browser')}});
-$('clear').addEventListener('click',()=>{$('keys').value='';$('keys').blur()});
-function waitIce(peer){if(peer.iceGatheringState==='complete')return Promise.resolve();return new Promise(resolve=>{const finish=()=>{if(peer.iceGatheringState==='complete'){peer.removeEventListener('icegatheringstatechange',finish);resolve()}};peer.addEventListener('icegatheringstatechange',finish);setTimeout(resolve,9000)})}
-async function connect(isRetry){
- if(!isRetry){session=$('session').value.trim();token=$('token').value.trim()}
- if(!session||!token){error('Session ID and phone access token are required');return}
- $('connect').disabled=true;error('');status('Connecting…');
+async function requestFullscreenAndLandscape(){
+ try{if(!document.fullscreenElement&&document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen({navigationUI:'hide'})}catch(_){}
+ try{if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape')}catch(_){}
+ try{if(navigator.wakeLock&&navigator.wakeLock.request)wakeLock=await navigator.wakeLock.request('screen')}catch(_){}
+}
+async function unlockAndConnect(){
+ if(pin.length!==6){$('pin-error').textContent='Enter all six digits';return}
+ if(!sessionId)sessionId=$('session').value.trim();
+ if(!sessionId){$('pin-error').textContent='Session ID is required';return}
+ const fullscreen=requestFullscreenAndLandscape();
+ $('unlock').disabled=true;$('pin-error').textContent='Verifying PIN…';
  try{
-  const response=await fetch('/api/ice');if(!response.ok)throw Error('ICE configuration unavailable');const ice=await response.json();
-  const id=crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2);
-  const scheme=location.protocol==='https:'?'wss:':'ws:';
-  ws=new WebSocket(scheme+'//'+location.host+'/ws/'+encodeURIComponent(session)+'/phone?peer_id='+id);
-  await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error('Signaling timeout')),12000);ws.onopen=()=>{clearTimeout(timeout);resolve()};ws.onerror=()=>{clearTimeout(timeout);reject(Error('Signaling connection failed'))}});
-  ws.send(JSON.stringify({type:'auth',token}));
-  await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error('Session authentication timeout')),8000);const handler=event=>{const data=JSON.parse(event.data);if(data.type==='connected'){clearTimeout(timeout);ws.removeEventListener('message',handler);resolve()}};ws.addEventListener('message',handler);ws.addEventListener('close',()=>{clearTimeout(timeout);reject(Error('Session rejected or expired'))},{once:true})});
-  setConnected(true);retry=1000;pc=new RTCPeerConnection({iceServers:ice.iceServers||[]});channel=pc.createDataChannel('phone-keyboard',{ordered:true});
-  channel.onopen=()=>{setConnected(true);status('Connected · live typing ready');$('keys').focus()};channel.onclose=()=>reconnect('Keyboard channel closed');
-  pc.onconnectionstatechange=()=>{if(!pc)return;const state=pc.connectionState;if(state==='connected'){setConnected(true);retry=1000}if(state==='failed'||state==='closed')reconnect('Connection lost');if(state==='disconnected')setTimeout(()=>{if(pc&&pc.connectionState==='disconnected')reconnect('Connection interrupted')},3500)};
-  ws.addEventListener('message',async event=>{const data=JSON.parse(event.data);if(data.type==='signal'&&data.message&&data.message.type==='answer'&&pc&&!pc.remoteDescription)await pc.setRemoteDescription({type:'answer',sdp:data.message.sdp});if(data.type==='error'&&data.code==='host_offline')error('Cloud PC host is offline. Start it, then reconnect.')});
-  const offer=await pc.createOffer();await pc.setLocalDescription(offer);await waitIce(pc);signal({type:'offer',sdp:pc.localDescription.sdp});status('Negotiating secure keyboard channel…');
- }catch(exception){error(exception.message||'Unable to connect');setConnected(false);status('Not connected');$('connect').disabled=false;cleanup()}
+  await fullscreen;
+  const response=await fetch('/api/sessions/'+encodeURIComponent(sessionId)+'/phone-auth',{
+   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:pin})
+  });
+  const result=await response.json();if(!response.ok)throw new Error(result.detail||'Incorrect PIN');
+  phoneToken=result.phone_token;pin='';updatePin();$('unlock-screen').hidden=true;$('keyboard-screen').hidden=false;
+  await connectPhone();
+ }catch(exception){$('pin-error').textContent=exception.message||'Unable to unlock session';$('unlock').disabled=false}
 }
-$('connect').addEventListener('click',()=>connect(false));
-window.addEventListener('beforeunload',()=>{closing=true;clearTimeout(timer);for(const code of activeMods)sendKey(code,'up');activeMods.clear();cleanup()});
-renderKeyboard();setConnected(false)
+function waitIce(peer){
+ if(peer.iceGatheringState==='complete')return Promise.resolve();
+ return new Promise(resolve=>{const done=()=>{if(peer.iceGatheringState==='complete'){peer.removeEventListener('icegatheringstatechange',done);resolve()}};peer.addEventListener('icegatheringstatechange',done);setTimeout(resolve,9000)});
+}
+function cleanup(){
+ if(channel){channel.onopen=null;channel.onclose=null;try{channel.close()}catch(_){}}
+ channel=null;if(pc){pc.onconnectionstatechange=null;try{pc.close()}catch(_){}}pc=null;
+ if(ws){ws.onclose=null;try{ws.close()}catch(_){}}ws=null;
+}
+function reconnect(reason){
+ if(!reconnectAllowed||retryTimer||!phoneToken)return;
+ setStatus(reason+' · reconnecting',false);const delay=retryDelay;retryDelay=Math.min(30000,retryDelay*2);
+ retryTimer=setTimeout(()=>{retryTimer=null;cleanup();connectPhone()},delay);
+}
+async function connectPhone(){
+ try{
+  setStatus('Connecting',false);const iceResponse=await fetch('/api/ice');
+  if(!iceResponse.ok)throw new Error('ICE configuration unavailable');
+  const ice=await iceResponse.json(),peerId=crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2);
+  const scheme=location.protocol==='https:'?'wss:':'ws:';
+  ws=new WebSocket(scheme+'//'+location.host+'/ws/'+encodeURIComponent(sessionId)+'/phone?peer_id='+peerId);
+  await new Promise((resolve,reject)=>{
+   const timeout=setTimeout(()=>reject(new Error('Signaling timeout')),12000);
+   ws.onopen=()=>{clearTimeout(timeout);resolve()};ws.onerror=()=>{clearTimeout(timeout);reject(new Error('Signaling connection failed'))};
+  });
+  ws.send(JSON.stringify({type:'auth',token:phoneToken}));
+  await new Promise((resolve,reject)=>{
+   const timeout=setTimeout(()=>reject(new Error('Session authentication timeout')),8000);
+   const handler=event=>{const data=JSON.parse(event.data);if(data.type==='connected'){clearTimeout(timeout);ws.removeEventListener('message',handler);resolve()}};
+   ws.addEventListener('message',handler);ws.addEventListener('close',()=>{clearTimeout(timeout);reject(new Error('Session rejected or expired'))},{once:true});
+  });
+  pc=new RTCPeerConnection({iceServers:ice.iceServers||[]});channel=pc.createDataChannel('phone-keyboard',{ordered:true});
+  channel.onopen=()=>{connected=true;retryDelay=1000;$('keyboard-deck').classList.remove('locked');setStatus('CONNECTED',true);showToast('Keyboard connected to Windows')};
+  channel.onclose=()=>{connected=false;$('keyboard-deck').classList.add('locked');reconnect('Keyboard link closed')};
+  pc.onconnectionstatechange=()=>{
+   if(!pc)return;const state=pc.connectionState;if(state==='connected')retryDelay=1000;
+   if(state==='failed'||state==='closed'){connected=false;$('keyboard-deck').classList.add('locked');reconnect('Connection lost')}
+   if(state==='disconnected')setTimeout(()=>{if(pc&&pc.connectionState==='disconnected'){connected=false;$('keyboard-deck').classList.add('locked');reconnect('Connection interrupted')}},3500);
+  };
+  ws.addEventListener('message',async event=>{
+   const data=JSON.parse(event.data);
+   if(data.type==='signal'&&data.message&&data.message.type==='answer'&&pc&&!pc.remoteDescription)await pc.setRemoteDescription({type:'answer',sdp:data.message.sdp});
+   if(data.type==='error'&&data.code==='host_offline'){setStatus('HOST OFFLINE',false);showToast('Cloud PC host is offline')}
+  });
+  const offer=await pc.createOffer();await pc.setLocalDescription(offer);await waitIce(pc);
+  ws.send(JSON.stringify({type:'peer_message',message:{type:'offer',sdp:pc.localDescription.sdp}}));setStatus('PAIRING',false);
+ }catch(exception){
+  connected=false;$('keyboard-deck').classList.add('locked');setStatus('HOST OFFLINE',false);
+  showToast(exception.message||'Unable to connect');reconnect('Signaling unavailable');
+ }
+}
+$('sound-toggle').addEventListener('click',()=>{
+ soundEnabled=!soundEnabled;$('sound-toggle').textContent=soundEnabled?'SOUND ON':'SOUND OFF';
+ if(soundEnabled){playClick();showToast('Key sounds enabled')}
+});
+$('exit-fullscreen').addEventListener('click',async()=>{
+ if(document.fullscreenElement){try{await document.exitFullscreen()}catch(_){}}
+ try{if(screen.orientation&&screen.orientation.unlock)screen.orientation.unlock()}catch(_){}
+});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)setStatus(connected?'CONNECTED':'FULL SCREEN EXITED',connected)});
+document.addEventListener('visibilitychange',async()=>{
+ if(document.visibilityState==='visible'&&navigator.wakeLock&&navigator.wakeLock.request){try{wakeLock=await navigator.wakeLock.request('screen')}catch(_){}}
+});
+window.addEventListener('beforeunload',()=>{
+ reconnectAllowed=false;if(retryTimer)clearTimeout(retryTimer);
+ for(const code of activeModifiers)sendKey(code,'up');activeModifiers.clear();cleanup();
+ if(wakeLock)wakeLock.release().catch(()=>{});
+});
+if(sessionId){$('session-wrap').hidden=true}else{$('session-wrap').hidden=false}
+document.querySelectorAll('[data-digit]').forEach(button=>button.addEventListener('click',()=>addPinDigit(button.dataset.digit)));
+document.querySelector('[data-action="clear"]').addEventListener('click',clearPin);
+document.querySelector('[data-action="back"]').addEventListener('click',backPin);
+$('session').addEventListener('input',event=>{sessionId=event.target.value.trim()});
+$('unlock').addEventListener('click',unlockAndConnect);
+$('sound-toggle').textContent=soundEnabled?'SOUND ON':'SOUND OFF';
+renderKeyboard();updatePin();
 })();
-</script></body></html>
+</script>
+</body></html>

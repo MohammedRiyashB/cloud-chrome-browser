@@ -12,9 +12,31 @@ This is a self-hosted Windows 11 VM system. It is not supported on Kaggle notebo
 
 Install packages with `sudo bash scripts/install_host_deps.sh`, then run `python -m cloudpc.vm_host.cli doctor`.
 
-## Runtime
+## Runtime and phone pairing
 
-Create a session using `python -m cloudpc.session_cli --control-plane https://cloud-chrome-browser.onrender.com`. Set the host token and paths, then run `python -m cloudpc.host_runtime --control-plane https://cloud-chrome-browser.onrender.com --session-id SESSION`. Supply `--iso /path/to/Windows11.iso` only for first install; subsequent boots use the existing qcow2 disk.
+Create a session using:
+
+```bash
+python -m cloudpc.session_cli --control-plane https://cloud-chrome-browser.onrender.com
+```
+
+The command prints the session ID, host/TV credentials, a phone URL and a six-digit phone PIN. Open that URL on the Android phone and enter the PIN. The PIN is exchanged over HTTPS for a high-entropy phone token; failed PIN attempts are rate-limited. The phone token stays in page memory, and a refresh requires entering the PIN again.
+
+Set the host token and paths, then run:
+
+```bash
+python -m cloudpc.host_runtime --control-plane https://cloud-chrome-browser.onrender.com --session-id SESSION
+```
+
+Supply `--iso /path/to/Windows11.iso` only for first install; subsequent boots use the existing qcow2 disk.
+
+## Phone keyboard
+
+- The phone page uses a custom full-size QWERTY keyboard based on the supplied Logitech K120 reference layout: function row, number row, alphanumeric block, modifier row, navigation cluster, inverted-T arrows and numeric keypad.
+- The six-digit PIN screen is shown before the keyboard. The Enter action requests browser fullscreen, then attempts Android landscape orientation lock and a screen wake lock. Browser/OS support is required; if orientation lock is unavailable, rotate the phone manually.
+- No Google/Gboard keyboard is used for the remote key layout. Every touch key sends a key down/up event over the authenticated WebRTC data channel.
+- Key sounds are short locally synthesized membrane-style clicks with an on/off control. They are generated on the phone and are not streamed to Windows.
+- The six-digit PIN is a session pairing code, not the keyboard data-channel token. The control plane exchanges it for a random phone token and rate-limits incorrect PIN attempts.
 
 ## Stream and input
 
