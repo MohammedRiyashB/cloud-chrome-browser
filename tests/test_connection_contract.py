@@ -370,8 +370,6 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn('videoMode:"mse"', login)
         self.assertNotIn('videoMode:"jpeg"', login)
 
-if __name__ == "__main__":
-    unittest.main()
 
     def test_native_x11_mouse_input_supports_chromium_password_bubbles(self):
         source = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -381,4 +379,7 @@ if __name__ == "__main__":
         self.assertIn('"click", "--clearmodifiers"', source)
         self.assertIn('self._x11_mouse("click",x,y,x11_button)', source)
         self.assertIn('if not self._x11_mouse(action,x,y,x11_button):', source)
+
+if __name__ == "__main__":
+    unittest.main()
 
