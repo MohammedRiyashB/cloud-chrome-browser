@@ -105,6 +105,8 @@ class ConnectionContractTests(unittest.TestCase):
         source = (ROOT / "relay_server.py").read_text(encoding="utf-8")
         self.assertIn('frame_queue.put_nowait(message["bytes"])', source)
         self.assertIn("TV stream could not keep up; reconnect", source)
+        self.assertIn("mse_fallback_requested", source)
+        self.assertIn("requesting in-place 720p30 JPEG fallback", source)
         self.assertNotIn('await frame_queue.put(message["bytes"])', source)
 
     def test_mse_backpressure_falls_back_to_tv_safe_jpeg_profile(self):
