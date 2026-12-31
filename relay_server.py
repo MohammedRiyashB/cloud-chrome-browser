@@ -19,6 +19,13 @@ viewer_send_lock = asyncio.Lock()
 controller_send_lock = asyncio.Lock()
 agent_ready = asyncio.Event()
 agent_last_seen = 0.0
+agent_runtime = {
+    "browser_started": False,
+    "audio_ready": False,
+    "nvenc_ready": False,
+    "gamepad_backend": "offline",
+    "last_error": None,
+}
 AGENT_STALE_SECONDS = max(15, int(os.getenv("AGENT_STALE_SECONDS", "30")))
 # Keep the MSE queue deliberately short: stale video is worse than a clean reconnect.
 # 24 x 16 KiB chunks ~= 384 KiB, limiting avoidable TV-side backlog.
@@ -151,6 +158,11 @@ async def health():
         "browser_password_configured": bool(BROWSER_PASSWORD),
         "agent_connected": agent is not None,
         "agent_ready": agent_ready.is_set(),
+        "browser_started": bool(agent_runtime["browser_started"]),
+        "audio_ready": bool(agent_runtime["audio_ready"]),
+        "nvenc_ready": bool(agent_runtime["nvenc_ready"]),
+        "gamepad_backend": agent_runtime["gamepad_backend"],
+        "agent_error": agent_runtime["last_error"],
         "agent_age_seconds": None if not agent_last_seen else round(max(0.0, time.monotonic() - agent_last_seen), 1),
         "viewer_connected": viewer is not None,
         "controller_connected": controller is not None,
@@ -214,6 +226,13 @@ async def agent_socket(ws: WebSocket):
                 agent = ws
                 agent_last_seen = time.monotonic()
                 agent_ready.clear()
+                agent_runtime.update({
+                    "browser_started": False,
+                    "audio_ready": False,
+                    "nvenc_ready": False,
+                    "gamepad_backend": "starting",
+                    "last_error": None,
+                })
                 registered = True
 
         if busy:
@@ -290,8 +309,22 @@ async def agent_socket(ws: WebSocket):
                     continue
                 kind = payload.get("type")
                 if kind == "agent-ready":
+                    agent_runtime.update({
+                        "browser_started": payload.get("browser_started") is True,
+                        "audio_ready": payload.get("audio_ready") is True,
+                        "nvenc_ready": payload.get("nvenc_ready") is True,
+                        "gamepad_backend": str(payload.get("gamepad_backend", "unknown"))[:32],
+                        "last_error": None,
+                    })
                     agent_ready.set()
-                    print("[relay] agent control channel ready", flush=True)
+                    print(
+                        "[relay] agent runtime ready: browser="
+                        + str(agent_runtime["browser_started"])
+                        + "; audio=" + str(agent_runtime["audio_ready"])
+                        + "; NVENC=" + str(agent_runtime["nvenc_ready"])
+                        + "; gamepad=" + agent_runtime["gamepad_backend"],
+                        flush=True,
+                    )
                 elif kind == "stream-config":
                     if viewer is not blocked_viewer:
                         blocked_viewer = None
@@ -316,7 +349,8 @@ async def agent_socket(ws: WebSocket):
                     await send_controller(payload)
                 elif kind in ("agent-error", "status"):
                     if kind == "agent-error":
-                        print("[relay] agent reported:", str(payload.get("message", ""))[:220], flush=True)
+                        agent_runtime["last_error"] = str(payload.get("message", ""))[:220]
+                        print("[relay] agent reported:", agent_runtime["last_error"], flush=True)
                     await send_viewer(payload)
                 elif kind == "heartbeat":
                     pass
@@ -335,6 +369,12 @@ async def agent_socket(ws: WebSocket):
                     agent = None
                     agent_last_seen = 0.0
                     agent_ready.clear()
+                    agent_runtime.update({
+                        "browser_started": False,
+                        "audio_ready": False,
+                        "nvenc_ready": False,
+                        "gamepad_backend": "offline",
+                    })
                     lost_current_agent = True
         if lost_current_agent:
             print("[relay] active Cloud Chrome agent disconnected", flush=True)
