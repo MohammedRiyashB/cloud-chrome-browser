@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from playwright.async_api import async_playwright
 from virtual_gamepad import create_virtual_gamepad
-from gpu_runtime import chromium_gpu_args, is_nvidia_renderer, probe_nvidia_egl
+from gpu_runtime import build_nvidia_environment, chromium_gpu_args, is_nvidia_renderer, probe_nvidia_egl
 
 def clean_gamepad_values(values, count, low, high):
     if not isinstance(values, (list, tuple)):
@@ -372,8 +372,8 @@ class BrowserSession:
                     if self.display_name:
                         env["DISPLAY"] = self.display_name
 
-                # Probe driver devices, NVIDIA EGL libraries and GLVND independently
-                # of NVENC; create a GLVND vendor manifest if the real driver library exists.
+                # Require an actual NVIDIA EGL/OpenGL pbuffer context before Chromium starts.
+                # NVENC availability is checked separately by the notebook agent.
                 gpu_probe = probe_nvidia_egl()
                 gpu_detail = ""
                 try:
@@ -388,30 +388,24 @@ class BrowserSession:
                 has_render_node = os.path.exists("/dev/dri/renderD128")
                 nvenc_device = os.path.exists("/dev/nvidia0")
                 hardware_gpu = bool(gpu_probe.get("available"))
-                if hardware_gpu:
-                    env["__EGL_VENDOR_LIBRARY_FILENAMES"] = gpu_probe["vendor_file"]
-                    env["__GLX_VENDOR_LIBRARY_NAME"] = "nvidia"
-                    env["EGL_PLATFORM"] = "x11"
-                    env.pop("LIBGL_ALWAYS_SOFTWARE", None)
-                else:
-                    env.pop("__EGL_VENDOR_LIBRARY_FILENAMES", None)
-                    env.pop("__GLX_VENDOR_LIBRARY_NAME", None)
-                    print(
-                        "[GPU] NVIDIA EGL prerequisites unavailable: "
-                        + str(gpu_probe.get("reason", "unknown EGL probe failure"))[:260],
-                        flush=True,
-                    )
+                opengl = gpu_probe.get("opengl", {})
                 print(
-                    "[GPU] Chromium launch mode: "
-                    + ("NVIDIA EGL hardware path (renderer will be verified)" if hardware_gpu
-                       else "automatic GL selection; no forced SwiftShader flags") +
-                    "; NVIDIA device: " + ("present" if nvenc_device else "not detected") +
-                    "; DRM render node: " + ("present" if has_render_node else "absent") +
-                    "; NVIDIA EGL library: " + str(gpu_probe.get("library") or "missing") +
-                    "; NVIDIA GPU: " + (gpu_detail or "not reported by nvidia-smi") +
-                    "; NVENC device: " + ("present" if nvenc_device else "not detected"),
+                    "[GPU] NVIDIA-only preflight: "
+                    + ("PASS" if hardware_gpu else "FAIL")
+                    + "; EGL vendor: " + str(opengl.get("egl_vendor") or "unavailable")
+                    + "; OpenGL vendor: " + str(opengl.get("opengl_vendor") or "unavailable")
+                    + "; OpenGL renderer: " + str(opengl.get("opengl_renderer") or "unavailable")
+                    + "; NVIDIA GPU: " + (gpu_detail or "not reported by nvidia-smi")
+                    + "; DRM render node: " + ("present" if has_render_node else "absent")
+                    + "; NVENC device node: " + ("present" if nvenc_device else "missing"),
                     flush=True
                 )
+                if not hardware_gpu:
+                    raise RuntimeError(
+                        "NVIDIA-only rendering is required. Refusing Chromium startup: "
+                        + str(gpu_probe.get("reason") or "NVIDIA EGL/OpenGL preflight failed")[:420]
+                    )
+                env.update(build_nvidia_environment(gpu_probe, env))
 
                 cache_dir = os.getenv(
                     "BROWSER_CACHE_DIR",
@@ -459,12 +453,12 @@ class BrowserSession:
                     )
                 else:
                     print("[security] Chromium sandbox remains enabled for non-root execution.", flush=True)
-                args += chromium_gpu_args(
-                    gpu_probe,
-                    allow_unsafe_swiftshader=os.getenv("ALLOW_UNSAFE_SWIFTSHADER", "0").strip() == "1",
+                args += chromium_gpu_args(gpu_probe)
+                print(
+                    "[GPU] Chromium configured for NVIDIA EGL/ANGLE OpenGL only; "
+                    "SwiftShader/software rasterizer fallback is disabled.",
+                    flush=True,
                 )
-                if hardware_gpu:
-                    print("[GPU] NVIDIA EGL Chromium flags enabled; software rasterizer disabled.", flush=True)
                 # Chromium --app windows must be launched as the persistent
                 # Playwright context. browser.new_context() creates a separate
                 # regular Chrome window with tabs and an address bar.
@@ -558,24 +552,26 @@ class BrowserSession:
                         print("[browser] fullscreen kiosk window enforced", flush=True)
                     except Exception as fullscreen_exc:
                         print("[browser] CDP fullscreen fallback unavailable:", str(fullscreen_exc)[:180], flush=True)
+                await self._log_chromium_gpu_info()
                 capabilities = await self._log_browser_capabilities(self.current)
                 renderer = capabilities.get("renderer", "") if isinstance(capabilities, dict) else ""
-                if hardware_gpu and not is_nvidia_renderer(renderer):
-                    message = (
-                        "NVIDIA EGL prerequisites were found, but Chromium WebGL did not identify "
-                        "an NVIDIA renderer (reported: " + str(renderer or "unavailable")[:140] + ")."
+                if not is_nvidia_renderer(renderer):
+                    detected = str(renderer or "unavailable")[:180]
+                    if "swiftshader" in detected.lower():
+                        raise RuntimeError(
+                            "SwiftShader was detected and is forbidden in NVIDIA-only mode. "
+                            "Chromium could not bind its WebGL context to the verified NVIDIA EGL/OpenGL driver. "
+                            "Detected renderer: " + detected
+                        )
+                    raise RuntimeError(
+                        "NVIDIA-only mode: Chromium WebGL did not verify an NVIDIA renderer. "
+                        "Detected renderer: " + detected
                     )
-                    print("[GPU] HARDWARE RENDERING NOT VERIFIED: " + message, flush=True)
-                    if os.getenv("ALLOW_SOFTWARE_GPU_FALLBACK", "0").strip().lower() not in ("1", "true", "yes", "on"):
-                        raise RuntimeError(message + " Refusing a silent SwiftShader/software fallback.")
-                elif is_nvidia_renderer(renderer):
-                    print("[GPU] VERIFIED: Chromium WebGL renderer is NVIDIA hardware: " + str(renderer)[:180], flush=True)
-                elif "swiftshader" in str(renderer).lower():
-                    print(
-                        "[GPU] SwiftShader is active because the NVIDIA EGL prerequisites were not complete: "
-                        + str(gpu_probe.get("reason", ""))[:180],
-                        flush=True,
-                    )
+                print(
+                    "[GPU] VERIFIED: Chromium WebGL renderer is NVIDIA hardware: "
+                    + str(renderer)[:180],
+                    flush=True,
+                )
                 self.started = True
                 # A phone can pair while Chromium is still starting. Replay the
                 # latest queued controller state as soon as the page is ready.
@@ -598,6 +594,44 @@ class BrowserSession:
         page.on("console", on_console)
         page.on("pageerror", on_page_error)
         page.on("requestfailed", on_request_failed)
+
+    async def _log_chromium_gpu_info(self):
+        """Log Chromium's GPU-process adapter/feature report for runtime diagnosis."""
+        if not self.browser:
+            return None
+        cdp = None
+        try:
+            cdp = await self.browser.new_browser_cdp_session()
+            report = await cdp.send("SystemInfo.getInfo")
+            gpu = report.get("gpu", {})
+            devices = [
+                {
+                    "vendorId": item.get("vendorId"),
+                    "deviceId": item.get("deviceId"),
+                    "vendorString": item.get("vendorString"),
+                    "deviceString": item.get("deviceString"),
+                }
+                for item in gpu.get("devices", [])
+            ]
+            print(
+                "[GPU] Chromium adapter report: "
+                + json.dumps({
+                    "devices": devices,
+                    "featureStatus": gpu.get("featureStatus", {}),
+                    "driverVersion": gpu.get("auxAttributes", {}).get("glDriverVersion"),
+                }, ensure_ascii=False),
+                flush=True,
+            )
+            return gpu
+        except Exception as exc:
+            print("[GPU] Chromium SystemInfo diagnostics unavailable:", str(exc)[:220], flush=True)
+            return None
+        finally:
+            if cdp is not None:
+                try:
+                    await cdp.detach()
+                except Exception:
+                    pass
 
     async def _log_browser_capabilities(self, page):
         try:
