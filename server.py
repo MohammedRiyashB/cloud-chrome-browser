@@ -807,7 +807,7 @@ class BrowserSession:
                 if value:
                     await page.keyboard.insert_text(value)
             elif kind in ("pointer", "keydown", "keyup", "text"):
-                // Browser command completes; the H.264 display capture stays independent of CDP.
+                # Browser commands do not restart or alter the independent H.264 display capture.
                 # when a click opens a popup or a new browser tab.
                 pass
             elif kind == "zoom":
