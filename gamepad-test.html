@@ -76,7 +76,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);c
  <header id="topbar">
   <div><div class="brand">CLOUD <span>CHROME</span></div><div class="pill" id="modeBadge">OUR VIRTUAL GAMEPAD</div></div>
   <div class="actions">
-   <span class="pill warn" id="renderBadge">RENDER LOG · CONNECTING</span>
+   <span class="pill warn" id="colabBadge">COLAB LOG · CONNECTING</span>
    <button class="topbtn" id="logsBtn">LOGS</button>
    <button class="topbtn" id="linkBtn">LINK TV</button>
    <button class="topbtn" id="exportBtn">EXPORT</button>
@@ -148,15 +148,15 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);c
   <p class="note" id="linkError" style="color:#ffaaaa;min-height:14px"></p>
  </section>
 
- <section id="logPanel" aria-label="Separate local and Render logs">
+ <section id="logPanel" aria-label="Separate local and Colab logs">
   <div class="modal-head"><h2>Input Logs · Our vs GFN</h2><button class="close" id="closeLogs">CLOSE</button></div>
-  <div class="note" id="logStatus">Local logs appear here. Render receives bounded event batches when its log socket is connected.</div>
+  <div class="note" id="logStatus">Local logs appear here. Colab receives bounded event batches when its log socket is connected.</div>
   <div id="logs">
    <div class="logbox"><h3 style="color:var(--lime)">OUR VIRTUAL GAMEPAD · STANDARD</h3><div class="logitems" id="ourLog"></div></div>
    <div class="logbox"><h3 style="color:var(--blue)">GFN VIRTUAL GAMEPAD · NATIVE MAP</h3><div class="logitems" id="gfnLog"></div></div>
   </div>
   <div class="modal-actions"><button id="clearLogs">CLEAR BOTH LOGS</button><button class="primary" id="exportLogs">EXPORT BOTH LOGS</button></div>
-  <div class="note">Render runtime lines use the prefix [gamepad-lab]. This endpoint writes temporary service logs; it is not a permanent database.</div>
+  <div class="note">Colab runtime lines use the prefix [gamepad-lab]. This endpoint writes temporary service logs; it is not a permanent database.</div>
  </section>
 
  <button id="disconnect" class="hide">DISCONNECT FROM TV</button>
@@ -356,16 +356,16 @@ function connectTelemetry(){
  let socket;
  try{socket=new WebSocket(proto+"//"+location.host+"/gamepad-test/ws");}catch(_){telemetryFailed();return;}
  telemetry=socket;
- socket.onopen=()=>{if(telemetry!==socket)return;telemetryReady=true;telemetryRetry=1000;$("renderBadge").textContent="RENDER LOG · LIVE";$("renderBadge").className="pill good";$("logStatus").textContent="Connected to Render /gamepad-test/ws. Diagnostic batches are being written to runtime logs.";};
+ socket.onopen=()=>{if(telemetry!==socket)return;telemetryReady=true;telemetryRetry=1000;$("colabBadge").textContent="COLAB LOG · LIVE";$("colabBadge").className="pill good";$("logStatus").textContent="Connected to the local Colab /gamepad-test/ws diagnostics endpoint.";};
  socket.onmessage=e=>{
   if(telemetry!==socket)return;let msg;try{msg=JSON.parse(e.data)}catch(_){return;}
-  if(msg.type==="logged"){$("renderBadge").textContent="RENDER LOG · SAVED";$("renderBadge").className="pill good";telemetryAck=Date.now();}
+  if(msg.type==="logged"){$("colabBadge").textContent="COLAB LOG · SAVED";$("colabBadge").className="pill good";telemetryAck=Date.now();}
  };
  socket.onerror=()=>{if(telemetry===socket)telemetryFailed();};
  socket.onclose=()=>{if(telemetry!==socket)return;telemetry=null;telemetryReady=false;telemetryFailed();};
 }
 function telemetryFailed(){
- $("renderBadge").textContent="RENDER LOG · RETRY";$("renderBadge").className="pill warn";
+ $("colabBadge").textContent="COLAB LOG · RETRY";$("colabBadge").className="pill warn";
  if(telemetryTimer)clearTimeout(telemetryTimer);
  telemetryTimer=setTimeout(()=>{telemetryRetry=Math.min(telemetryRetry*2,8000);connectTelemetry();},telemetryRetry);
 }
@@ -454,7 +454,7 @@ function exportReport(){
   application:"Cloud Chrome dual virtual gamepad test lab",exportedAt:new Date().toISOString(),mode,
   apkReference:{package:"com.nvidia.geforcenow",version:"6.41.39474672",kind:"static native-layout / DEX reference simulation; not live NVIDIA app code"},
   mapping:{our:CONTROL,gfnNativeKeyCodes:{A:96,B:97,X:99,Y:100,LB:102,RB:103,LT:104,RT:105,BACK:4,START:108,L3:106,R3:107,DPAD_UP:19,DPAD_DOWN:20,DPAD_LEFT:21,DPAD_RIGHT:22,MENU:82,GUIDE:600},sticks:{left:{joystickId:0,axisScale:1,deadzone:.1,touchAreaExtra:.1},right:{joystickId:1,axisScale:.9,deadzone:.1,touchAreaExtra:.1},profileStickThreshold:.15,triggerThreshold:.9}},
-  relay:{connected:relayLinked,selectedSource:activeRelaySource(),endpoint:"/controller/ws",renderTelemetryEndpoint:"/gamepad-test/ws",renderTelemetryConnected:telemetryReady},
+  relay:{connected:relayLinked,selectedSource:activeRelaySource(),endpoint:"/controller/ws",colabTelemetryEndpoint:"/gamepad-test/ws",colabTelemetryConnected:telemetryReady},
   controllers:{our:{buttons:sources.our.buttons,axes:sources.our.axes,events:sources.our.logs,wireEvents:sources.our.wireEvents},gfn:{buttons:sources.gfn.buttons,axes:sources.gfn.axes,events:sources.gfn.logs,wireEvents:sources.gfn.wireEvents}},
   limitations:["GFN mode simulates APK-observed Android key/motion mapping; it does not run NVIDIA native OSGButton/OSGJoystick or JNI code.","When linked to Cloud Chrome, GFN-mode values are normalized to Cloud Chrome Standard Gamepad 17-button / 4-axis packets.","The currently known Colab runtime lacked /dev/uinput; the browser Gamepad API fallback cannot guarantee GeForce NOW native controller recognition."]
  };
