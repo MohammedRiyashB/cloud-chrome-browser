@@ -127,7 +127,7 @@ def configure_backend(origin: str) -> None:
     config_path = PUBLIC / "backend-config.js"
     config = config_path.read_text(encoding="utf-8")
     updated, count = re.subn(
-        r'backendUrl:\\s*"[^"]*"',
+        r'backendUrl:\s*"[^"]*"',
         f"backendUrl: {json.dumps(normalized)}",
         config,
         count=1,
