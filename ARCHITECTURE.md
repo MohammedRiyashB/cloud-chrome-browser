@@ -110,7 +110,7 @@ The capture FPS and resolution are targets, not guaranteed delivered or displaye
 
 ### 5.3 Input and controller delivery
 
-The TV can send normal browser input events through the relay. The phone controller sends the Standard Gamepad state (17 buttons and four axes) after PIN pairing. When `/dev/uinput` is exposed and writable, the notebook creates a persistent Linux virtual Xbox 360-compatible device before Chromium starts; it uses the kernel input subsystem and is visible to evdev consumers. Analog triggers use `ABS_Z`/`ABS_RZ`, stick axes use `ABS_X`/`ABS_Y`/`ABS_RX`/`ABS_RY`, and the D-pad uses `ABS_HAT0X`/`ABS_HAT0Y`.
+The TV can send normal browser input events through the relay. A physical gamepad connected to the TV is polled by the production TV page through the browser Gamepad API and forwarded over the authenticated TV WebSocket as 17 button values and four axes. When a phone controller is paired, the phone input takes priority; the TV gamepad resumes after the phone disconnects. The phone controller also sends the same Standard Gamepad layout (17 buttons and four axes) after PIN pairing. When `/dev/uinput` is exposed and writable, the notebook creates a persistent Linux virtual Xbox 360-compatible device before Chromium starts; it uses the kernel input subsystem and is visible to evdev consumers. Analog triggers use `ABS_Z`/`ABS_RZ`, stick axes use `ABS_X`/`ABS_Y`/`ABS_RX`/`ABS_RY`, and the D-pad uses `ABS_HAT0X`/`ABS_HAT0Y`.
 
 If `python-evdev` or `/dev/uinput` is unavailable, the agent falls back to the browser Gamepad API bridge. That browser-only fallback is not a native Linux input device. In either mode, GeForce NOW and the selected game must still be tested on the target TV.
 
