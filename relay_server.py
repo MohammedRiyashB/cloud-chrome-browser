@@ -702,7 +702,7 @@ async def gamepad_test_page():
 
 
 # The virtual gamepad lab sends bounded, non-sensitive diagnostic batches here.
-# These entries appear in Render runtime logs only; no database or PINs are stored.
+# These entries appear in local Colab runtime logs only; no database or PINs are stored.
 gamepad_lab_ip_windows = {}
 
 def gamepad_lab_ip_allowed(ip):
@@ -734,7 +734,7 @@ async def gamepad_test_telemetry(ws: WebSocket):
     client_ip = ws.client.host if ws.client else "unknown"
     last_batch_at = 0.0
     try:
-        await ws.send_json({"type": "ready", "message": "Render gamepad diagnostics connected"})
+        await ws.send_json({"type": "ready", "message": "Local Colab gamepad diagnostics connected"})
         while True:
             raw = await ws.receive_text()
             if len(raw.encode("utf-8", "ignore")) > 8192:
