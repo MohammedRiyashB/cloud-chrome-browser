@@ -315,33 +315,43 @@ class BrowserSession:
                     await self.playwright.stop()
                     self.playwright = None
                     raise RuntimeError(f"Chromium executable not found: {executable}")
-                # Pick a per-process X display so stale Xvfb instances cannot collide.
-                display_num = 100 + (os.getpid() % 500)
-                self.display_name = f":{display_num}"
-                self.display_process = await asyncio.create_subprocess_exec(
-                    "Xvfb", self.display_name, "-screen", "0",
-                    str(WIDTH)+"x"+str(HEIGHT)+"x24",
-                    "-ac", "+extension", "RANDR",
-                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
-                )
-                display_socket = f"/tmp/.X11-unix/X{display_num}"
-                display_deadline = asyncio.get_running_loop().time() + 10
-                while not os.path.exists(display_socket):
-                    if self.display_process.returncode is not None:
-                        error = await self.display_process.stderr.read()
-                        raise RuntimeError(
-                            "Virtual display failed: " + error.decode(errors="replace")[:300]
-                        )
-                    if asyncio.get_running_loop().time() >= display_deadline:
-                        raise RuntimeError("Virtual display did not become ready within 10 seconds.")
-                    await asyncio.sleep(0.1)
+                # Prefer Chromium's native headless backend: it needs no X server,
+                # avoids Xvfb/NVIDIA EGL-GBM crashes, and still exposes CDP screenshots.
+                # Set BROWSER_HEADLESS=0 only for an explicitly required desktop window.
+                browser_headless = os.getenv("BROWSER_HEADLESS", "1").strip().lower() in ("1", "true", "yes", "on")
+                if not browser_headless:
+                    display_num = 100 + (os.getpid() % 500)
+                    self.display_name = f":{display_num}"
+                    self.display_process = await asyncio.create_subprocess_exec(
+                        "Xvfb", self.display_name, "-screen", "0",
+                        str(WIDTH)+"x"+str(HEIGHT)+"x24",
+                        "-ac", "+extension", "RANDR",
+                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
+                    )
+                    display_socket = f"/tmp/.X11-unix/X{display_num}"
+                    display_deadline = asyncio.get_running_loop().time() + 10
+                    while not os.path.exists(display_socket):
+                        if self.display_process.returncode is not None:
+                            error = await self.display_process.stderr.read()
+                            raise RuntimeError(
+                                "Virtual display failed: " + error.decode(errors="replace")[:300]
+                            )
+                        if asyncio.get_running_loop().time() >= display_deadline:
+                            raise RuntimeError("Virtual display did not become ready within 10 seconds.")
+                        await asyncio.sleep(0.1)
+                else:
+                    print("[display] native Chromium headless enabled; Xvfb is not started.", flush=True)
                 # PulseAudio is optional; ENABLE_AUDIO defaults to on and can be set to 0 to skip capture.
                 self.audio_enabled = await start_audio() if ENABLE_AUDIO else False
                 env = os.environ.copy()
-                env["DISPLAY"] = self.display_name
+                if self.display_name:
+                    env["DISPLAY"] = self.display_name
+                else:
+                    env.pop("DISPLAY", None)
                 if self.audio_enabled:
                     env.update(pulse_env())
-                    env["DISPLAY"] = self.display_name
+                    if self.display_name:
+                        env["DISPLAY"] = self.display_name
 
                 # Only enable the hardware path when a real device is visible to Colab.
                 gpu_detail = ""
@@ -475,7 +485,7 @@ class BrowserSession:
                 self.context = await self.playwright.chromium.launch_persistent_context(
                     profile_dir,
                     executable_path=executable,
-                    headless=False,
+                    headless=browser_headless,
                     args=args,
                     env=env,
                     viewport={"width":WIDTH,"height":HEIGHT},
@@ -518,23 +528,22 @@ class BrowserSession:
                     except Exception as retry_exc:
                         print("[browser] GeForce NOW navigation retry failed; keeping current page:",
                               str(retry_exc)[:180], flush=True)
-                # Force the actual Chromium OS window into fullscreen as well as
-                # using --kiosk. This covers TV/Linux builds that ignore the
-                # startup fullscreen flags when Chromium is launched by Playwright.
-                try:
-                    browser_cdp = await self.browser.new_browser_cdp_session()
+                # Native headless Chromium has no operating-system window to fullscreen.
+                if not browser_headless:
                     try:
-                        window_info = await browser_cdp.send("Browser.getWindowForTarget")
-                        await browser_cdp.send("Browser.setWindowBounds", {
-                            "windowId": window_info["windowId"],
-                            "bounds": {"windowState": "fullscreen"}
-                        })
-                    finally:
-                        await browser_cdp.detach()
-                    await self.current.bring_to_front()
-                    print("[browser] fullscreen kiosk window enforced", flush=True)
-                except Exception as fullscreen_exc:
-                    print("[browser] CDP fullscreen fallback unavailable:", str(fullscreen_exc)[:180], flush=True)
+                        browser_cdp = await self.browser.new_browser_cdp_session()
+                        try:
+                            window_info = await browser_cdp.send("Browser.getWindowForTarget")
+                            await browser_cdp.send("Browser.setWindowBounds", {
+                                "windowId": window_info["windowId"],
+                                "bounds": {"windowState": "fullscreen"}
+                            })
+                        finally:
+                            await browser_cdp.detach()
+                        await self.current.bring_to_front()
+                        print("[browser] fullscreen kiosk window enforced", flush=True)
+                    except Exception as fullscreen_exc:
+                        print("[browser] CDP fullscreen fallback unavailable:", str(fullscreen_exc)[:180], flush=True)
                 await self._log_browser_capabilities(self.current)
                 self.started = True
                 # A phone can pair while Chromium is still starting. Replay the
