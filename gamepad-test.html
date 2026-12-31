@@ -170,13 +170,13 @@ function renderCapabilities(){
 }
 function updateButtons(pad){
  ensureRows(pad);
- pad.buttons.forEach((b,i)=>{
-  const value=Math.max(0,Math.min(1,Number(b.value)||0));
-  const box=$("button-"+i);if(!box)return;
-  box.classList.toggle("on",!!b.pressed||value>.12);
+ for(let i=0;i<Math.max(17,pad.buttons.length);i++){
+  const b=pad.buttons[i],value=Math.max(0,Math.min(1,Number(b?.value)||0));
+  const box=$("button-"+i);if(!box)continue;
+  box.classList.toggle("on",!!b?.pressed||value>.12);
   $("button-value-"+i).textContent=value.toFixed(2);
   $("button-fill-"+i).style.width=(value*100)+"%";
- });
+ }
 }
 function updateAxes(pad){
  pad.axes.forEach((raw,i)=>{
