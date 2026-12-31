@@ -76,9 +76,9 @@ def build_controller() -> str:
 def build_gamepad_lab() -> str:
     html = (ROOT / "gamepad-test.html").read_text(encoding="utf-8")
     telemetry_pattern = (
-        r'  const proto=location\.protocol==="https:"\?"wss:":"ws:";\n'
-        r'  let socket;\n'
-        r'  try\{socket=new WebSocket\(proto\+"//"\+location\.host\+"/gamepad-test/ws"\);\}'
+        r'[ \t]+const proto=location\.protocol==="https:"\?"wss:":"ws:";\n'
+        r'[ \t]+let socket;\n'
+        r'[ \t]+try\{socket=new WebSocket\(proto\+"//"\+location\.host\+"/gamepad-test/ws"\);\}'
         r'catch\(_\)\{telemetryFailed\(\);return;\}'
     )
     telemetry_replacement = (
@@ -90,8 +90,8 @@ def build_gamepad_lab() -> str:
     html = replace_once(html, telemetry_pattern, telemetry_replacement, "Gamepad lab telemetry", regex=True)
 
     relay_pattern = (
-        r'  const proto=location\.protocol==="https:"\?"wss:":"ws:";\n'
-        r'  const socket=new WebSocket\(proto\+"//"\+location\.host\+"/controller/ws"\);relay=socket;'
+        r'[ \t]+const proto=location\.protocol==="https:"\?"wss:":"ws:";\n'
+        r'[ \t]+const socket=new WebSocket\(proto\+"//"\+location\.host\+"/controller/ws"\);relay=socket;'
     )
     relay_replacement = (
         '  const relayUrl = window.CloudChromeNetwork.websocket("/controller/ws");\n'
