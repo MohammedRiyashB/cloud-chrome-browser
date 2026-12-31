@@ -31,6 +31,7 @@ def build_command(iso:str|None,disk:str,memory_mb=8192,cpus=4,*,code_firmware=No
       "-device","ich9-ahci,id=sata","-device","ide-hd,drive=osdisk,bus=sata.0",
       "-vga","std","-full-screen","-device","e1000e,netdev=net0","-netdev","user,id=net0",
       "-device","qemu-xhci","-device","usb-tablet","-device","usb-kbd",
+      "-audiodev","pa,id=cloudpc-audio","-device","ich9-intel-hda","-device","hda-output,audiodev=cloudpc-audio",
       "-display",display,"-qmp",f"unix:{qmp_socket},server=on,wait=off"]
     if iso_path:
         args += ["-drive",f"file={iso_path},media=cdrom,if=none,id=install","-device","ide-cd,drive=install,bus=sata.1","-boot","menu=on,order=dc"]
