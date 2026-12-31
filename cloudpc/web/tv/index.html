@@ -103,7 +103,7 @@ button,input{font:inherit}button{cursor:pointer}
 const $=id=>document.getElementById(id);
 const video=$("screen");
 let ws=null,pc=null,reliable=null,pointer=null;
-let session="",token="",pin="",peerId="",retryTimer=null,retryDelay=1000;
+let session="",token="",pin="",pinExpiresAt=0,pinRotationTimer=null,peerId="",retryTimer=null,retryDelay=1000;
 let closing=false,connected=false,controllerConnected=false,hostOnline=false,connectionStateKnown=false;
 let pendingPointer=null,raf=0,hostMetrics={};
 const phoneUrl=location.origin+"/controller";
@@ -111,18 +111,33 @@ $("controller-url").href=phoneUrl;$("controller-url").textContent=phoneUrl;
 $("phone-help-url").textContent=phoneUrl;
 function setStatus(value){$("state").textContent=String(value).toUpperCase()}
 function showError(value){$("err").textContent=value||""}
-function showPin(value){
+function showPin(value,expiresAt){
  pin=String(value||"").replace(/\D/g,"").slice(0,6);
+ if(Number.isFinite(Number(expiresAt))&&Number(expiresAt)>0)pinExpiresAt=Number(expiresAt);
  $("pair-code").textContent=pin||"------";
  $("pair-pin").style.display=pin&&!controllerConnected?"block":"none";
  $("new-pin").disabled=!session||!token;
- if(pin)sessionStorage.setItem("cloudpc_tv_pin",pin);
+ if(pin){
+  sessionStorage.setItem("cloudchrome_tv_pin",pin);
+  sessionStorage.setItem("cloudchrome_tv_pin_expires_at",String(pinExpiresAt||""));
+ }
+ schedulePinRotation();
+}
+function schedulePinRotation(){
+ if(pinRotationTimer){clearTimeout(pinRotationTimer);pinRotationTimer=null}
+ if(!session||!token||!pin||!pinExpiresAt||controllerConnected||!connectionStateKnown)return;
+ const delay=Math.max(1000,pinExpiresAt*1000-Date.now()+500);
+ pinRotationTimer=setTimeout(()=>{
+  pinRotationTimer=null;
+  if(!controllerConnected&&session&&token&&pinExpiresAt*1000<=Date.now())generateNewPin();
+ },delay);
 }
 function setControllerConnected(value){
  controllerConnected=!!value;connectionStateKnown=true;
  $("pair-pin").style.display=pin&&!controllerConnected?"block":"none";
  if(controllerConnected)setStatus("PHONE KEYBOARD · CONNECTED");
  else if(pin)setStatus(hostOnline?"TV CONNECTED · PHONE NOT PAIRED":"WAITING FOR CLOUD PC HOST");
+ schedulePinRotation();
 }
 function setHostOnline(value){
  hostOnline=!!value;connectionStateKnown=true;
@@ -132,13 +147,16 @@ function setHostOnline(value){
 function saveSession(){
  sessionStorage.setItem("cloudchrome_tv_session",session);
  sessionStorage.setItem("cloudchrome_tv_token",token);
+ sessionStorage.setItem("cloudchrome_tv_pin_expires_at",String(pinExpiresAt||""));
 }
 function clearSession(message){
  cleanup();
- session="";token="";pin="";connected=false;controllerConnected=false;hostOnline=false;
+ if(pinRotationTimer){clearTimeout(pinRotationTimer);pinRotationTimer=null}
+ session="";token="";pin="";pinExpiresAt=0;connected=false;controllerConnected=false;hostOnline=false;connectionStateKnown=false;
  sessionStorage.removeItem("cloudchrome_tv_session");
  sessionStorage.removeItem("cloudchrome_tv_token");
  sessionStorage.removeItem("cloudchrome_tv_pin");
+ sessionStorage.removeItem("cloudchrome_tv_pin_expires_at");
  $("pair-pin").style.display="none";$("login").classList.remove("hide");
  $("connect").disabled=false;$("connect").textContent="CONNECT TO TV  →";
  $("access-code").value="";showError(message||"");
@@ -170,7 +188,7 @@ async function authenticateTV(accessCode){
  const response=await fetch("/api/tv-auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({access_code:accessCode})});
  const data=await response.json();
  if(!response.ok)throw new Error(data.detail||"Invalid TV access password");
- session=data.session_id;token=data.tv_token;showPin(data.phone_pin);saveSession();
+ session=data.session_id;token=data.tv_token;showPin(data.phone_pin,data.pin_expires_at);saveSession();
  controllerConnected=false;setControllerConnected(false);hostOnline=false;
 }
 function cleanup(){
@@ -265,7 +283,7 @@ async function connectTransport(automatic){
     setHostOnline(!!data.connected);
     if(!data.connected)reconnectSoon("HOST OFFLINE");
    }else if(data.type==="pairing"&&data.pin){
-    showPin(data.pin);setControllerConnected(false);
+    showPin(data.pin,data.pin_expires_at);setControllerConnected(false);
    }else if(data.type==="error"&&data.code==="host_offline"){
     setHostOnline(false);reconnectSoon("HOST OFFLINE");
    }
@@ -297,7 +315,9 @@ async function loginTV(event){
  $("connect").disabled=true;$("connect").textContent="SIGNING IN…";showError("");
  try{
   await authenticateTV(accessCode);
-  $("login").classList.remove("hide");
+  // Reveal the TV canvas and pairing PIN immediately after TV sign-in,
+  // even when the Kaggle host is still starting or reconnecting.
+  $("login").classList.add("hide");
   await connectTransport(false);
  }catch(error){
   showError(error.message||"TV sign-in failed");
@@ -312,7 +332,7 @@ async function generateNewPin(){
  try{
   const response=await fetch("/api/sessions/"+encodeURIComponent(session)+"/phone-pin",{method:"POST",headers:{"Authorization":"Bearer "+token}});
   const data=await response.json();if(!response.ok)throw new Error(data.detail||"Could not generate PIN");
-  showPin(data.phone_pin);setControllerConnected(false);
+  showPin(data.phone_pin,data.pin_expires_at);setControllerConnected(false);
   $("pair-pin").style.display="block";setStatus("FRESH PHONE PIN GENERATED");
  }catch(error){showError(error.message||"PIN generation failed")}
  finally{button.disabled=false}
@@ -407,8 +427,9 @@ function restoreTVSession(){
  session=sessionStorage.getItem("cloudchrome_tv_session")||"";
  token=sessionStorage.getItem("cloudchrome_tv_token")||"";
  pin=sessionStorage.getItem("cloudchrome_tv_pin")||"";
+ pinExpiresAt=Number(sessionStorage.getItem("cloudchrome_tv_pin_expires_at")||0);
  if(session&&token){
-  showPin(pin);$("login").classList.remove("hide");setStatus("RECONNECTING TV SESSION");
+  showPin(pin,pinExpiresAt);$("login").classList.remove("hide");setStatus("RECONNECTING TV SESSION");
   connectTransport(true);
  }
 }
