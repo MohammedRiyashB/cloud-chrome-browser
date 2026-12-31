@@ -280,6 +280,8 @@ async def agent_socket(ws: WebSocket):
                     await send_viewer(payload)
                 elif kind == "gamepad-ack":
                     await send_controller(payload)
+                elif kind in ("webrtc-signal", "webrtc-status"):
+                    await send_controller(payload)
                 elif kind in ("agent-error", "status"):
                     if kind == "agent-error":
                         print("[relay] agent reported:", str(payload.get("message", ""))[:220], flush=True)
@@ -554,6 +556,25 @@ async def controller_socket(ws: WebSocket):
                 continue
             if message.get("type") == "ping":
                 await ws.send_json({"type": "pong", "sent_at": message.get("sent_at")})
+            elif message.get("type") == "webrtc-signal":
+                signal = message.get("signal")
+                if controller is not ws:
+                    break
+                if (
+                    isinstance(signal, dict)
+                    and signal.get("type") == "offer"
+                    and isinstance(signal.get("sdp"), str)
+                    and 0 < len(signal["sdp"]) <= 65536
+                ):
+                    forwarded = await send_agent({
+                        "type": "webrtc-signal",
+                        "signal": {"type": "offer", "sdp": signal["sdp"]},
+                    })
+                    if not forwarded:
+                        await ws.send_json({
+                            "type": "webrtc-status",
+                            "state": "relay-unavailable",
+                        })
             elif message.get("type") == "gamepad":
                 if controller is not ws:
                     break
@@ -586,6 +607,7 @@ async def controller_socket(ws: WebSocket):
                 controller = None
                 was_owner = True
         if authenticated and was_owner:
+            await send_agent({"type": "webrtc-close"})
             await send_agent({
                 "type": "command", "command": "gamepad", "connected": False,
                 "axes": [0, 0, 0, 0], "buttons": [0] * 17
