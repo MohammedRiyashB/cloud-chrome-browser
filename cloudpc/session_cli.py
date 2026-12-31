@@ -17,13 +17,14 @@ def main():
     )
     with urllib.request.urlopen(request,timeout=25) as response:
         data=json.loads(response.read())
-    public_data={key:value for key,value in data.items() if key != "phone_pin"}
-    print(json.dumps(public_data,indent=2))
-    print("\nPHONE SETUP")
-    print("Open: "+args.control_plane.rstrip("/")+data["clients"]["phone"])
-    print("Enter this six-digit PIN on the phone: "+data["phone_pin"])
-
-    print("The phone PIN is displayed once. Keep it private.")
+    base=args.control_plane.rstrip("/")
+    print("CLOUD CHROME SESSION READY")
+    print("SESSION ID: "+data["session_id"])
+    print("TV ACCESS PASSWORD: "+data["tokens"]["tv"])
+    print("HOST TOKEN: "+data["tokens"]["host"])
+    print("TV LOGIN: "+base+"/tv")
+    print("PHONE CONTROLLER: "+base+data["clients"]["phone"])
+    print("The TV generates a fresh six-digit phone PIN automatically after login.")
 
 
 if __name__=="__main__":

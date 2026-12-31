@@ -18,6 +18,7 @@ class SessionState:
     expires_at: int
     token_hashes: dict[str, str]
     phone_pin_hash: str
+    phone_pin_expires_at: int = field(default_factory=lambda: int(time.time()) + 21600)
     host: Any = None
     clients: dict[str, Any] = field(default_factory=dict)
     client_roles: dict[str, str] = field(default_factory=dict)
@@ -66,6 +67,7 @@ class SessionRegistry:
             and len(pin) == 6
             and pin.isascii()
             and pin.isdigit()
+            and state.phone_pin_expires_at > int(time.time())
             and secrets.compare_digest(state.phone_pin_hash, token_hash(pin))
         )
 
@@ -87,6 +89,16 @@ class SessionRegistry:
                 return pin
         raise RuntimeError("could not allocate a unique phone pairing PIN")
 
+    def find_by_token(self, role: str, token: str) -> SessionState | None:
+        """Find an active session by a high-entropy role token."""
+        if role not in {"host", "tv", "phone"} or not isinstance(token, str) or not token:
+            return None
+        for session_id in list(self.sessions):
+            state = self.get(session_id)
+            if state and self.authenticate(state, role, token):
+                return state
+        return None
+
     def find_by_phone_pin(self, pin: str) -> SessionState | None:
         """Find the active session matching a six-digit pairing PIN."""
         if not isinstance(pin, str) or len(pin) != 6 or not pin.isascii() or not pin.isdigit():
@@ -99,8 +111,17 @@ class SessionRegistry:
 
     def rotate_phone_pin(self, state: SessionState) -> str:
         """Replace the current pairing PIN and return the new value once."""
-        pin = self._new_phone_pin(excluding_session_id=state.session_id)
+        old_hash = state.phone_pin_hash
+        for _ in range(256):
+            pin = self._new_phone_pin(excluding_session_id=state.session_id)
+            if token_hash(pin) != old_hash:
+                break
+        else:
+            raise RuntimeError("could not rotate phone pairing PIN")
         state.phone_pin_hash = token_hash(pin)
+        state.phone_pin_expires_at = int(time.time()) + 21600
+        # A newly displayed PIN invalidates the previously paired phone token.
+        state.token_hashes.pop("phone", None)
         return pin
 
     def authenticate(self, state: SessionState, role: str, token: str) -> bool:
