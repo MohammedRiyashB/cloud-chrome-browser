@@ -190,6 +190,7 @@ class BrowserSession:
         self.navigation_task = None
         self.native_gamepad = None
         self.gamepad_bridge_logged = False
+        self.x11_input_logged = False
         self.touch_cdp = None
         self.touch_page = None
         self.gamepad_packet = {
@@ -707,6 +708,32 @@ class BrowserSession:
             })
         return result
 
+    def _x11_mouse(self, action, x, y, button=1):
+        """Send real X11 input so Chromium browser-chrome bubbles are clickable."""
+        executable = shutil.which("xdotool")
+        if not executable or not self.display_name:
+            return False
+        command = [executable, "mousemove", "--sync", str(int(x)), str(int(y))]
+        if action == "click":
+            command += ["click", "--clearmodifiers", str(button)]
+        elif action == "down":
+            command += ["mousedown", str(button)]
+        elif action == "up":
+            command += ["mouseup", str(button)]
+        else:
+            return False
+        env = os.environ.copy()
+        env["DISPLAY"] = self.display_name
+        try:
+            result = subprocess.run(
+                command, env=env, stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=1.5, check=False,
+            )
+            return result.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
+
     async def command(self,message):
         kind = message.get("command","")
         if kind == "gamepad":
@@ -822,12 +849,15 @@ class BrowserSession:
                 if action == "move":
                     await page.mouse.move(x,y)
                 elif action in ("down","up"):
-                    button = {0:"left",1:"middle",2:"right"}.get(int(message.get("button",0)),"left")
-                    await page.mouse.move(x,y)
-                    if action == "down":
-                        await page.mouse.down(button=button)
-                    else:
-                        await page.mouse.up(button=button)
+                    button_index = int(message.get("button",0))
+                    button = {0:"left",1:"middle",2:"right"}.get(button_index,"left")
+                    x11_button = {0:1,1:2,2:3}.get(button_index,1)
+                    if not self._x11_mouse(action,x,y,x11_button):
+                        await page.mouse.move(x,y)
+                        if action == "down":
+                            await page.mouse.down(button=button)
+                        else:
+                            await page.mouse.up(button=button)
                 elif action == "wheel":
                     dx = max(-2400,min(2400,float(message.get("deltaX",0))))
                     dy = max(-3600,min(3600,float(message.get("deltaY",0))))
@@ -836,8 +866,11 @@ class BrowserSession:
                     # current pointer position without creating a CDP session per tick.
                     await page.mouse.wheel(dx,dy)
                 elif action == "click":
-                    button = {0:"left",1:"middle",2:"right"}.get(int(message.get("button",0)),"left")
-                    await page.mouse.click(x,y,button=button)
+                    button_index = int(message.get("button",0))
+                    button = {0:"left",1:"middle",2:"right"}.get(button_index,"left")
+                    x11_button = {0:1,1:2,2:3}.get(button_index,1)
+                    if not self._x11_mouse("click",x,y,x11_button):
+                        await page.mouse.click(x,y,button=button)
             elif kind == "keydown":
                 key = str(message.get("key",""))[:60]
                 if key:
