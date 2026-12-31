@@ -1,8 +1,8 @@
 """Runtime configuration for the authorized Linux VM host."""
 from __future__ import annotations
 import os
-from dataclasses import dataclass
 from pathlib import Path
+from dataclasses import dataclass
 @dataclass(frozen=True)
 class HostConfig:
  data_dir:Path;persist_dir:Path|None;qmp_socket:Path;tpm_socket:Path;display:str
@@ -21,9 +21,10 @@ class HostConfig:
    max(4096,int(os.getenv("CLOUDPC_MEMORY_MB","8192"))),max(2,int(os.getenv("CLOUDPC_CPUS","4"))),
    max(64,int(os.getenv("CLOUDPC_DISK_SIZE_GB","96"))))
 def validate_host_policy():
- # This project deliberately does not attempt to bypass Kaggle/Colab/provider workload restrictions.
+ # This remote Windows desktop workload is not an allowed Kaggle notebook workload.
+ kaggle_markers=("KAGGLE_KERNEL_RUN_TYPE","KAGGLE_URL_BASE","KAGGLE_DATA_PROXY_URL")
+ if any(os.getenv(k) for k in kaggle_markers) or Path("/kaggle").exists():
+  raise RuntimeError("Kaggle is not a supported host for this Windows Cloud PC: its Acceptable Use Policy restricts compute to ML/data-science activity and prohibits server farming. Use an authorized KVM VM provider instead.")
  provider=os.getenv("CLOUDPC_PROVIDER","").strip().lower()
- if provider=="kaggle" and os.getenv("CLOUDPC_KAGGLE_POLICY_ACK")!="I_HAVE_PERMISSION":
-  raise RuntimeError("Confirm the workload is permitted by Kaggle's current notebook rules before starting.")
  if provider=="colab" and os.getenv("CLOUDPC_HOST_POLICY_ACK")!="I_HAVE_PERMISSION":
-  raise RuntimeError("Confirm the workload is permitted by Colab's current terms before starting.")
+  raise RuntimeError("Confirm that your Colab plan and workload are permitted before starting.")
