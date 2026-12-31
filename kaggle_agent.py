@@ -60,11 +60,12 @@ async def stream_session(ws, profile_name, video_mode, audio_mode):
     try:
         profile = server.configure_stream_profile(profile_name)
         print("[agent] selected profile:",profile,flush=True)
-        await session.start()
         if video_mode != "mse":
             raise RuntimeError("H.264-only mode enforced; image transport is disabled.")
         if not await nvenc_available():
-            raise RuntimeError("NVIDIA NVENC is unavailable; refusing image fallback in H.264-only mode.")
+            raise RuntimeError("NVIDIA H.264 NVENC hardware encode probe failed; CPU/software encoding is forbidden.")
+        print("[GPU] NVIDIA NVENC hardware encoder verified.", flush=True)
+        await session.start()
         try:
             await h264_stream(ws,profile,audio_mode)
         except asyncio.CancelledError:
