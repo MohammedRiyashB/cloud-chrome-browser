@@ -5,18 +5,12 @@ import os
 import re
 import shutil
 import subprocess
-from fractions import Fraction
-from io import BytesIO
 from urllib.parse import quote_plus, urlsplit
 
-import av
-import numpy as np
-from aiortc import RTCConfiguration, RTCIceServer, RTCPeerConnection, RTCSessionDescription
-from aiortc.mediastreams import MediaStreamTrack
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
-from PIL import Image
 from playwright.async_api import async_playwright
+from virtual_gamepad import create_virtual_gamepad
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PASSWORD = os.getenv("BROWSER_PASSWORD", "")
@@ -24,28 +18,27 @@ PASSWORD = os.getenv("BROWSER_PASSWORD", "")
 WIDTH = max(640, min(3840, int(os.getenv("BROWSER_WIDTH", "1280"))))
 HEIGHT = max(360, min(2160, int(os.getenv("BROWSER_HEIGHT", "720"))))
 FPS = max(5, min(120, int(os.getenv("STREAM_FPS", "60"))))
-QUALITY = max(35, min(90, int(os.getenv("STREAM_JPEG_QUALITY", "70"))))
 
 # FPS values are capture targets. Chromium emits compositor frames when it can;
 # Kaggle CPU, network throughput and TV decoding determine delivered FPS.
 STREAM_PROFILES = {
-    "720p30":   (1280, 720, 30, 55),
-    "720p60":   (1280, 720, 60, 72),
-    "720p120":  (1280, 720, 120, 60),
-    "1080p30":  (1920, 1080, 30, 76),
-    "1080p60":  (1920, 1080, 60, 68),
-    "1080p120": (1920, 1080, 120, 56),
-    "1440p60":  (2560, 1440, 60, 60),
-    "4k30":     (3840, 2160, 30, 50),
+    "720p30":   (1280, 720, 30),
+    "720p60":   (1280, 720, 60),
+    "720p120":  (1280, 720, 120),
+    "1080p30":  (1920, 1080, 30),
+    "1080p60":  (1920, 1080, 60),
+    "1080p120": (1920, 1080, 120),
+    "1440p60":  (2560, 1440, 60),
+    "4k30":     (3840, 2160, 30),
 }
 
 def configure_stream_profile(name):
-    global WIDTH, HEIGHT, FPS, QUALITY
+    global WIDTH, HEIGHT, FPS
     profile = str(name or "720p60").lower()
     if profile not in STREAM_PROFILES:
         profile = "1080p60"
-    WIDTH, HEIGHT, FPS, QUALITY = STREAM_PROFILES[profile]
-    return {"profile": profile, "width": WIDTH, "height": HEIGHT, "fps": FPS, "quality": QUALITY}
+    WIDTH, HEIGHT, FPS = STREAM_PROFILES[profile]
+    return {"profile": profile, "width": WIDTH, "height": HEIGHT, "fps": FPS}
 ENABLE_AUDIO = os.getenv("ENABLE_AUDIO", "1").strip().lower() in ("1", "true", "yes", "on")
 TURN_URL = os.getenv("TURN_URL", "").strip()
 TURN_USER = os.getenv("TURN_USERNAME", "").strip()
@@ -101,11 +94,20 @@ GAMEPAD_SCRIPT = r"""
  };
 
  try {
-  Object.defineProperty(navigator,"getGamepads",{
-   configurable:true,
-   enumerable:true,
-   value:getPads
-  });
+  const installGamepadGetter = name => {
+   try {
+    Object.defineProperty(navigator,name,{
+     configurable:true,
+     enumerable:true,
+     value:getPads
+    });
+   } catch(e) {
+    console.warn("[Cloud Chrome] "+name+" override failed",e);
+   }
+  };
+  installGamepadGetter("getGamepads");
+  // Older Chromium game integrations may still probe the prefixed alias.
+  installGamepadGetter("webkitGetGamepads");
  } catch(e) {
   console.warn("[Cloud Chrome] Gamepad API override failed",e);
  }
@@ -237,8 +239,16 @@ class BrowserSession:
             pass
 
     async def _apply_gamepad_page(self, page):
-        for frame in list(page.frames):
-            await self._apply_gamepad_frame(frame)
+        # Update the top page and every embedded player frame concurrently.
+        # Serial Playwright evaluations across several cross-origin frames can
+        # queue controller packets for seconds and make the sticks feel frozen.
+        frames = list(page.frames)
+        if not frames:
+            return
+        await asyncio.gather(
+            *(self._apply_gamepad_frame(frame) for frame in frames),
+            return_exceptions=True,
+        )
 
     async def _cleanup_unlocked(self):
         if self.navigation_task and not self.navigation_task.done():
