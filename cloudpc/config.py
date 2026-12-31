@@ -17,8 +17,8 @@ class HostConfig:
    Path(os.getenv("CLOUDPC_QMP_SOCKET",str(data/"qmp.sock"))).expanduser(),
    Path(os.getenv("CLOUDPC_TPM_SOCKET",str(data/"tpm"/"swtpm.sock"))).expanduser(),
    os.getenv("DISPLAY",":99"),width,height,max(15,min(60,int(os.getenv("CLOUDPC_FPS","60")))),
-   max(1500,min(50000,int(os.getenv("CLOUDPC_BITRATE_KBPS","16000")))),
-   max(4096,int(os.getenv("CLOUDPC_MEMORY_MB","8192"))),max(2,int(os.getenv("CLOUDPC_CPUS","4"))),
+   max(1500,min(50000,int(os.getenv("CLOUDPC_BITRATE_KBPS","12000")))),
+   max(4096,int(os.getenv("CLOUDPC_MEMORY_MB","8192"))),max(2,int(os.getenv("CLOUDPC_CPUS","2"))),
    max(64,int(os.getenv("CLOUDPC_DISK_SIZE_GB","96"))))
 def validate_host_policy():
  # This remote Windows desktop workload is not an allowed Kaggle notebook workload.
