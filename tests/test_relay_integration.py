@@ -136,7 +136,7 @@ class RelayWebSocketIntegrationTests(unittest.TestCase):
                     self.assertEqual(stream_config["type"], "stream-config")
                     self.assertEqual(stream_config["mode"], "mse")
 
-                    test_frame = b"\xff\xd8cloud-chrome-test-frame\xff\xd9"
+                    test_frame = b"\x00\x00\x00\x18ftypisomcloud-chrome-mp4-fragment"
                     agent.send_bytes(test_frame)
                     self.assertEqual(tv.receive_bytes(), test_frame)
 
