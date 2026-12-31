@@ -1,13 +1,13 @@
 # Cloud PC implementation map
 
-- `config`: host configuration and managed-runtime policy attestation.
-- `vm_host`: KVM diagnostics, QEMU/Secure Boot/TPM, QMP and checkpoint storage.
+- `config`: host configuration and fail-closed provider policy checks.
+- `vm_host`: KVM diagnostics, QEMU Secure Boot/TPM, QMP, input and checkpoint storage.
 - `security`: short-lived role-separated session token registry.
-- `streaming`: screen capture, optional NVENC H.264 and telemetry.
-- `control_plane`: Render session API and signaling only.
-- `host_agent`: WebRTC negotiation, input and host metrics.
-- `host_runtime`: Xvfb + Windows VM + host-agent lifecycle.
-- `web/tv`: TV desktop display and mouse.
+- `streaming`: desktop capture, PulseAudio audio capture and NVENC capability probe.
+- `host_agent.py`: authenticated WebRTC negotiation, input queue and telemetry.
+- `host_runtime.py`: Xvfb, PulseAudio, Windows VM and host-agent supervision.
+- `control_plane.py`: Render session API and signaling only.
+- `web/tv`: TV desktop display, mouse, audio and client telemetry.
 - `web/phone`: phone keyboard, shortcuts and clipboard.
 
-Hardware integration still requires a real KVM host, installed Windows guest and end-to-end TV/phone testing.
+The live aiortc H.264 sender is currently software encoded; NVENC is capability-probed but not wired into the sender. Hardware integration still requires a real KVM host, installed Windows guest and end-to-end TV/phone/audio testing.
