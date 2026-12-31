@@ -17,7 +17,7 @@ class ColabAutoStartTests(unittest.TestCase):
         for field in ('"browser_started"', '"audio_ready"', '"nvenc_ready"', '"gamepad_backend"'):
             self.assertIn(field, run_session)
 
-    def test_render_health_exposes_notebook_runtime_state(self):
+    def test_colab_relay_health_exposes_notebook_runtime_state(self):
         relay = (ROOT / "relay_server.py").read_text(encoding="utf-8")
         for field in (
             '"agent_ready"', '"browser_started"', '"audio_ready"',
