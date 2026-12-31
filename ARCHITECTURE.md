@@ -1,162 +1,178 @@
-# Cloud Chrome Architecture
+# Cloud Chrome architecture
 
-## 1. Scope
+## 1. Deployment model
 
-Cloud Chrome runs Chromium in a notebook runtime and relays the resulting browser session to a TV-facing web client. A paired phone can send browser-level input through the same relay.
+Cloud Chrome uses a split deployment:
 
-The system has four independently running parts:
+1. **Firebase Hosting** publishes the static TV viewer, phone controller, and gamepad test pages.
+2. **Google Colab T4** runs the existing FastAPI relay and browser agent in the same notebook runtime.
+3. **Cloudflare Quick Tunnel** exposes the Colab relay through a temporary public HTTPS/WSS origin.
+4. The Firebase pages read the public backend origin from \`firebase/public/backend-config.js\` and connect directly to the Colab routes.
 
-1. **Notebook browser agent** — Playwright, Chromium, virtual display, capture, optional encoding, and input injection.
-2. **Render relay** — FastAPI/WebSocket service that authenticates the agent, serves the browser clients, pairs the phone, and forwards frames and input.
-3. **TV viewer** — browser-based full-screen viewer and remote-input surface.
-4. **Phone controller** — browser-based touch controls that publish controller state after PIN pairing.
-
-The Render Docker image is the relay application only. It does not contain the notebook Chromium agent, CUDA, a T4 GPU, or the NVENC runtime.
+The Colab backend is intentionally unchanged by the Firebase frontend upgrade. The build process generates separate copies of the root HTML pages and patches only their WebSocket destinations.
 
 ## 2. Logical topology
 
-```mermaid
-flowchart LR
+\`\`\`mermaid
+flowchart TD
   subgraph CLIENTS["Client devices"]
-    TV["TV browser<br/>viewer"]
-    PHONE["Phone browser<br/>controller"]
+    TV["TV browser"]
+    PHONE["Phone browser"]
+    LAB["Gamepad test browser"]
   end
-  subgraph CLOUD["Render service"]
-    RELAY["FastAPI relay<br/>auth · pairing · WebSockets"]
+  subgraph FIREBASE["Firebase Hosting · static frontend only"]
+    HOME["index.html"]
+    CONTROLLER["controller.html"]
+    TEST["gamepad-test.html"]
+    CONFIG["backend-config.js + backend.js"]
   end
-  subgraph NOTEBOOK["Colab / Kaggle runtime"]
-    AGENT["kaggle_agent.py"]
-    CHROME["Playwright Chromium<br/>persistent app window"]
-    CAPTURE["Xvfb display<br/>FFmpeg x11grab"]
-    ENCODE["FFmpeg<br/>NVIDIA NVENC H.264 only"]
-    INPUT["Linux uinput Xbox pad<br/>or browser API fallback"]
+  subgraph EDGE["Public network edge"]
+    CF["Cloudflare Quick Tunnel<br/>HTTPS / WSS"]
   end
-  TV <-->|HTTPS / WSS| RELAY
-  PHONE <-->|PIN pairing / WSS| RELAY
-  RELAY <-->|authenticated WSS| AGENT
+  subgraph COLAB["Google Colab T4 runtime"]
+    RELAY["FastAPI relay<br/>127.0.0.1:8765"]
+    AGENT["Authenticated browser agent"]
+    CHROME["Playwright Chromium"]
+    DISPLAY["Xvfb + FFmpeg x11grab"]
+    NVENC["NVIDIA T4 NVENC · H.264"]
+    AUDIO["PulseAudio monitor"]
+  end
+
+  TV --> HOME
+  PHONE --> CONTROLLER
+  LAB --> TEST
+  HOME --> CONFIG
+  CONTROLLER --> CONFIG
+  TEST --> CONFIG
+  CONFIG -->|"WSS endpoints"| CF
+  CF --> RELAY
+  AGENT <-->|"local authenticated WebSocket"| RELAY
   AGENT --> CHROME
-  CHROME --> CAPTURE --> ENCODE --> AGENT --> RELAY
-  RELAY --> TV
-  PHONE --> RELAY --> INPUT --> CHROME
-```
+  CHROME --> DISPLAY
+  DISPLAY --> NVENC
+  AUDIO --> NVENC
+  NVENC --> RELAY
+  RELAY -->|"H.264/MSE stream"| TV
+  PHONE -->|"PIN + controller state"| RELAY
+  LAB -->|"test input + diagnostics"| RELAY
+\`\`\`
 
-This is a logical view; it is not a deployment diagram for a horizontally scaled service.
+## 3. Frontend / backend boundaries
 
-## 3. Repository components
+### Firebase Hosting
 
-| Path | Responsibility |
+Publishes only \`firebase/public\`:
+
+| File | Purpose |
 |---|---|
-| `relay_server.py` | FastAPI relay process used by the Docker image. |
-| `Dockerfile` | Builds the lightweight Python 3.15.3 slim Bookworm relay container. |
-| `requirements-relay.txt` | Relay runtime dependencies. |
-| `kaggle_agent.py` | Notebook-side Playwright/Chromium agent and relay connection. |
-| `nvenc_stream.py` | Optional hardware-encoder path and stream helpers. |
-| `requirements.txt` | Notebook/agent Python dependencies. |
-| `login.html` | Current TV login, playback, and browser-input client served by the relay. |
-| `controller.html` | Current phone pairing and touch-controller client. |
-| `server.py` | Notebook-side Playwright Chromium lifecycle, browser input, capture, and native uinput / Gamepad API compatibility. |
-| `tests/` | Contract, relay integration, release-manifest, legacy-hardening, and frontend syntax tests. |
-| `scripts/release_target.py` | Strict parser for the exact source SHA recorded in release trigger manifests. |
-| `tests/` | Contract, relay integration, and frontend syntax checks. |
+| \`index.html\` | TV password screen, H.264/MSE player, keyboard/mouse/touch and TV Gamepad API |
+| \`controller.html\` | Phone PIN-pair screen and virtual gamepad |
+| \`gamepad-test.html\` | Controller map, input comparison and diagnostics |
+| \`backend-config.js\` | Public HTTPS origin for the current Colab tunnel |
+| \`backend.js\` | Validates the HTTPS origin and builds WSS route URLs |
+| \`404.html\` | Static missing-page response |
 
-The production Dockerfile uses `python:3.15.3-slim-bookworm`, installs `requirements-relay.txt`, copies `relay_server.py`, `login.html`, and `controller.html`, exposes port `10000`, and starts one Uvicorn worker. The notebook agent is launched separately.
+Firebase Hosting does not run the Python backend, Chromium, FFmpeg, or NVIDIA encoder.
 
-### Legacy standalone files
+### Colab T4
 
-The following files are retained as historical/standalone components. They are **not** part of the current Render Docker image and are not connected to its routes:
+The existing Colab runtime remains responsible for:
 
-| Path | Legacy behavior | Current status |
+- FastAPI relay and WebSocket lifecycle.
+- Colab browser agent authentication.
+- Playwright Chromium and GeForce NOW browser session.
+- Xvfb display capture through FFmpeg \`x11grab\`.
+- NVIDIA EGL/OpenGL rendering validation and H.264 NVENC encoding.
+- PulseAudio capture and the gamepad bridge.
+- Existing password, pairing PIN, and relay-secret checks.
+
+The Firebase integration does not patch \`relay_server.py\`, \`colab_bootstrap.py\`, \`kaggle_agent.py\`, \`server.py\`, or the GPU/streaming runtime.
+
+## 4. WebSocket route contract
+
+Firebase page → Colab backend route:
+
+| Firebase client | Colab route | Purpose |
 |---|---|---|
-| `auth_server.py` | Separate cookie-authentication HTTP server on `127.0.0.1:9000`. | Standalone legacy service; hardened but not used by Render. |
-| `control_server.py` | Separate FFmpeg/WebSocket/Xdotool stream and input service on `127.0.0.1:9001`. | Standalone legacy service; hardened but not used by Render. |
-| `viewer.html` | Older viewer connects to `/stream`. | Incompatible with the current relay, which exposes TV streaming on `/ws`; not served by the production Dockerfile. |
-| `start.sh` and `nginx.conf.template` | Older Nginx startup path; the script expects `/etc/nginx/templates/default.conf.template`. | Not used by the current Dockerfile, which starts Uvicorn directly. |
+| TV \`index.html\` | \`/ws\` | TV authentication, H.264 stream and browser input |
+| Phone \`controller.html\` | \`/controller/ws\` | PIN pairing, controller state, optional WebRTC signaling |
+| Gamepad test | \`/controller/ws\` | Optional PIN-paired test controller |
+| Gamepad test | \`/gamepad-test/ws\` | Diagnostics messages |
 
-Do not combine the legacy files with the current relay or advertise them as supported deployment paths without adding route, packaging, and integration tests. Their presence in the source tree does not mean they are deployed.
+The Firebase adapter requires an HTTPS backend origin and emits WSS URLs. It does not derive the backend from \`location.host\`, because that would incorrectly point WebSockets back to Firebase.
 
-## 4. Network interfaces
+The Colab agent uses the local relay endpoint and authenticates separately with \`RELAY_SECRET\`.
 
-| Interface | Purpose | Trust requirement |
-|---|---|---|
-| `/` | TV entry/login interface | TV access authentication |
-| `/ws` | TV video and browser-input WebSocket | Authenticated TV session |
-| `/controller` | Phone controller page | Pairing required before control |
-| `/controller/ws` | Phone pairing and controller messages | Short-lived six-digit pairing PIN |
-| `/agent` | Notebook agent WebSocket | Shared `RELAY_SECRET` |
-| `/healthz` | Service/agent health status | Treat as operational metadata, not a control interface |
+## 5. Video and input flows
 
-All public deployment traffic should use HTTPS/WSS. Do not expose an unauthenticated relay or reuse the same secret for TV access and agent authentication.
+### TV video/audio
 
-## 5. Main data paths
+1. The Colab agent starts Chromium and reports readiness to the relay.
+2. FFmpeg captures the virtual display with \`x11grab\`.
+3. NVIDIA NVENC encodes H.264.
+4. The relay forwards the existing H.264/MSE data through the TV's \`/ws\` connection.
+5. The Firebase TV page appends the incoming MP4 fragments to Media Source Extensions.
 
-### 5.1 Browser startup and agent connection
+Video is not transported using the controller's WebRTC DataChannel. The configured resolution and frame rate are targets, not guarantees of end-to-end playback.
 
-1. The notebook starts the agent and its configured virtual display.
-2. The agent starts Playwright Chromium and creates the persistent browser context/window.
-3. The agent authenticates to the relay using `RELAY_SECRET`.
-4. The relay records agent connectivity for the active browser session.
-5. The TV client authenticates and connects to the TV WebSocket.
+### Phone gamepad
 
-### 5.2 Video delivery
+1. The phone page connects to \`/controller/ws\` and submits the six-digit TV pairing PIN.
+2. The relay validates the PIN and pairs the controller with the active viewer session.
+3. Controller state uses the existing 17-button/four-axis gamepad contract.
+4. WebRTC DataChannel input is optional; the page falls back to WebSocket input when that path cannot connect.
 
-1. The agent starts Xvfb and launches the persistent Chromium app window inside it.
-2. FFmpeg captures the Xvfb display directly with `x11grab`; CDP image capture is not part of the stream pipeline.
-3. FFmpeg encodes the captured frames with `h264_nvenc` into fragmented MP4/H.264.
-4. The relay forwards only H.264/MSE data to the TV; non-MSE stream configuration is rejected.
-5. If Xvfb, `x11grab`, NVENC, or TV MSE is unavailable, the stream stops with an error rather than changing transport.
-6. Auto starts at 720p30, then promotes to 720p60 and 1080p60 after sustained healthy playback; it steps back down when playback buffering or relay backpressure rises.
+The current ICE setup does not guarantee a direct peer path. TURN is optional and must be configured on the backend; STUN-only connectivity can fail on restrictive networks.
 
-The capture FPS and resolution are targets, not guaranteed delivered or displayed rates.
+## 6. Firebase build and configuration
 
-### 5.3 Input and controller delivery
+Canonical source pages remain in the repository root:
 
-The TV can send normal browser input events through the relay. A physical gamepad connected to the TV is polled by the production TV page through the browser Gamepad API and forwarded over the authenticated TV WebSocket as 17 button values and four axes. When a phone controller is paired, the phone input takes priority; the TV gamepad resumes after the phone disconnects. The phone controller also sends the same Standard Gamepad layout (17 buttons and four axes) after PIN pairing. When `/dev/uinput` is exposed and writable, the notebook creates a persistent Linux virtual Xbox 360-compatible device before Chromium starts; it uses the kernel input subsystem and is visible to evdev consumers. Analog triggers use `ABS_Z`/`ABS_RZ`, stick axes use `ABS_X`/`ABS_Y`/`ABS_RX`/`ABS_RY`, and the D-pad uses `ABS_HAT0X`/`ABS_HAT0Y`.
+- \`login.html\` → \`firebase/public/index.html\`
+- \`controller.html\` → \`firebase/public/controller.html\`
+- \`gamepad-test.html\` → \`firebase/public/gamepad-test.html\`
 
-If `python-evdev` or `/dev/uinput` is unavailable, the agent falls back to the browser Gamepad API bridge. That browser-only fallback is not a native Linux input device. In either mode, GeForce NOW and the selected game must still be tested on the target TV.
+Generate them with:
 
-## 6. Authentication and session model
+\`\`\`bash
+python scripts/build_firebase_frontend.py
+\`\`\`
 
-- TV access is protected by the configured browser password.
-- The notebook agent authenticates with `RELAY_SECRET`.
-- Phone pairing uses a six-digit PIN and rate limiting.
-- The relay forwards data between the connected clients and the active agent.
-- The current deployment is a single-relay-process, experimental session design. It is not a multi-tenant service with per-user isolated browser containers. Pairing state, active-agent state, and rate-limit counters are held in process memory; keep one Uvicorn worker and one relay instance unless shared state and routing are implemented.
+Check committed output:
 
-Secrets belong in Render environment settings or notebook secret facilities. They must not be committed, placed in URLs, or printed in logs.
+\`\`\`bash
+python scripts/build_firebase_frontend.py --check
+\`\`\`
 
-The current notebook browser adds Chromium's `--no-sandbox` flag only when its process runs as root. Non-root runs retain Chromium's normal sandbox. Root-run notebook environments still operate without the Chromium sandbox; treat loaded websites and the notebook runtime as mutually exposed trust domains.
+Set \`backendUrl\` in \`firebase/public/backend-config.js\` to the current HTTPS Cloudflare Tunnel origin. This is public connection metadata. Passwords and backend secrets must never be placed there.
 
-## 7. Runtime and deployment boundaries
+Firebase project selection is local CLI state and must not be committed. Deploy only Hosting:
 
-### Render relay
+\`\`\`bash
+firebase deploy --only hosting --project YOUR_FIREBASE_PROJECT_ID
+\`\`\`
 
-The Docker image runs a single Uvicorn worker. The Dockerfile does not provision a database, object store, or browser runtime. Do not assume session continuity across service restarts or availability guarantees from a free service plan.
+## 7. Colab session lifecycle
 
-### Notebook agent
+The current \`colab_bootstrap.py\` starts the local relay, launches a Cloudflare Quick Tunnel, prints the public URL, then launches the browser agent. Keep that Colab cell active.
 
-The notebook runtime owns Chromium, the virtual display, capture, optional GPU encoding, and browser-side input injection. Colab/Kaggle runtimes can be interrupted or reclaimed. Restarting the Render service does not automatically restart an existing notebook agent, and updating Render does not update a running notebook process.
+Quick Tunnel hostnames are temporary. If Colab restarts and the hostname changes, update \`backend-config.js\` and redeploy Firebase Hosting. The Firebase website hostname remains stable.
 
-### Clients
+A named Cloudflare Tunnel with a domain under the operator's control is the appropriate next step for a stable backend origin. It is not assumed by this configuration.
 
-The TV and phone clients are web pages. Actual behavior depends on the TV browser, codecs, MSE support, input APIs, device firmware, and network path.
+## 8. Security model
 
-## 8. Scaling considerations
+- Firebase Hosting is public static hosting. Its config contains only the backend origin.
+- \`BROWSER_PASSWORD\` protects TV viewer access at the existing backend.
+- \`RELAY_SECRET\` authenticates the Colab agent to the relay.
+- The phone uses the existing short-lived PIN pairing and rate limiting.
+- Keep Firebase CLI state, local project identifiers, service-account files, and runtime secrets out of Git.
+- The public tunnel is an entry point to the Colab relay. Use a strong TV password and stop the runtime when not in use.
 
-The current topology is intentionally small and experimental. Scaling beyond one active session requires a separate design for:
+## 9. Scaling and reliability limits
 
-- Per-session authentication and isolation.
-- Agent registration, leases, and reconnect semantics.
-- Routing and backpressure across multiple relay workers.
-- Per-session resource quotas and abuse controls.
-- Durable coordination/state or a defined replacement for in-memory state.
-- Observability, incident response, and load testing.
+The existing relay keeps agent, viewer, controller, pairing, and rate-limit state in process memory. It is a single active session design. Adding workers or replicas without shared state and session routing can break pairing and streaming.
 
-Adding more Render instances alone would not make the current single-session state model multi-tenant.
+Colab runtimes can be interrupted or reclaimed. Firebase Hosting can remain available while the Colab backend is offline. Quick Tunnels are temporary and do not provide a fixed hostname or an uptime guarantee.
 
-## 9. Related documents
-
-- [Threat model](THREAT_MODEL.md)
-- [Security policy](SECURITY.md)
-- [Roadmap](ROADMAP.md)
-- [Maintainers](MAINTAINERS.md)
-- [Contributing](CONTRIBUTING.md)
+The existing implementation's relay routes and backend processes are preserved; the Firebase work changes only static client packaging, endpoint selection, deployment config, documentation, and validation.
