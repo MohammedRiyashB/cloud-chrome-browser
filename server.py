@@ -31,58 +31,35 @@ def clean_gamepad_values(values, count, low, high):
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PASSWORD = os.getenv("BROWSER_PASSWORD", "")
-# Conservative defaults for Render's 512 MB instance. All can be raised via env vars.
-WIDTH = max(640, min(3840, int(os.getenv("BROWSER_WIDTH", "1280"))))
-HEIGHT = max(360, min(2160, int(os.getenv("BROWSER_HEIGHT", "720"))))
-FPS = max(5, min(120, int(os.getenv("STREAM_FPS", "60"))))
+# Stream output profile. Chromium and Xvfb render at Full HD so Auto can
+# switch between 720p and 1080p without restarting or resizing the browser.
+WIDTH = max(640, min(1920, int(os.getenv("BROWSER_WIDTH", "1280"))))
+HEIGHT = max(360, min(1080, int(os.getenv("BROWSER_HEIGHT", "720"))))
+FPS = max(5, min(60, int(os.getenv("STREAM_FPS", "60"))))
+RENDER_WIDTH = 1920
+RENDER_HEIGHT = 1080
 
-# FPS values are capture targets. Chromium emits compositor frames when it can;
-# Kaggle CPU, network throughput and TV decoding determine delivered FPS.
+# Only expose profiles that the fixed Full-HD render surface can actually produce.
 STREAM_PROFILES = {
-    "720p30":   (1280, 720, 30),
-    "720p60":   (1280, 720, 60),
-    "720p120":  (1280, 720, 120),
-    "1080p30":  (1920, 1080, 30),
-    "1080p60":  (1920, 1080, 60),
-    "1080p120": (1920, 1080, 120),
-    "1440p60":  (2560, 1440, 60),
-    "4k30":     (3840, 2160, 30),
+    "720p30":  (1280, 720, 30),
+    "720p60":  (1280, 720, 60),
+    "1080p30": (1920, 1080, 30),
+    "1080p60": (1920, 1080, 60),
 }
 
 def configure_stream_profile(name):
     global WIDTH, HEIGHT, FPS
     profile = str(name or "720p60").lower()
     if profile not in STREAM_PROFILES:
-        profile = "1080p60"
+        profile = "720p60"
     WIDTH, HEIGHT, FPS = STREAM_PROFILES[profile]
     return {"profile": profile, "width": WIDTH, "height": HEIGHT, "fps": FPS}
+
 ENABLE_AUDIO = os.getenv("ENABLE_AUDIO", "1").strip().lower() in ("1", "true", "yes", "on")
-TURN_URL = os.getenv("TURN_URL", "").strip()
-TURN_USER = os.getenv("TURN_USERNAME", "").strip()
-TURN_SECRET = os.getenv("TURN_CREDENTIAL", "").strip()
 
 PADSHIM_SCRIPT_PATH = os.path.join(BASE_DIR, "third_party", "padshim", "cloud-chrome-shim.js")
 with open(PADSHIM_SCRIPT_PATH, "r", encoding="utf-8") as padshim_file:
     GAMEPAD_SCRIPT = padshim_file.read()
-
-
-def get_ice_servers():
-    servers = [RTCIceServer(urls="stun:stun.l.google.com:19302")]
-    if TURN_URL and TURN_USER and TURN_SECRET:
-        urls = [item.strip() for item in TURN_URL.split(",") if item.strip()]
-        if urls:
-            servers.append(RTCIceServer(urls=urls, username=TURN_USER, credential=TURN_SECRET))
-    return servers
-
-def public_ice_servers():
-    result = [{"urls":"stun:stun.l.google.com:19302"}]
-    if TURN_URL and TURN_USER and TURN_SECRET:
-        result.append({
-            "urls":[item.strip() for item in TURN_URL.split(",") if item.strip()],
-            "username":TURN_USER,
-            "credential":TURN_SECRET
-        })
-    return result
 
 def pulse_env():
     env = os.environ.copy()
@@ -358,7 +335,7 @@ class BrowserSession:
                 self.display_name = f":{display_num}"
                 self.display_process = await asyncio.create_subprocess_exec(
                     "Xvfb", self.display_name, "-screen", "0",
-                    str(WIDTH)+"x"+str(HEIGHT)+"x24",
+                    str(RENDER_WIDTH)+"x"+str(RENDER_HEIGHT)+"x24",
                     "-ac", "+extension", "RANDR",
                     stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
                 )
@@ -454,7 +431,7 @@ class BrowserSession:
                     # owns this chromeless window; do not create a second normal tab.
                     "--app=data:text/html,","--kiosk","--start-fullscreen",
                     "--start-maximized",
-                    "--window-size="+str(WIDTH)+","+str(HEIGHT),
+                    "--window-size="+str(RENDER_WIDTH)+","+str(RENDER_HEIGHT),
                     "--disk-cache-dir="+cache_dir,
                     "--disk-cache-size=268435456",
                     "--media-cache-size=67108864",
@@ -512,7 +489,7 @@ class BrowserSession:
                     headless=browser_headless,
                     args=args,
                     env=env,
-                    viewport={"width":WIDTH,"height":HEIGHT},
+                    viewport={"width":RENDER_WIDTH,"height":RENDER_HEIGHT},
                     device_scale_factor=1,
                     accept_downloads=True,
                     user_agent=desktop_ua,
@@ -833,8 +810,8 @@ class BrowserSession:
                 else:
                     await page.goto("about:blank")
             elif kind == "touch":
-                x = max(0, min(WIDTH - 1, float(message.get("x", 0)) * WIDTH))
-                y = max(0, min(HEIGHT - 1, float(message.get("y", 0)) * HEIGHT))
+                x = max(0, min(RENDER_WIDTH - 1, float(message.get("x", 0)) * RENDER_WIDTH))
+                y = max(0, min(RENDER_HEIGHT - 1, float(message.get("y", 0)) * RENDER_HEIGHT))
                 action = str(message.get("action", ""))
                 if action == "start":
                     if self.touch_cdp is not None:
@@ -876,8 +853,8 @@ class BrowserSession:
                         self.touch_cdp = None
                         self.touch_page = None
             elif kind == "pointer":
-                x = max(0,min(WIDTH-1,float(message.get("x",0))*WIDTH))
-                y = max(0,min(HEIGHT-1,float(message.get("y",0))*HEIGHT))
+                x = max(0,min(RENDER_WIDTH-1,float(message.get("x",0))*RENDER_WIDTH))
+                y = max(0,min(RENDER_HEIGHT-1,float(message.get("y",0))*RENDER_HEIGHT))
                 action = message.get("action")
                 if action == "move":
                     await page.mouse.move(x,y)
@@ -924,8 +901,8 @@ class BrowserSession:
                 self.zoom = max(0.5,min(2.0,self.zoom+float(message.get("delta",0))))
                 await page.evaluate("(v)=>{document.documentElement.style.zoom=String(v)}",self.zoom)
             elif kind == "resize":
-                width = max(640,min(3840,int(message.get("width",WIDTH))))
-                height = max(360,min(2160,int(message.get("height",HEIGHT))))
+                width = max(640,min(RENDER_WIDTH,int(message.get("width",RENDER_WIDTH))))
+                height = max(360,min(RENDER_HEIGHT,int(message.get("height",RENDER_HEIGHT))))
                 await page.set_viewport_size({"width":width,"height":height})
             else:
                 return {"ok":False,"error":"Unknown browser command."}
