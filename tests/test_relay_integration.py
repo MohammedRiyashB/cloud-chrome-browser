@@ -1,6 +1,7 @@
 import os
 import time
 import unittest
+from unittest.mock import patch
 
 os.environ["RELAY_SECRET"] = "cloud-chrome-integration-relay-secret"
 os.environ["BROWSER_PASSWORD"] = "cloud-chrome-integration-browser-password"
@@ -22,6 +23,31 @@ class RelayWebSocketIntegrationTests(unittest.TestCase):
         self.assertEqual(buttons[:5], [1.0, 0.0, 0.25, 0.0, 0.0])
         self.assertEqual(len(buttons), 17)
         self.assertEqual(len(axes), 4)
+
+    def test_turn_servers_are_published_only_with_complete_credentials(self):
+        with patch.dict(os.environ, {
+            "TURN_URLS": "turn:turn.example.test:3478?transport=udp,turns:turn.example.test:5349",
+            "TURN_USERNAME": "ephemeral-user",
+            "TURN_CREDENTIAL": "ephemeral-secret",
+        }, clear=False):
+            servers = relay_server.public_ice_servers()
+            self.assertEqual(len(servers), 3)
+            self.assertEqual(servers[2]["urls"], [
+                "turn:turn.example.test:3478?transport=udp",
+                "turns:turn.example.test:5349",
+            ])
+            self.assertEqual(servers[2]["username"], "ephemeral-user")
+            self.assertEqual(servers[2]["credential"], "ephemeral-secret")
+            self.assertTrue(relay_server.turn_is_configured())
+
+        with patch.dict(os.environ, {
+            "TURN_URLS": "turn:turn.example.test:3478",
+            "TURN_URL": "",
+            "TURN_USERNAME": "",
+            "TURN_CREDENTIAL": "",
+        }, clear=False):
+            self.assertEqual(len(relay_server.public_ice_servers()), 2)
+            self.assertFalse(relay_server.turn_is_configured())
 
     def test_pin_rate_limiter_counts_only_failed_attempts(self):
         ip = "pin-limit-unit-test"
@@ -165,7 +191,12 @@ class RelayWebSocketIntegrationTests(unittest.TestCase):
                     relay_server.pin_attempts.clear()
                     with client.websocket_connect("/controller/ws") as phone:
                         phone.send_json({"pin": pairing["pin"]})
-                        self.assertEqual(phone.receive_json()["type"], "connected")
+                        connected_message = phone.receive_json()
+                        self.assertEqual(connected_message["type"], "connected")
+                        self.assertEqual(
+                            connected_message["ice_servers"],
+                            relay_server.public_ice_servers(),
+                        )
 
                         connected_packet = agent.receive_json()
                         self.assertEqual(connected_packet["type"], "command")
@@ -174,6 +205,20 @@ class RelayWebSocketIntegrationTests(unittest.TestCase):
                         self.assertEqual(connected_packet["axes"], [0, 0, 0, 0])
                         self.assertEqual(connected_packet["buttons"], [0] * 17)
                         self.assertEqual(tv.receive_json()["type"], "controller-status")
+
+                        phone.send_json({
+                            "type": "webrtc-signal",
+                            "signal": {"type": "offer", "sdp": "v=0\\r\\n"},
+                        })
+                        relayed_offer = agent.receive_json()
+                        self.assertEqual(relayed_offer["type"], "webrtc-signal")
+                        self.assertEqual(relayed_offer["signal"]["type"], "offer")
+                        self.assertEqual(
+                            relayed_offer["ice_servers"],
+                            relay_server.public_ice_servers(),
+                        )
+                        agent.send_json({"type": "webrtc-status", "state": "connected"})
+                        self.assertEqual(phone.receive_json()["type"], "webrtc-status")
 
                         phone.send_json({
                             "type": "gamepad",
