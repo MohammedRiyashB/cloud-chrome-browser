@@ -3,7 +3,7 @@
 
 The notebook cell should pull the latest main branch, set RENDER_URL and
 RELAY_SECRET, then run this script. It installs the notebook-side runtime,
-including PulseAudio and the optional aiortc WebRTC input transport.
+including PulseAudio and the required aiortc direct WebRTC P2P input transport.
 """
 from __future__ import annotations
 
@@ -50,11 +50,12 @@ def main() -> None:
 
     run([sys.executable, "-m", "pip", "install", "--no-cache-dir", "-r", "requirements.txt"])
     webrtc_requirements = ROOT / "requirements-webrtc.txt"
-    if webrtc_requirements.is_file():
-        run([
-            sys.executable, "-m", "pip", "install", "--no-cache-dir",
-            "-r", "requirements-webrtc.txt",
-        ])
+    if not webrtc_requirements.is_file():
+        raise SystemExit("Direct WebRTC P2P is mandatory; requirements-webrtc.txt is missing.")
+    run([
+        sys.executable, "-m", "pip", "install", "--no-cache-dir",
+        "-r", "requirements-webrtc.txt",
+    ])
 
     run([
         sys.executable, "-m", "playwright", "install", "chromium", "--with-deps",
@@ -62,7 +63,7 @@ def main() -> None:
 
     print(
         "\n[colab-setup] Dependencies ready. Starting the Colab agent. "
-        "It will authenticate to Render, prestart Chromium/Xvfb, initialize "
+        "It will authenticate to Render, require direct WebRTC P2P input, prestart Chromium/Xvfb, initialize "
         "PulseAudio, verify NVIDIA NVENC, and keep reconnecting automatically.",
         flush=True,
     )

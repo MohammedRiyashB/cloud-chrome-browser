@@ -11,7 +11,7 @@ Cloud Chrome is an experimental remote Chromium prototype. It separates a notebo
 - [x] FastAPI/WebSocket relay with TV, controller, and authenticated agent paths.
 - [x] Playwright Chromium agent for Colab/Kaggle notebook runtimes.
 - [x] TV-oriented viewer with pointer, keyboard, touch, wheel, and remote-key forwarding.
-- [x] Phone touch controller with native Linux uinput virtual Xbox gamepad and browser Gamepad API fallback.
+- [x] Phone touchscreen virtual gamepad with direct WebRTC P2P binary input, Chromium Gamepad API shim, and STUN-only ICE; native uinput/TURN/WebSocket input fallback removed.
 - [x] Direct Xvfb `x11grab` → NVIDIA NVENC → H.264/MSE-only transport; failures close/reconnect without image fallback.
 - [x] Connection and frontend validation workflows.
 - [x] Project governance documents, issue templates, CODEOWNERS, and Dependabot configuration.
@@ -37,7 +37,7 @@ The checked items describe files and workflow definitions committed to the repos
 ## Next priorities
 
 1. **Real-device validation** — test video, audio, keyboard, remote keys, pointer movement, and controller behavior on the intended Samsung TV and browser versions.
-2. **Controller compatibility evidence** — verify that the notebook kernel exposes `/dev/uinput`, Chromium discovers the virtual evdev gamepad, and GeForce NOW/game recognition succeeds on actual hardware. Do not describe a virtual uinput device as a physical Bluetooth/USB controller.
+2. **Controller compatibility evidence** — verify direct STUN-only phone-to-Colab WebRTC on mobile carrier networks, confirm Chromium exposes the virtual Gamepad API shim in GeForce NOW, and benchmark input-to-screen delay. Do not describe a virtual uinput device as a physical Bluetooth/USB controller.
 3. **Release confidence** — verify the first downloadable archives, SHA-256 checksums, SPDX SBOM, and provenance attestations from a fresh release.
 4. **Operational reliability** — improve reconnect diagnostics, service health reporting, stale-agent handling, and bounded-buffer observability.
 5. **Configuration safety** — document required environment variables, safe secret rotation, and supported deployment combinations.

@@ -44,7 +44,7 @@ Cloud Chrome separates the browser, the relay, and the screen:
 - **Notebook runtime** — launches Playwright Chromium in a virtual display; GeForce NOW is the default start page.
 - **Render relay** — serves the TV interface, authenticates the browser session, pairs the phone, and forwards video and input over WebSockets.
 - **TV browser** — displays the remote browser session in a full-screen interface and forwards a gamepad connected to the TV (17 buttons / four axes).
-- **Phone controller** — streams touch-gamepad state through the relay to a native Linux uinput Xbox-style virtual controller when the notebook permits it; otherwise it uses the browser Gamepad API bridge. When paired, phone input has priority over the TV-connected pad.
+- **Phone controller** — touch-only virtual Xbox-style gamepad. Render is used only for PIN authentication and WebRTC SDP signalling; controller packets travel directly from the phone to Colab over two WebRTC DataChannels. No physical gamepad, native uinput, TURN relay, or WebSocket input fallback is used.
 
 > [!IMPORTANT]
 > Cloud Chrome is an experimental remote-browser and streaming project. It is **not** an official NVIDIA GeForce NOW client, a native Xbox controller, or a certified Samsung TV application. Actual TV playback, DRM compatibility, and GeForce NOW controller recognition must be tested on the target device.
@@ -122,7 +122,7 @@ flowchart LR
         GFN["☁️ GeForce NOW page<br/>default destination"]
         CAPTURE["🪟 Xvfb display<br/>FFmpeg x11grab"]
         ENCODE["🎥 FFmpeg<br/>NVIDIA NVENC H.264"]
-        PAD["🎮 Linux uinput Xbox pad<br/>browser API compatibility"]
+        PAD["🎮 Chromium Gamepad API shim<br/>17 buttons · 4 axes"]
     end
 
     TV <-->|HTTPS + WSS video| GATE
@@ -146,7 +146,7 @@ flowchart LR
 | TV WebSocket | `/ws` | Video stream, browser input, status and quality messages |
 | Phone interface | `/controller` | Touch gamepad and PIN entry |
 | Virtual gamepad lab | `/gamepad-test` | Dual touchscreen gamepad tests: Cloud Chrome standard mapping and GFN native-layout reference mapping |
-| Phone WebSocket | `/controller/ws` | Pairing and controller packets |
+| Phone WebSocket | `/controller/ws` | PIN pairing, keepalive and WebRTC SDP signalling only; no controller payloads |
 | Gamepad log WebSocket | `/gamepad-test/ws` | Bounded, sanitized input diagnostics written to Render runtime logs |\n| Notebook agent | `/agent` | Authenticated browser-agent connection |
 | Health endpoint | `/healthz` | Relay and agent connection status |
 
@@ -178,7 +178,14 @@ The listed FPS values are capture targets, not guaranteed display or game frame 
 
 ## 🎮 Controller: what it is—and what it is not
 
-The phone and TV send the Standard Gamepad layout (17 buttons and four stick axes) through the relay. The browser fallback loads our Cloud Chrome-adapted PadShim runtime from `third_party/padshim/cloud-chrome-shim.js`; the complete upstream extension source and its GPL-3.0 license are retained under `third_party/padshim/`. See [PadShim integration notes](docs/PADSHIM_INTEGRATION.md). The notebook first attempts to load the kernel `uinput` module and use `/dev/uinput`; if the kernel has registered the device but its node is missing, it attempts the standard device-node recovery. When available, Chromium and evdev consumers see a persistent Linux virtual Xbox 360-compatible controller. Analog triggers use `ABS_Z` and `ABS_RZ`; the D-pad uses hat axes. If the notebook kernel does not include or permit `uinput` (for example, `modprobe` reports that the module is not present), application code cannot manufacture a kernel device. In that case the agent installs a browser Gamepad API bridge in the top-level page and each embedded frame, exposing a stable standard-mapped controller with 4 axes and 17 buttons. This is a compatibility path, not a native OS device; GeForce NOW/game recognition must still be verified in the live session.
+The phone is the only supported controller input source in this configuration. It uses the on-screen touch gamepad and sends input directly to Colab through two WebRTC DataChannels:
+
+- `cc-analog-v2`: unordered, zero-retransmit binary snapshots for four stick axes and two pressure-sensitive triggers. The phone samples at a best-effort 120 Hz and the receiver keeps only the newest state.
+- `cc-buttons-v2`: ordered, reliable binary press/release events for the 15 digital buttons. A state snapshot is sent when the channels open or recover.
+- Binary v2 packets carry sequence numbers and monotonic timestamps. The analog channel returns compact acknowledgements for phone-to-agent RTT diagnostics.
+- Render handles the six-digit PIN and SDP signalling only. It never forwards phone gamepad payloads.
+- ICE uses STUN only. TURN is disabled, and there is no WebSocket gamepad fallback. Direct P2P may fail on restrictive carrier/mobile networks; in that case the controller reports the failure instead of silently routing input through Render.
+- Colab exposes the phone's virtual controller through the browser Gamepad API shim in the top-level page and embedded frames. Native Linux `uinput` and the `evdev` dependency are deliberately removed. GeForce NOW/game recognition still needs to be verified in a live session.
 
 The input acknowledgement shown on the phone measures a sampled phone-to-agent acknowledgement path. It does **not** measure the time until a game reacts or the resulting video frame reaches the TV. A true 0 ms internet round trip is not possible.
 
@@ -234,7 +241,7 @@ Render references: [Docker on Render](https://render.com/docs/docker) · [Deploy
 
 ### 2. Prepare and auto-start the notebook agent
 
-Use a fresh Google Colab or Kaggle notebook and select a GPU runtime (NVIDIA T4 when available). Run this **single cell**. It pulls the latest `main` branch, installs the notebook dependencies (including PulseAudio and the optional aiortc WebRTC input transport), installs Chromium, and starts the agent:
+Use a fresh Google Colab or Kaggle notebook and select a GPU runtime (NVIDIA T4 when available). Run this **single cell**. It pulls the latest `main` branch, installs the notebook dependencies (including PulseAudio and the required aiortc direct WebRTC P2P input transport), installs Chromium, and starts the agent:
 
 ```python
 from pathlib import Path
@@ -285,7 +292,7 @@ Check the live Render relay status at [Health](https://cloud-chrome-browser.onre
 - `browser_started: true`
 - `nvenc_ready: true`
 - `audio_ready: true` (audio capture is ready)
-- `gamepad_backend: "browser-gamepad"` or `"native-uinput"`
+- `gamepad_backend: "browser-gamepad"`
 
 If `audio_ready` is false, inspect the Colab output for the `[audio]` error; the viewer will correctly show Audio unavailable until PulseAudio capture is ready. The TV browser may still require one tap on **Tap for sound** to permit audio playback.
 
@@ -378,7 +385,7 @@ In NVIDIA-only mode, the agent searches the NVIDIA driver libraries (including C
 | No NVENC encoder | Check the notebook GPU and FFmpeg build. `h264_nvenc` must pass the encode probe; without it the H.264-only stream cannot start. |
 | Phone PIN rejected | Reconnect the TV to generate a fresh PIN; make sure the TV session is still active. |
 | Phone disconnects | Reconnect and check the notebook/relay connection. Controller state resets on disconnect. |
-| Controller connects but the game does not respond | Check the notebook log for `native Linux uinput` or `browser Gamepad API fallback`. If the native backend is expected, verify `/dev/uinput` exists, is writable, and the `evdev` dependency installed before Chromium starts; then check that GeForce NOW/game accepts the detected controller. |
+| Controller connects but the game does not respond | Check that `/healthz` reports `gamepad_backend: "browser-gamepad"` and that the notebook reports the Cloud Chrome Gamepad API shim active in the GeForce NOW frame(s). |
 | Video feels delayed | Try 720p30, use a stable 5 GHz Wi-Fi or Ethernet link where possible, and check notebook/Render logs. No setting can remove internet latency. |
 
 The relay health endpoint is:
@@ -495,14 +502,13 @@ gh attestation verify cloud-chrome-browser-vX.Y.Z-source.tar.gz --repo MohammedR
 Replace `vX.Y.Z` with the release tag. Checksums detect accidental or malicious file changes only when the checksum file itself is trusted; artifact attestations provide separate build-origin evidence.
 
 
-## Adaptive HD streaming and low-latency phone input
+## Controller V2 · direct phone-to-Colab input
 
-- Chromium and Xvfb render on a fixed 1920×1080 surface. The NVENC output can switch between 720p30, 720p60, 1080p30 and 1080p60 without restarting the browser.
-- Auto mode starts at 720p60, steps down to 720p30 when TV playback is struggling, and promotes to 1080p60 after sustained healthy playback.
-- FFmpeg captures the Full HD X11 surface and scales the encoded output to the selected profile. NVENC remains mandatory; there is no software encoder or image/JPEG fallback.
-- The phone Gamepad DataChannel is unordered with zero retransmits because controller state is replaceable. A 50 ms full-state snapshot and WebSocket backup recover lost updates without building a queue of stale stick positions.
-- Relay signaling supports optional TURN servers as well as STUN. To enable TURN, set these variables on the Render web service:
-  - `TURN_URLS`: comma-separated `turn:` or `turns:` URLs (or use `TURN_URL` for one/multiple URLs).
-  - `TURN_USERNAME`: provider username.
-  - `TURN_CREDENTIAL`: provider credential.
-- Without those TURN values the phone still attempts direct STUN connectivity and retains the WebSocket input fallback. For restrictive mobile/carrier NATs, configure provider-issued short-lived/ephemeral TURN credentials; the relay passes the authenticated controller's ICE configuration to both WebRTC peers.
+- Touchscreen virtual controller only: no physical controller or Bluetooth gamepad is required.
+- The phone sends 19-byte binary analog snapshots at a best-effort 120 Hz over `cc-analog-v2` (unordered, zero retransmits).
+- Digital button edges use `cc-buttons-v2` (ordered and reliable). The receiver validates sequence numbers, coalesces pending state and injects the latest Standard Gamepad state through the Chromium Gamepad API bridge.
+- The controller calibration panel stores a configurable touch-stick deadzone and response curve locally on the phone.
+- The diagnostics HUD reports measured input sample rate, direct-channel acknowledgement RTT, skipped analog snapshots and the selected ICE candidate path.
+- Render is signalling-only for the phone: PIN authentication, keepalive and SDP offer/answer. Gamepad payloads do not transit Render.
+- STUN-only ICE is configured. TURN servers and WebSocket input fallback are disabled. Direct P2P is not possible on every mobile carrier/NAT; if ICE cannot establish a direct route, the controller reports an error and does not fall back to relayed input.
+- The acknowledgement RTT is a sampled phone-to-Colab round trip. It is not game-response latency or input-to-TV latency. 0 ms end-to-end latency is not physically achievable.

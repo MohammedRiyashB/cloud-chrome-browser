@@ -44,6 +44,15 @@ button{font:inherit;cursor:pointer}
 @media(orientation:portrait){#controller-stage{inset:auto;width:100dvh;height:100vw;left:50%;top:50%;transform:translate(-50%,-50%) rotate(90deg)}#pair-card{max-width:380px}}
 @media(max-height:430px){:root{--key:clamp(38px,7.2vh,76px)}#dpad{min-width:100px;min-height:100px}#face{min-width:100px;min-height:120px}.stick{width:clamp(100px,25vh,150px);height:clamp(100px,25vh,150px)}}
 .hide{display:none!important}
+
+#tune-button{position:absolute;right:12px;top:10px;width:40px;height:40px;border:1px solid #ffffff30;border-radius:50%;background:#090b10cc;color:#fff;font-size:19px;z-index:3}
+#diag-hud{position:absolute;left:50%;top:calc(1.4% + 33px);transform:translateX(-50%);padding:4px 9px;border:1px solid #ffffff1b;border-radius:12px;background:#090b10aa;color:#aab8ca;font:10px ui-monospace,monospace;white-space:nowrap;pointer-events:none}
+#tuning-panel{position:absolute;right:12px;top:58px;z-index:4;width:min(260px,72vw);padding:13px;border:1px solid #ffffff2a;border-radius:14px;background:#111720f2;box-shadow:0 12px 40px #000b;backdrop-filter:blur(16px);color:#eaf0fa;font-size:12px;touch-action:pan-y}
+#tuning-panel[hidden]{display:none}
+.tune-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}
+.tune-row input{width:125px;accent-color:#b4ed68}
+.tune-row button{border:1px solid #ffffff2b;border-radius:8px;background:#293344;color:#fff;padding:6px 9px}
+
 </style>
 </head>
 <body>
@@ -60,6 +69,14 @@ button{font:inherit;cursor:pointer}
 
 <main id="controller-stage" aria-label="Virtual gamepad">
   <div id="top-status">CLOUD CHROME · CONNECTING</div>
+  <div id="diag-hud">P2P DIRECT · WAITING</div>
+  <button id="tune-button" type="button" aria-label="Controller tuning">⚙</button>
+  <section id="tuning-panel" hidden aria-label="Controller calibration">
+    <strong>TOUCH STICK CALIBRATION</strong>
+    <div class="tune-row"><label for="deadzone">Deadzone <span id="deadzone-value">4%</span></label><input id="deadzone" type="range" min="0" max="18" step="1" value="4"></div>
+    <div class="tune-row"><label for="curve">Response <span id="curve-value">1.15×</span></label><input id="curve" type="range" min="1" max="2" step="0.05" value="1.15"></div>
+    <div class="tune-row"><button id="center-sticks" type="button">CENTER STICKS</button><button id="reset-tuning" type="button">RESET</button></div>
+  </section>
   <button class="control" id="lt" data-button="6">LT</button>
   <button class="control" id="lb" data-button="4">LB</button>
   <button class="control small" id="back" data-button="8" aria-label="Back">◀</button>
@@ -91,362 +108,636 @@ button{font:inherit;cursor:pointer}
 
 <script>
 (() => {
+  "use strict";
   const $ = id => document.getElementById(id);
+  const VERSION = 2;
+  const ANALOG_INTERVAL = 1000 / 120;
+  const ANALOG_BUFFER_LIMIT = 4096;
+  const BUTTON_BUFFER_LIMIT = 8192;
+  const CONFIG_KEY = "cloudChromeControllerV2";
+  const defaults = { deadzone: 0.04, curve: 1.15 };
+  let tuning = {...defaults};
+  try {
+    const saved = JSON.parse(localStorage.getItem(CONFIG_KEY) || "{}");
+    if (Number.isFinite(saved.deadzone)) tuning.deadzone = Math.max(0, Math.min(0.18, saved.deadzone));
+    if (Number.isFinite(saved.curve)) tuning.curve = Math.max(1, Math.min(2, saved.curve));
+  } catch (_) {}
+
   const buttons = Array(17).fill(0);
-  const axes = [0,0,0,0];
-  let ws = null, linked = false, dirty = false, raf = 0, pingAt = 0, sequence = 0;
-  let savedPin = "", manualDisconnect = false, retryTimer = 0, retryDelay = 1000;
-  let rtc = null, rtcChannel = null, rtcConnected = false;
+  const axes = [0, 0, 0, 0];
   const dpadPointers = new Map();
   const stickResetters = [];
+  let ws = null, linked = false, manualDisconnect = false;
+  let savedPin = "", retryTimer = 0, retryDelay = 1000, rtcRetryTimer = 0;
+  let rtcRetryDelay = 700, rtc = null, analogChannel = null, buttonChannel = null;
+  let p2pConnected = false, rtcConnected = false, sequence = 0, buttonSequence = 0;
+  let pendingButtonEvents = [], snapshotPeer = null;
+  let analogSent = 0, analogSkipped = 0, lastRateAt = performance.now(), currentHz = 0;
+  let ackRtt = null, selectedPairRtt = null, candidatePath = "checking";
   const status = text => { $("top-status").textContent = text; };
-  function resetControls(){
-    buttons.fill(0); axes.fill(0); dpadPointers.clear(); dirty = false;
+  const diag = text => { $("diag-hud").textContent = text; };
+
+  function saveTuning() {
+    try { localStorage.setItem(CONFIG_KEY, JSON.stringify(tuning)); } catch (_) {}
+    $("deadzone").value = String(Math.round(tuning.deadzone * 100));
+    $("curve").value = String(tuning.curve);
+    $("deadzone-value").textContent = Math.round(tuning.deadzone * 100) + "%";
+    $("curve-value").textContent = tuning.curve.toFixed(2) + "×";
+  }
+  saveTuning();
+  $("tune-button").addEventListener("click", () => {
+    $("tuning-panel").hidden = !$("tuning-panel").hidden;
+  });
+  $("deadzone").addEventListener("input", e => {
+    tuning.deadzone = Math.max(0, Math.min(0.18, Number(e.target.value) / 100));
+    saveTuning();
+  });
+  $("curve").addEventListener("input", e => {
+    tuning.curve = Math.max(1, Math.min(2, Number(e.target.value)));
+    saveTuning();
+  });
+  $("center-sticks").addEventListener("click", () => {
+    stickResetters.forEach(reset => reset());
+    markButtonSnapshot();
+    $("tuning-panel").hidden = true;
+  });
+  $("reset-tuning").addEventListener("click", () => {
+    tuning = {...defaults};
+    saveTuning();
+  });
+  $("tuning-panel").addEventListener("pointerdown", e => e.stopPropagation());
+
+  function resetControls() {
+    buttons.fill(0);
+    axes.fill(0);
+    dpadPointers.clear();
     document.querySelectorAll("[data-button]").forEach(el => el.classList.remove("down"));
     stickResetters.forEach(reset => reset());
-    if(raf){ cancelAnimationFrame(raf); raf = 0; }
+    markButtonSnapshot();
   }
-  const send = data => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); };
-  const RTC_BUFFER_LIMIT = 8192;
-  const sendInput = data => {
-    if (rtcConnected && rtcChannel && rtcChannel.readyState === "open") {
-      // Do not enqueue stale stick positions. Keep the newest state dirty and
-      // send it as soon as the DataChannel drops below its low-water mark.
-      if (rtcChannel.bufferedAmount > RTC_BUFFER_LIMIT) return "deferred";
-      try { rtcChannel.send(JSON.stringify(data)); return "webrtc"; } catch (_) {
-        rtcConnected = false;
-      }
-    }
-    // WebSocket remains the recovery path when ICE/DataChannel is unavailable.
-    send(data);
-    return "websocket";
-  };
-  function closeRTC(){
-    const channel = rtcChannel, peer = rtc;
-    rtcChannel = null; rtc = null; rtcConnected = false;
-    try { if(channel && channel.readyState !== "closed") channel.close(); } catch (_) {}
-    try { if(peer && peer.signalingState !== "closed") peer.close(); } catch (_) {}
+
+  function sendSignal(data) {
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
   }
-  function waitForIceGathering(peer, timeoutMs=15000){
-    if(peer.iceGatheringState === "complete") return Promise.resolve(true);
+
+  function closeRTC() {
+    const analog = analogChannel, discrete = buttonChannel, peer = rtc;
+    analogChannel = null;
+    buttonChannel = null;
+    rtc = null;
+    snapshotPeer = null;
+    pendingButtonEvents = [];
+    p2pConnected = false;
+    rtcConnected = false;
+    try { if (analog && analog.readyState !== "closed") analog.close(); } catch (_) {}
+    try { if (discrete && discrete.readyState !== "closed") discrete.close(); } catch (_) {}
+    try { if (peer && peer.signalingState !== "closed") peer.close(); } catch (_) {}
+  }
+
+  function waitForIceGathering(peer, timeoutMs = 15000) {
+    if (peer.iceGatheringState === "complete") return Promise.resolve(true);
     return new Promise(resolve => {
       let timer = 0, done = false;
       const finish = () => {
-        if(done) return;
+        if (done) return;
         done = true;
         peer.removeEventListener("icegatheringstatechange", check);
-        if(timer) clearTimeout(timer);
+        if (timer) clearTimeout(timer);
         resolve(peer.iceGatheringState === "complete");
       };
-      const check = () => { if(peer.iceGatheringState === "complete") finish(); };
+      const check = () => { if (peer.iceGatheringState === "complete") finish(); };
       peer.addEventListener("icegatheringstatechange", check);
       timer = setTimeout(finish, timeoutMs);
     });
   }
-  async function startWebRTC(socket,iceServers){
-    if(!window.RTCPeerConnection){
-      status("WEBRTC UNAVAILABLE · WS INPUT ACTIVE");
+
+  function safeStunServers(servers) {
+    const result = [];
+    for (const item of (Array.isArray(servers) ? servers : [])) {
+      const urls = Array.isArray(item?.urls) ? item.urls : [item?.urls];
+      const stun = urls.filter(url => typeof url === "string" && /^stuns?:/i.test(url));
+      if (stun.length) result.push({urls: stun});
+    }
+    return result.length ? result : [
+      {urls: "stun:stun.l.google.com:19302"},
+      {urls: "stun:stun.cloudflare.com:3478"}
+    ];
+  }
+
+  function p2pReady() {
+    rtcConnected = !!(
+      p2pConnected &&
+      analogChannel && analogChannel.readyState === "open" &&
+      buttonChannel && buttonChannel.readyState === "open"
+    );
+    if (rtcConnected) {
+      status("DIRECT WEBRTC P2P · ACTIVE");
+      if (snapshotPeer !== rtc) {
+        snapshotPeer = rtc;
+        pendingButtonEvents = [];
+        sendButtonSnapshot();
+      }
+      flushButtonEvents();
+    }
+  }
+
+  function scheduleP2PRetry(socket) {
+    if (!linked || ws !== socket || socket.readyState !== WebSocket.OPEN || manualDisconnect || rtcRetryTimer) return;
+    const wait = rtcRetryDelay;
+    rtcRetryDelay = Math.min(rtcRetryDelay * 2, 8000);
+    rtcRetryTimer = setTimeout(() => {
+      rtcRetryTimer = 0;
+      if (linked && ws === socket && socket.readyState === WebSocket.OPEN) {
+        status("DIRECT P2P · RETRYING");
+        startWebRTC(socket, window.__ccIceServers || []);
+      }
+    }, wait);
+  }
+
+  async function startWebRTC(socket, iceServers) {
+    if (!window.RTCPeerConnection) {
+      status("WEBRTC UNAVAILABLE · DIRECT P2P REQUIRED");
+      diag("NO WEBSOCKET INPUT FALLBACK");
       return;
     }
+    if (rtcRetryTimer) { clearTimeout(rtcRetryTimer); rtcRetryTimer = 0; }
     closeRTC();
     let peer = null;
-    try{
-      const configuredIceServers = Array.isArray(iceServers) && iceServers.length
-        ? iceServers : [
-          {urls:"stun:stun.l.google.com:19302"},
-          {urls:"stun:stun.cloudflare.com:3478"}
-        ];
-      peer = new RTCPeerConnection({iceServers:configuredIceServers});
-      // Controller state is replaceable: unordered, zero-retransmit packets
-      // discard stale stick positions instead of building a latency backlog.
-      const channel = peer.createDataChannel("gamepad",{ordered:false,maxRetransmits:0});
-      channel.bufferedAmountLowThreshold = 2048;
-      rtc = peer; rtcChannel = channel;
-      channel.onopen = () => {
-        if(ws !== socket || rtc !== peer) return;
-        rtcConnected = true;
-        status("WEBRTC INPUT · LOW-LATENCY P2P");
-        markChanged();
-      };
-      channel.onbufferedamountlow = () => {
-        if(ws === socket && rtc === peer && dirty) flush();
-      };
-      channel.onclose = () => {
-        if(rtc === peer) {
-          rtcConnected = false;
-          status("WEBRTC LOST · WS BACKUP ACTIVE");
+    try {
+      peer = new RTCPeerConnection({
+        iceServers: safeStunServers(iceServers),
+        bundlePolicy: "max-bundle"
+      });
+      rtc = peer;
+      window.__ccIceServers = safeStunServers(iceServers);
+
+      const analog = peer.createDataChannel("cc-analog-v2", {
+        ordered: false,
+        maxRetransmits: 0,
+        protocol: "cloud-chrome-input-v2"
+      });
+      const discrete = peer.createDataChannel("cc-buttons-v2", {
+        ordered: true,
+        protocol: "cloud-chrome-buttons-v2"
+      });
+      analog.binaryType = "arraybuffer";
+      discrete.binaryType = "arraybuffer";
+      analog.bufferedAmountLowThreshold = 1024;
+      discrete.bufferedAmountLowThreshold = 2048;
+      analogChannel = analog;
+      buttonChannel = discrete;
+
+      const onChannelReady = () => {
+        if (ws !== socket || rtc !== peer) return;
+        p2pReady();
+        if (rtcConnected) {
+          rtcRetryDelay = 700;
+          diag("P2P DIRECT · 120HZ · ACK " + (ackRtt === null ? "--" : Math.round(ackRtt) + "MS"));
         }
       };
-      channel.onerror = () => {
-        if(rtc === peer) {
-          rtcConnected = false;
-          status("WEBRTC ERROR · WS BACKUP ACTIVE");
-        }
+      analog.onopen = onChannelReady;
+      discrete.onopen = onChannelReady;
+      analog.onbufferedamountlow = onChannelReady;
+      discrete.onbufferedamountlow = () => { onChannelReady(); flushButtonEvents(); };
+      analog.onmessage = event => {
+        if (!(event.data instanceof ArrayBuffer) || event.data.byteLength !== 9) return;
+        const view = new DataView(event.data);
+        if (view.getUint8(0) !== VERSION) return;
+        const sentAt = view.getUint32(5);
+        const now = Math.floor(performance.now()) >>> 0;
+        ackRtt = (now - sentAt + 4294967296) % 4294967296;
+        diag("P2P DIRECT · " + currentHz + "HZ · ACK " + Math.round(ackRtt) + "MS · " + candidatePath.toUpperCase());
       };
-      channel.onmessage = event => {
-        let message;
-        try { message = JSON.parse(event.data); } catch (_) { return; }
-        if(message.type === "gamepad-ack" && Number.isFinite(Number(message.client_ts))){
-          const ms = Math.max(0,Math.round(performance.now()-Number(message.client_ts)));
-          status("WEBRTC INPUT RTT · "+ms+" ms");
-        }
+      const channelError = () => {
+        if (rtc !== peer) return;
+        p2pConnected = false;
+        rtcConnected = false;
+        status("P2P CHANNEL LOST · RECONNECTING");
+        scheduleP2PRetry(socket);
       };
+      analog.onclose = channelError;
+      discrete.onclose = channelError;
+      analog.onerror = channelError;
+      discrete.onerror = channelError;
+
       peer.oniceconnectionstatechange = () => {
-        if(rtc !== peer) return;
+        if (rtc !== peer) return;
         const state = peer.iceConnectionState;
-        rtcConnected = state === "connected" || state === "completed";
-        if(state === "failed" || state === "closed"){
-          rtcConnected = false;
-          status("WEBRTC FAILED · WS BACKUP ACTIVE");
-        }else if(rtcConnected){
-          status("WEBRTC INPUT · LOW-LATENCY P2P");
-          if(dirty) flush();
-        }else if(state === "disconnected" || state === "checking"){
-          status("WEBRTC RECOVERING · WS BACKUP ACTIVE");
+        p2pConnected = state === "connected" || state === "completed";
+        p2pReady();
+        if (p2pConnected) {
+          status("DIRECT WEBRTC P2P · ACTIVE");
+        } else if (state === "failed") {
+          status("DIRECT P2P FAILED · CHECK NETWORK");
+          diag("TURN DISABLED · NO WS INPUT FALLBACK");
+          scheduleP2PRetry(socket);
+        } else if (state === "disconnected") {
+          status("DIRECT P2P INTERRUPTED · CHECKING");
+          scheduleP2PRetry(socket);
+        } else if (state === "checking" || state === "new") {
+          status("DIRECT P2P · CONNECTING");
         }
       };
+      peer.onconnectionstatechange = () => {
+        if (rtc !== peer) return;
+        if (peer.connectionState === "failed") scheduleP2PRetry(socket);
+      };
+
       const offer = await peer.createOffer();
       await peer.setLocalDescription(offer);
       const gathered = await waitForIceGathering(peer);
-      if(!gathered) throw new Error("ICE candidate gathering timed out");
-      if(ws !== socket || socket.readyState !== WebSocket.OPEN || rtc !== peer) return;
+      if (!gathered) throw new Error("STUN ICE gathering timed out");
+      if (ws !== socket || socket.readyState !== WebSocket.OPEN || rtc !== peer) return;
       const local = peer.localDescription;
-      if(!local || !local.sdp) throw new Error("Local SDP offer is unavailable");
-      socket.send(JSON.stringify({
-        type:"webrtc-signal",
-        signal:{type:local.type,sdp:local.sdp}
-      }));
-      status("WEBRTC NEGOTIATING · WS BACKUP ACTIVE");
-    }catch(error){
-      if(rtc === peer) closeRTC();
-      status("WEBRTC UNAVAILABLE · WS INPUT ACTIVE");
-      console.warn("WebRTC gamepad setup failed; using WebSocket fallback:",error);
+      if (!local?.sdp) throw new Error("Local SDP offer is unavailable");
+      sendSignal({type: "webrtc-signal", signal: {type: local.type, sdp: local.sdp}});
+      status("DIRECT P2P · NEGOTIATING");
+    } catch (error) {
+      if (rtc === peer) closeRTC();
+      status("DIRECT P2P FAILED · CHECK NETWORK");
+      diag("TURN DISABLED · NO WS INPUT FALLBACK");
+      console.warn("Direct WebRTC setup failed:", error);
+      scheduleP2PRetry(socket);
     }
   }
-  function markChanged(){ dirty = true; if(!raf) raf = requestAnimationFrame(flush); }
-  function flush(){
-    if (raf) { cancelAnimationFrame(raf); raf = 0; }
-    if(!linked || !dirty) return;
-    dirty = false;
-    const now = performance.now();
-    const seq = ++sequence;
-    const result = sendInput({type:"gamepad",axes:axes,buttons:buttons,seq,client_ts:now,ack:seq%12===0});
-    if (result === "deferred") dirty = true;
+
+  function encodeAnalogPacket() {
+    const buffer = new ArrayBuffer(19);
+    const view = new DataView(buffer);
+    const seq = (++sequence) >>> 0;
+    const sentAt = Math.floor(performance.now()) >>> 0;
+    view.setUint8(0, VERSION);
+    view.setUint32(1, seq);
+    view.setUint32(5, sentAt);
+    for (let i = 0; i < 4; i++) {
+      const axis = Math.max(-1, Math.min(1, Number(axes[i]) || 0));
+      view.setInt16(9 + i * 2, Math.round(axis * 32767));
+    }
+    view.setUint8(17, Math.round(Math.max(0, Math.min(1, buttons[6])) * 255));
+    view.setUint8(18, Math.round(Math.max(0, Math.min(1, buttons[7])) * 255));
+    return {buffer, seq};
   }
-  function setButtonValue(index,value){
-    const next = Math.max(0,Math.min(1,Number(value)||0));
-    if(Math.abs(buttons[index]-next)<0.004) return;
+
+  function sendAnalogSample() {
+    if (!linked || !rtcConnected || !analogChannel || analogChannel.readyState !== "open") return;
+    const now = performance.now();
+    if (analogChannel.bufferedAmount > ANALOG_BUFFER_LIMIT) {
+      analogSkipped++;
+      return; // unordered channel: discard stale sample; next 8.33ms sample is freshest
+    }
+    try {
+      const packet = encodeAnalogPacket();
+      analogChannel.send(packet.buffer);
+      analogSent++;
+    } catch (error) {
+      console.warn("Analog DataChannel send failed:", error);
+      status("P2P INPUT INTERRUPTED");
+      scheduleP2PRetry(ws);
+    }
+  }
+
+  function encodeButtonEvent(index, value) {
+    const buffer = new ArrayBuffer(7);
+    const view = new DataView(buffer);
+    view.setUint8(0, VERSION);
+    view.setUint32(1, (++buttonSequence) >>> 0);
+    view.setUint8(5, index);
+    view.setUint8(6, Math.round(Math.max(0, Math.min(1, value)) * 255));
+    return buffer;
+  }
+
+  function queueButtonEvent(index, value) {
+    if (pendingButtonEvents.length >= 256) {
+      // Hard bound memory during a stalled link. Reconcile from the current state
+      // rather than retaining an unbounded history of obsolete button edges.
+      pendingButtonEvents = [];
+      for (let button = 0; button < 17; button++) {
+        if (button !== 6 && button !== 7) {
+          pendingButtonEvents.push(encodeButtonEvent(button, buttons[button]));
+        }
+      }
+      return;
+    }
+    pendingButtonEvents.push(encodeButtonEvent(index, value));
+    flushButtonEvents();
+  }
+
+  function flushButtonEvents() {
+    if (!buttonChannel || buttonChannel.readyState !== "open") return;
+    while (pendingButtonEvents.length && buttonChannel.bufferedAmount <= BUTTON_BUFFER_LIMIT) {
+      const packet = pendingButtonEvents.shift();
+      try { buttonChannel.send(packet); }
+      catch (error) {
+        pendingButtonEvents.unshift(packet);
+        console.warn("Reliable button event send failed:", error);
+        scheduleP2PRetry(ws);
+        return;
+      }
+    }
+  }
+
+  function sendButtonEvent(index, value) {
+    if (!buttonChannel || buttonChannel.readyState !== "open") return;
+    queueButtonEvent(index, value);
+  }
+
+  function sendButtonSnapshot() {
+    if (!rtcConnected || !buttonChannel || buttonChannel.readyState !== "open") return;
+    for (let index = 0; index < 17; index++) {
+      if (index === 6 || index === 7) continue; // analog trigger pressure travels on the fast channel
+      pendingButtonEvents.push(encodeButtonEvent(index, buttons[index]));
+    }
+    flushButtonEvents();
+  }
+
+  function markButtonSnapshot() {
+    if (rtcConnected) sendButtonSnapshot();
+  }
+
+  function setButtonValue(index, value) {
+    const next = Math.max(0, Math.min(1, Number(value) || 0));
+    if (Math.abs(buttons[index] - next) < 0.004) return;
     const wasPressed = buttons[index] > 0.5;
     const isPressed = next > 0.5;
     buttons[index] = next;
-    if(!wasPressed && isPressed && navigator.vibrate) navigator.vibrate(8);
-    const el = document.querySelector('[data-button="'+index+'"]');
-    if(el) el.classList.toggle("down",isPressed);
-    markChanged();
-    // Discrete button edges are sent immediately; analog stick motion remains frame-coalesced.
-    flush();
+    if (!wasPressed && isPressed && navigator.vibrate) navigator.vibrate(8);
+    const el = document.querySelector('[data-button="' + index + '"]');
+    if (el) el.classList.toggle("down", isPressed);
+    if (index === 6 || index === 7) return; // LT/RT pressure is sampled as analog
+    sendButtonEvent(index, next);
   }
-  function setButton(index,on){ setButtonValue(index,on?1:0); }
-  function triggerPressure(event){
-    if(event.pointerType === "touch" && Number.isFinite(event.pressure) && event.pressure > 0){
-      return Math.max(0,Math.min(1,event.pressure));
+  function setButton(index, on) { setButtonValue(index, on ? 1 : 0); }
+
+  function triggerPressure(event) {
+    if (event.pointerType === "touch" && Number.isFinite(event.pressure) && event.pressure > 0) {
+      return Math.max(0, Math.min(1, event.pressure));
     }
     return 1;
   }
+
   document.querySelectorAll("[data-button]").forEach(el => {
-    if(el.closest("#dpad")) return;
+    if (el.closest("#dpad")) return;
     const index = Number(el.dataset.button);
     const pointers = new Map();
     const publish = () => {
-      if(index===6 || index===7) setButtonValue(index,Math.max(0,...pointers.values()));
-      else setButton(index,pointers.size>0);
+      if (index === 6 || index === 7) setButtonValue(index, Math.max(0, ...pointers.values()));
+      else setButton(index, pointers.size > 0);
     };
     const release = pointerId => {
-      if(!pointers.has(pointerId)) return;
+      if (!pointers.has(pointerId)) return;
       pointers.delete(pointerId);
       publish();
     };
-    el.addEventListener("pointerdown",e=>{
+    el.addEventListener("pointerdown", e => {
       e.preventDefault();
-      try{el.setPointerCapture(e.pointerId);}catch(_){}
-      pointers.set(e.pointerId,(index===6 || index===7)?triggerPressure(e):1);
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      pointers.set(e.pointerId, (index === 6 || index === 7) ? triggerPressure(e) : 1);
       publish();
     });
-    el.addEventListener("pointermove",e=>{
-      if(!pointers.has(e.pointerId) || (index!==6 && index!==7)) return;
-      pointers.set(e.pointerId,triggerPressure(e));
+    el.addEventListener("pointermove", e => {
+      if (!pointers.has(e.pointerId) || (index !== 6 && index !== 7)) return;
+      pointers.set(e.pointerId, triggerPressure(e));
       publish();
     });
-    el.addEventListener("pointerup",e=>{e.preventDefault();release(e.pointerId);});
-    el.addEventListener("pointercancel",e=>release(e.pointerId));
-    el.addEventListener("lostpointercapture",e=>release(e.pointerId));
-    el.addEventListener("contextmenu",e=>e.preventDefault());
+    el.addEventListener("pointerup", e => { e.preventDefault(); release(e.pointerId); });
+    el.addEventListener("pointercancel", e => release(e.pointerId));
+    el.addEventListener("lostpointercapture", e => release(e.pointerId));
+    el.addEventListener("contextmenu", e => e.preventDefault());
   });
 
-  // Track D-pad fingers independently so simultaneous directions can form diagonals.
   const refreshDpad = () => {
     const active = new Set(dpadPointers.values());
-    [12,13,14,15].forEach(index=>setButton(index,active.has(index)));
+    [12, 13, 14, 15].forEach(index => setButton(index, active.has(index)));
   };
-  document.querySelectorAll("#dpad .dpad-key").forEach(el=>{
-    el.addEventListener("pointerdown",e=>{
+  document.querySelectorAll("#dpad .dpad-key").forEach(el => {
+    el.addEventListener("pointerdown", e => {
       e.preventDefault();
-      try{el.setPointerCapture(e.pointerId);}catch(_){}
-      dpadPointers.set(e.pointerId,Number(el.dataset.button));
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      dpadPointers.set(e.pointerId, Number(el.dataset.button));
       refreshDpad();
     });
-    el.addEventListener("contextmenu",e=>e.preventDefault());
+    el.addEventListener("contextmenu", e => e.preventDefault());
   });
-  document.addEventListener("pointermove",e=>{
-    if(!dpadPointers.has(e.pointerId)) return;
-    const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest("#dpad .dpad-key");
-    dpadPointers.set(e.pointerId,hit?Number(hit.dataset.button):-1);
+  document.addEventListener("pointermove", e => {
+    if (!dpadPointers.has(e.pointerId)) return;
+    const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest("#dpad .dpad-key");
+    dpadPointers.set(e.pointerId, hit ? Number(hit.dataset.button) : -1);
     refreshDpad();
-  },{passive:true});
-  const clearDpad=e=>{
-    if(!dpadPointers.delete(e.pointerId)) return;
+  }, {passive: true});
+  const clearDpad = e => {
+    if (!dpadPointers.delete(e.pointerId)) return;
     refreshDpad();
   };
-  document.addEventListener("pointerup",clearDpad);
-  document.addEventListener("pointercancel",clearDpad);
-  document.querySelectorAll("#dpad .dpad-key").forEach(el=>{
-    el.addEventListener("lostpointercapture",clearDpad);
-  });
+  document.addEventListener("pointerup", clearDpad);
+  document.addEventListener("pointercancel", clearDpad);
+  document.querySelectorAll("#dpad .dpad-key").forEach(el => el.addEventListener("lostpointercapture", clearDpad));
 
-  function bindStick(el){
+  function bindStick(el) {
     const axis = Number(el.dataset.axis), knob = el.querySelector(".knob");
     let pointer = null;
-    function update(e){
-      const r = el.getBoundingClientRect();
-      const radius = Math.min(r.width,r.height) * .36;
-      let x = (e.clientX - (r.left+r.width/2))/radius;
-      let y = (e.clientY - (r.top+r.height/2))/radius;
-      if(window.innerWidth < window.innerHeight){const screenX=x;x=y;y=-screenX;}
-      const length = Math.hypot(x,y);
-      if(length <= 0.035){
-        x=0; y=0;
-      }else{
-        const scaled = Math.min(1,(Math.min(1,length)-0.035)/(1-0.035));
-        x = (x/length)*scaled;
-        y = (y/length)*scaled;
+    function update(e) {
+      const rect = el.getBoundingClientRect();
+      const radius = Math.min(rect.width, rect.height) * 0.36;
+      let x = (e.clientX - (rect.left + rect.width / 2)) / radius;
+      let y = (e.clientY - (rect.top + rect.height / 2)) / radius;
+      if (window.innerWidth < window.innerHeight) { const screenX = x; x = y; y = -screenX; }
+      const length = Math.hypot(x, y);
+      if (length <= tuning.deadzone) {
+        x = 0; y = 0;
+      } else {
+        const magnitude = Math.min(1, Math.max(0, (Math.min(1, length) - tuning.deadzone) / (1 - tuning.deadzone)));
+        const shaped = Math.pow(magnitude, tuning.curve);
+        x = (x / length) * shaped;
+        y = (y / length) * shaped;
       }
-      axes[axis]=x; axes[axis+1]=y;
-      knob.style.left=(50+x*36)+"%";
-      knob.style.top=(50+y*36)+"%";
-      markChanged();
+      axes[axis] = x;
+      axes[axis + 1] = y;
+      knob.style.left = (50 + x * 36) + "%";
+      knob.style.top = (50 + y * 36) + "%";
     }
-    function center(){
-      pointer=null; axes[axis]=0; axes[axis+1]=0;
-      knob.style.left="50%";knob.style.top="50%";
+    function center() {
+      pointer = null;
+      axes[axis] = 0;
+      axes[axis + 1] = 0;
+      knob.style.left = "50%";
+      knob.style.top = "50%";
     }
     stickResetters.push(center);
-    function reset(e){
-      if(pointer!==null && e.pointerId!==pointer) return;
-      center();markChanged();
+    function reset(e) {
+      if (pointer !== null && e.pointerId !== pointer) return;
+      center();
     }
-    el.addEventListener("pointerdown",e=>{
-      e.preventDefault();pointer=e.pointerId;el.setPointerCapture(pointer);update(e);
+    el.addEventListener("pointerdown", e => {
+      e.preventDefault();
+      pointer = e.pointerId;
+      try { el.setPointerCapture(pointer); } catch (_) {}
+      update(e);
     });
-    el.addEventListener("pointermove",e=>{if(pointer===e.pointerId){e.preventDefault();update(e);}});
-    el.addEventListener("pointerup",reset);
-    el.addEventListener("pointercancel",reset);
-    el.addEventListener("lostpointercapture",reset);
+    el.addEventListener("pointermove", e => {
+      if (pointer === e.pointerId) { e.preventDefault(); update(e); }
+    });
+    el.addEventListener("pointerup", reset);
+    el.addEventListener("pointercancel", reset);
+    el.addEventListener("lostpointercapture", reset);
   }
-  bindStick($("left-stick")); bindStick($("right-stick"));
+  bindStick($("left-stick"));
+  bindStick($("right-stick"));
 
-  function connect(pin, retry=false){
+  function connect(pin, retry = false) {
     closeRTC();
     savedPin = pin || savedPin;
-    if(!savedPin) return;
+    if (!savedPin) return;
     resetControls();
     manualDisconnect = false;
-    if(retryTimer){clearTimeout(retryTimer);retryTimer=0;}
-    if(ws && !retry){
-      const previous=ws;ws=null;
-      try{previous.close(1000,"Replaced by a new controller connection");}catch(_){}
+    if (retryTimer) { clearTimeout(retryTimer); retryTimer = 0; }
+    if (ws && !retry) {
+      const previous = ws;
+      ws = null;
+      try { previous.close(1000, "Replacing controller link"); } catch (_) {}
     }
-    linked=false;
-    $("pair-connect").disabled=true;$("pair-connect").textContent=retry?"RECONNECTING…":"CONNECTING…";
-    if(!retry) $("pair-error").textContent="";
-    const proto=location.protocol==="https:"?"wss:":"ws:";
-    const socket=new WebSocket(proto+"//"+location.host+"/controller/ws");
-    ws=socket;
-    socket.onopen=()=>{if(ws===socket)socket.send(JSON.stringify({pin:savedPin}));};
-    socket.onmessage=e=>{
-      if(ws!==socket)return;
-      let m;try{m=JSON.parse(e.data)}catch(_){return;}
-      if(m.type==="connected"){
-        linked=true;sequence=0;retryDelay=1000;$("pair-screen").classList.add("hide");$("controller-stage").classList.add("live");
-        status("PHONE GAMEPAD · CONNECTED");markChanged();
-        startWebRTC(socket,m.ice_servers);
-      }else if(m.type==="webrtc-signal" && m.signal && m.signal.type==="answer" && rtc){
+    linked = false;
+    $("pair-connect").disabled = true;
+    $("pair-connect").textContent = retry ? "RECONNECTING…" : "CONNECTING…";
+    if (!retry) $("pair-error").textContent = "";
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const socket = new WebSocket(proto + "//" + location.host + "/controller/ws");
+    ws = socket;
+    socket.onopen = () => { if (ws === socket) socket.send(JSON.stringify({pin: savedPin})); };
+    socket.onmessage = async event => {
+      if (ws !== socket) return;
+      let message;
+      try { message = JSON.parse(event.data); } catch (_) { return; }
+      if (message.type === "connected") {
+        linked = true;
+        sequence = 0;
+        buttonSequence = 0;
+        retryDelay = 1000;
+        $("pair-screen").classList.add("hide");
+        $("controller-stage").classList.add("live");
+        status("PIN VERIFIED · DIRECT P2P CONNECTING");
+        diag("ANALOG 120HZ · BUTTONS RELIABLE · NO TURN");
+        startWebRTC(socket, message.ice_servers);
+      } else if (message.type === "webrtc-signal" && message.signal?.type === "answer" && rtc) {
         const peer = rtc;
-        peer.setRemoteDescription({type:m.signal.type,sdp:m.signal.sdp}).then(()=>{
-          if(rtc===peer) status("WEBRTC ANSWER ACCEPTED · CONNECTING");
-        }).catch(error=>{
-          if(rtc===peer) status("WEBRTC FAILED · WS BACKUP ACTIVE");
-          console.warn("WebRTC answer rejected:",error);
-        });
-      }else if(m.type==="webrtc-status"){
-        if(m.state==="failed" || m.state==="unavailable" || m.state==="relay-unavailable"){
-          status("WEBRTC UNAVAILABLE · WS INPUT ACTIVE");
-        }else if(m.state==="connected"){
-          status("WEBRTC PEER CONNECTED");
+        try {
+          await peer.setRemoteDescription({type: message.signal.type, sdp: message.signal.sdp});
+          if (rtc === peer) status("P2P ANSWER ACCEPTED · OPENING CHANNELS");
+        } catch (error) {
+          if (rtc === peer) {
+            status("DIRECT P2P ANSWER FAILED");
+            scheduleP2PRetry(socket);
+          }
+          console.warn("WebRTC answer rejected:", error);
         }
-      }else if(m.type==="gamepad-ack" && Number.isFinite(Number(m.client_ts))){
-        const ms=Math.max(0,Math.round(performance.now()-Number(m.client_ts)));
-        status("INPUT RTT · "+ms+" ms");
-      }else if(m.type==="pong" && pingAt){
-        const ms=Math.max(0,Math.round(performance.now()-pingAt));status("RENDER RTT · "+ms+" ms");pingAt=0;
-      }else if(m.type==="error"){
-        $("pair-error").textContent=m.message||"Could not connect.";
-        $("pair-connect").disabled=false;$("pair-connect").textContent="TRY AGAIN";
-        manualDisconnect=true;
+      } else if (message.type === "webrtc-status") {
+        if (message.state === "failed" || message.state === "unavailable" || message.state === "relay-unavailable") {
+          status("DIRECT P2P FAILED · CHECK NETWORK");
+          diag("TURN DISABLED · NO WS INPUT FALLBACK");
+          scheduleP2PRetry(socket);
+        } else if (message.state === "connected") {
+          p2pConnected = true;
+          p2pReady();
+        }
+      } else if (message.type === "pong") {
+        // Signalling keepalive only; gamepad input never travels on this socket.
+      } else if (message.type === "error") {
+        $("pair-error").textContent = message.message || "Could not connect.";
+        $("pair-connect").disabled = false;
+        $("pair-connect").textContent = "TRY AGAIN";
+        manualDisconnect = true;
       }
     };
-    socket.onerror=()=>{if(ws===socket)status("NETWORK INTERRUPTED · RETRYING");};
-    socket.onclose=()=>{
-      if(ws!==socket)return;
-      ws=null;
-      linked=false;closeRTC();resetControls();
-      if(manualDisconnect){
-        $("controller-stage").classList.remove("live");$("pair-screen").classList.remove("hide");
-        $("pair-connect").disabled=false;$("pair-connect").textContent="CONNECT PHONE";
-        $("pair-error").textContent="Disconnected. Enter the TV PIN to connect again.";
+    socket.onerror = () => { if (ws === socket) status("SIGNALLING INTERRUPTED · RETRYING"); };
+    socket.onclose = () => {
+      if (ws !== socket) return;
+      ws = null;
+      linked = false;
+      if (rtcRetryTimer) { clearTimeout(rtcRetryTimer); rtcRetryTimer = 0; }
+      closeRTC();
+      resetControls();
+      if (manualDisconnect) {
+        $("controller-stage").classList.remove("live");
+        $("pair-screen").classList.remove("hide");
+        $("pair-connect").disabled = false;
+        $("pair-connect").textContent = "CONNECT PHONE";
+        $("pair-error").textContent = "Disconnected. Enter the TV PIN to connect again.";
         return;
       }
-      $("controller-stage").classList.add("live");$("pair-screen").classList.add("hide");
-      status("CONNECTION LOST · RECONNECTING");
-      const wait=retryDelay;retryDelay=Math.min(retryDelay*2,8000);
-      retryTimer=setTimeout(()=>connect(savedPin,true),wait);
+      $("controller-stage").classList.add("live");
+      $("pair-screen").classList.add("hide");
+      status("SIGNALLING LOST · RECONNECTING");
+      const wait = retryDelay;
+      retryDelay = Math.min(retryDelay * 2, 8000);
+      retryTimer = setTimeout(() => connect(savedPin, true), wait);
     };
   }
-  $("pair-card").addEventListener("submit",e=>{
+
+  $("pair-card").addEventListener("submit", e => {
     e.preventDefault();
-    const pin=$("pin").value.replace(/\D/g,"").slice(0,6);
-    if(pin.length!==6){$("pair-error").textContent="Enter all six digits.";return;}
-    savedPin=pin;retryDelay=1000;manualDisconnect=false;
-    document.documentElement.requestFullscreen?.().catch(()=>{});
-    screen.orientation?.lock?.("landscape").catch(()=>{});
+    const pin = $("pin").value.replace(/\D/g, "").slice(0, 6);
+    if (pin.length !== 6) { $("pair-error").textContent = "Enter all six digits."; return; }
+    savedPin = pin;
+    retryDelay = 1000;
+    manualDisconnect = false;
+    document.documentElement.requestFullscreen?.().catch(() => {});
+    screen.orientation?.lock?.("landscape").catch(() => {});
     connect(pin);
   });
-  $("pin").addEventListener("input",()=>{$("pin").value=$("pin").value.replace(/\D/g,"").slice(0,6);});
-  $("disconnect").addEventListener("click",()=>{manualDisconnect=true;if(retryTimer){clearTimeout(retryTimer);retryTimer=0;}send({type:"disconnect"});if(ws)ws.close();});
-  // Periodic full-state snapshots recover cleanly after a lost touch event or late browser startup.
-  setInterval(()=>{
-    if(!linked) return;
-    if(!dirty) dirty = true;
-    const channelReady = rtcConnected && rtcChannel && rtcChannel.readyState === "open";
-    if(!channelReady || rtcChannel.bufferedAmount <= RTC_BUFFER_LIMIT){
-      if(!raf) raf = requestAnimationFrame(flush);
+  $("pin").addEventListener("input", () => { $("pin").value = $("pin").value.replace(/\D/g, "").slice(0, 6); });
+  $("disconnect").addEventListener("click", () => {
+    manualDisconnect = true;
+    linked = false;
+    if (retryTimer) { clearTimeout(retryTimer); retryTimer = 0; }
+    if (rtcRetryTimer) { clearTimeout(rtcRetryTimer); rtcRetryTimer = 0; }
+    sendSignal({type: "disconnect"});
+    closeRTC();
+    if (ws) ws.close();
+  });
+
+  // Dedicated 120 Hz best-effort analog sampler. Actual rate is measured, not assumed.
+  setInterval(() => {
+    sendAnalogSample();
+    const now = performance.now();
+    if (now - lastRateAt >= 1000) {
+      currentHz = Math.round(analogSent * 1000 / (now - lastRateAt));
+      diag((rtcConnected ? "P2P DIRECT" : "P2P WAITING") + " · " + currentHz + "HZ · ACK " +
+        (ackRtt === null ? "--" : Math.round(ackRtt) + "MS") + " · SKIP " + analogSkipped);
+      analogSent = 0;
+      analogSkipped = 0;
+      lastRateAt = now;
     }
-  },250);
-  setInterval(()=>{
-    if(linked && ws && ws.readyState===WebSocket.OPEN){
-      pingAt=performance.now();send({type:"ping",sent_at:pingAt});
+  }, ANALOG_INTERVAL);
+
+  setInterval(() => {
+    if (linked && ws && ws.readyState === WebSocket.OPEN) {
+      // Keep the Render signalling/authentication socket alive. No controller packets here.
+      sendSignal({type: "ping", sent_at: performance.now()});
     }
-  },10000);
-  window.addEventListener("pagehide",()=>{if(linked)send({type:"disconnect"});closeRTC();});
+  }, 10000);
+
+  setInterval(async () => {
+    const peer = rtc;
+    if (!rtcConnected || !peer) return;
+    try {
+      const report = await peer.getStats();
+      for (const item of report.values()) {
+        if (item.type === "candidate-pair" && item.state === "succeeded" && (item.selected || item.nominated)) {
+          selectedPairRtt = Number.isFinite(item.currentRoundTripTime) ? item.currentRoundTripTime * 1000 : selectedPairRtt;
+          const local = report.get(item.localCandidateId);
+          if (local?.candidateType) candidatePath = local.candidateType;
+          break;
+        }
+      }
+      if (rtc === peer && selectedPairRtt !== null && ackRtt === null) {
+        diag("P2P DIRECT · " + currentHz + "HZ · ICE " + Math.round(selectedPairRtt) + "MS · " + candidatePath.toUpperCase());
+      }
+    } catch (_) {}
+  }, 2000);
+
+  window.addEventListener("pagehide", () => {
+    if (linked) sendSignal({type: "disconnect"});
+    closeRTC();
+  });
 })();
 </script>
 </body>

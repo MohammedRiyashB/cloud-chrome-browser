@@ -32,29 +32,11 @@ AGENT_STALE_SECONDS = max(15, int(os.getenv("AGENT_STALE_SECONDS", "30")))
 MSE_FRAME_QUEUE_SIZE = 24
 
 def public_ice_servers():
-    """Return public ICE server settings; TURN is optional and secret-backed."""
-    servers = [
+    """Return STUN-only ICE settings. TURN relay transport is intentionally disabled."""
+    return [
         {"urls": "stun:stun.l.google.com:19302"},
         {"urls": "stun:stun.cloudflare.com:3478"},
     ]
-    raw_urls = os.getenv("TURN_URLS", os.getenv("TURN_URL", "")).strip()
-    username = os.getenv("TURN_USERNAME", "").strip()
-    credential = os.getenv("TURN_CREDENTIAL", "").strip()
-    turn_urls = [
-        item.strip() for item in raw_urls.replace(";", ",").split(",")
-        if item.strip() and item.strip().lower().startswith(("turn:", "turns:"))
-    ]
-    if turn_urls and username and credential:
-        servers.append({
-            "urls": turn_urls,
-            "username": username,
-            "credential": credential,
-        })
-    return servers
-
-
-def turn_is_configured():
-    return any(item.get("urls") and isinstance(item["urls"], list) for item in public_ice_servers()[2:])
 
 pin_attempts = {}
 browser_login_attempts = {}
@@ -167,7 +149,8 @@ async def health():
         "viewer_connected": viewer is not None,
         "controller_connected": controller is not None,
         "pairing_active": bool(pair_pin and time.time() < pair_expires),
-        "turn_configured": turn_is_configured()
+        "turn_enabled": False,
+        "controller_transport": "webrtc-p2p-only"
     })
 
 @app.get("/")
@@ -614,8 +597,8 @@ async def controller_socket(ws: WebSocket):
             except Exception:
                 pass
 
-        await ws.send_json({"type": "connected", "message": "Phone controller connected",
-            "ice_servers": public_ice_servers()})
+        await ws.send_json({"type": "connected", "message": "Phone controller paired; direct WebRTC P2P required",
+            "ice_servers": public_ice_servers(), "input_transport": "webrtc-p2p-only", "turn_enabled": False})
         await send_viewer({"type": "controller-status", "connected": True})
         await send_agent({
             "type": "command", "command": "gamepad", "connected": True,
@@ -649,24 +632,13 @@ async def controller_socket(ws: WebSocket):
                             "state": "relay-unavailable",
                         })
             elif message.get("type") == "gamepad":
-                if controller is not ws:
-                    break
-                axes = clean_axis_values(message.get("axes"))
-                buttons = clean_button_values(message.get("buttons"))
-                packet = {
-                    "type": "command", "command": "gamepad", "connected": True,
-                    "axes": axes, "buttons": buttons
-                }
-                if message.get("ack") is True:
-                    try:
-                        packet["ack"] = True
-                        packet["seq"] = int(message.get("seq", 0))
-                        packet["client_ts"] = float(message.get("client_ts", 0))
-                    except (TypeError, ValueError, OverflowError):
-                        packet.pop("ack", None)
-                        packet.pop("seq", None)
-                        packet.pop("client_ts", None)
-                await send_agent(packet)
+                # Phone input is never relayed over this WebSocket. The only supported
+                # controller payload path is the direct v2 WebRTC DataChannel pair.
+                await ws.send_json({
+                    "type": "webrtc-status",
+                    "state": "rejected",
+                    "message": "Phone input requires direct WebRTC P2P; WebSocket input fallback is disabled.",
+                })
             elif message.get("type") == "disconnect":
                 break
     except (WebSocketDisconnect, asyncio.TimeoutError):
@@ -680,9 +652,8 @@ async def controller_socket(ws: WebSocket):
                 controller = None
                 was_owner = True
         if authenticated and was_owner:
-            # Release every input before closing the WebRTC data channel.
-            # The zero-state packet must reach the browser/native backend even
-            # when the peer connection is being torn down at the same time.
+            # Release the virtual browser Gamepad API state before closing the P2P channels.
+            # This is a control-plane reset, not a gamepad-input fallback.
             await send_agent({
                 "type": "command", "command": "gamepad", "connected": False,
                 "axes": [0, 0, 0, 0], "buttons": [0] * 17
