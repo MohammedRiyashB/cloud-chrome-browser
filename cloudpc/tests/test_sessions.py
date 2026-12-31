@@ -1,18 +1,40 @@
 import unittest
 from cloudpc.security.sessions import SessionRegistry
+
+
 class SessionTests(unittest.TestCase):
- def test_separate_role_tokens(self):
-  r=SessionRegistry();s,t=r.create()
-  self.assertTrue(r.authenticate(s,"host",t["host"]))
-  self.assertFalse(r.authenticate(s,"tv",t["host"]))
-  self.assertTrue(r.authenticate(s,"tv",t["tv"]))
- def test_expired_session_removed(self):
-  r=SessionRegistry();s,_=r.create();s.expires_at=0
-  self.assertIsNone(r.get(s.session_id));self.assertNotIn(s.session_id,r.sessions)
- def test_session_limit(self):
-  r=SessionRegistry()
-  for _ in range(r.MAX_SESSIONS):r.create()
-  with self.assertRaises(RuntimeError):r.create()
-  next(iter(r.sessions.values())).expires_at=0
-  r.create();self.assertEqual(len(r.sessions),r.MAX_SESSIONS)
-if __name__=="__main__":unittest.main()
+    def test_separate_role_tokens_and_phone_pin_exchange(self):
+        registry = SessionRegistry()
+        state, tokens, pin = registry.create()
+        self.assertEqual(set(tokens), {"host", "tv"})
+        self.assertTrue(registry.authenticate(state, "host", tokens["host"]))
+        self.assertFalse(registry.authenticate(state, "tv", tokens["host"]))
+        self.assertTrue(registry.authenticate(state, "tv", tokens["tv"]))
+        self.assertEqual(len(pin), 6)
+        self.assertTrue(pin.isdigit())
+        self.assertTrue(registry.authenticate_phone_pin(state, pin))
+        self.assertFalse(registry.authenticate_phone_pin(state, "12345"))
+        phone_token = registry.issue_phone_token(state)
+        self.assertTrue(registry.authenticate(state, "phone", phone_token))
+        self.assertFalse(registry.authenticate(state, "phone", "wrong"))
+
+    def test_expired_session_removed(self):
+        registry = SessionRegistry()
+        state, _, _ = registry.create()
+        state.expires_at = 0
+        self.assertIsNone(registry.get(state.session_id))
+        self.assertNotIn(state.session_id, registry.sessions)
+
+    def test_session_limit(self):
+        registry = SessionRegistry()
+        for _ in range(registry.MAX_SESSIONS):
+            registry.create()
+        with self.assertRaises(RuntimeError):
+            registry.create()
+        next(iter(registry.sessions.values())).expires_at = 0
+        registry.create()
+        self.assertEqual(len(registry.sessions), registry.MAX_SESSIONS)
+
+
+if __name__ == "__main__":
+    unittest.main()

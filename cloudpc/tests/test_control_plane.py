@@ -1,11 +1,26 @@
 import unittest
 from cloudpc.control_plane import app,health,status
+
+
 class ControlPlaneTests(unittest.TestCase):
- def test_health_is_signaling_only(self):
-  r=health();self.assertTrue(r["ok"]);self.assertFalse(r["video_relay"])
- def test_status_does_not_claim_live_vm(self):
-  r=status();self.assertIn("not-live-reported",r["vm_boot"]);self.assertIn("implemented-not-live",r["desktop_stream"])
- def test_routes(self):
-  paths={x.path for x in app.routes}
-  self.assertTrue({"/healthz","/api/status","/api/sessions","/api/ice","/ws/{session_id}/{role}","/tv","/phone"}.issubset(paths))
-if __name__=="__main__":unittest.main()
+    def test_health_is_signaling_only(self):
+        result=health()
+        self.assertTrue(result["ok"])
+        self.assertFalse(result["video_relay"])
+
+    def test_status_does_not_claim_live_vm(self):
+        result=status()
+        self.assertIn("not-live-reported",result["vm_boot"])
+        self.assertIn("implemented-not-live",result["desktop_stream"])
+
+    def test_routes(self):
+        paths={route.path for route in app.routes}
+        self.assertTrue({
+            "/healthz","/api/status","/api/sessions","/api/ice",
+            "/api/sessions/{session_id}/phone-auth","/ws/{session_id}/{role}",
+            "/tv","/phone"
+        }.issubset(paths))
+
+
+if __name__=="__main__":
+    unittest.main()
