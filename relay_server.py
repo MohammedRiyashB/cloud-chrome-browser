@@ -29,9 +29,9 @@ agent_runtime = {
     "last_error": None,
 }
 AGENT_STALE_SECONDS = max(15, int(os.getenv("AGENT_STALE_SECONDS", "30")))
-# Keep the MSE queue deliberately short: stale video is worse than a clean reconnect.
-# 24 x 16 KiB chunks ~= 384 KiB, limiting avoidable TV-side backlog.
-MSE_FRAME_QUEUE_SIZE = 24
+# Bound the MSE queue, but absorb short TV/Wi-Fi/Cloudflare delivery stalls.
+# 48 x 16 KiB chunks ~= 768 KiB; sustained backpressure is still detected.
+MSE_FRAME_QUEUE_SIZE = 48
 
 def public_ice_servers():
     """Return public ICE server settings; TURN is optional and secret-backed."""
@@ -542,8 +542,8 @@ async def client_socket(ws: WebSocket):
                     await send_client(ws, {"type": "error", "message": "Only the H.264/MSE stream is supported."})
             elif message.get("type") == "close":
                 break
-    except WebSocketDisconnect:
-        pass
+    except WebSocketDisconnect as exc:
+        print("[viewer] TV WebSocket disconnected; code:", exc.code, flush=True)
     except Exception as exc:
         print("[viewer]", repr(exc)[:200], flush=True)
     finally:
