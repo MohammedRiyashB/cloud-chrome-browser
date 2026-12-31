@@ -106,8 +106,6 @@ let ws=null,pc=null,reliable=null,pointer=null;
 let session="",token="",pin="",peerId="",retryTimer=null,retryDelay=1000;
 let closing=false,connected=false,controllerConnected=false,hostOnline=false,connectionStateKnown=false;
 let pendingPointer=null,raf=0,hostMetrics={};
-let clientStats={fps:0,mbps:0,rtt:0,loss:0,jitter:0};
-let last={bytes:0,frames:0,time:0};
 const phoneUrl=location.origin+"/controller";
 $("controller-url").href=phoneUrl;$("controller-url").textContent=phoneUrl;
 $("phone-help-url").textContent=phoneUrl;
