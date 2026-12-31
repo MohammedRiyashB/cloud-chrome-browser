@@ -367,8 +367,7 @@ def chromium_gpu_args(probe: dict) -> list[str]:
         )
     return [
         "--enable-gpu",
-        "--use-gl=egl",
-        "--use-angle=gl",
+        "--use-gl=angle",
         "--ignore-gpu-blocklist",
         "--enable-webgl",
         "--enable-gpu-rasterization",

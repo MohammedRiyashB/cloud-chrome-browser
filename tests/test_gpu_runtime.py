@@ -14,8 +14,8 @@ from gpu_runtime import (
 class GpuRuntimeTests(unittest.TestCase):
     def test_nvidia_egl_uses_hardware_flags_without_swiftshader(self):
         args = chromium_gpu_args({"available": True})
-        self.assertIn("--use-gl=egl", args)
-        self.assertIn("--use-angle=gl", args)
+        self.assertIn("--use-gl=angle", args)
+        self.assertNotIn("--use-angle=gl", args)
         self.assertIn("--enable-gpu", args)
         self.assertIn("--disable-vulkan", args)
         self.assertIn("--disable-software-rasterizer", args)
