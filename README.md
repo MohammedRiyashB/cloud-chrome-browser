@@ -225,7 +225,7 @@ Use a fresh Google Colab or Kaggle notebook. Select a GPU accelerator when one i
 Clone the release source:
 
 ```bash
-git clone --branch v2027.1.11 --depth 1 https://github.com/MohammedRiyashB/cloud-chrome-browser.git
+git clone --branch main --depth 1 https://github.com/MohammedRiyashB/cloud-chrome-browser.git
 cd cloud-chrome-browser
 ```
 
@@ -248,6 +248,8 @@ from getpass import getpass
 
 os.environ["RENDER_URL"] = "https://cloud-chrome-browser.onrender.com"
 os.environ["RELAY_SECRET"] = getpass("Render RELAY_SECRET: ")
+os.environ["FORCE_NVIDIA_EGL"] = "1"
+os.environ["ENABLE_HARDWARE_GPU"] = "1"
 
 subprocess.run(
     [sys.executable, "-u", "kaggle_agent.py"],
@@ -331,13 +333,14 @@ docker run --rm -p 10000:10000 \
 | `RELAY_SECRET` | Render + notebook | Authenticates the agent connection |
 | `RENDER_URL` | Notebook agent | Base URL of the Render relay |
 | `CAPTURE_MODE` | Notebook browser | `page` by default; `display` enables full X11 capture |
-| `ENABLE_HARDWARE_GPU` | Notebook browser | Opts into Chromium hardware rendering only when a usable DRM render node exists |
+| `FORCE_NVIDIA_EGL` | Notebook browser | Defaults to `1`; selects NVIDIA EGL for Chromium when `/dev/nvidia0` and the NVIDIA EGL vendor JSON are available, even without `/dev/dri/renderD128` |
+| `ENABLE_HARDWARE_GPU` | Notebook browser | Legacy/DRM opt-in; NVIDIA EGL detection is preferred on Colab T4 |
 | `ENABLE_AUDIO` | Notebook browser | Enables optional PulseAudio capture when available |
 | `BROWSER_WIDTH` / `BROWSER_HEIGHT` | Notebook browser | Capture viewport dimensions |
 | `STREAM_FPS` | Notebook browser | Capture target used by configured profiles |
 | `STREAM_JPEG_QUALITY` | Notebook browser | JPEG fallback image quality |
 
-Do not enable Chromium hardware rendering merely because `nvidia-smi` sees a GPU. The code requires a usable `/dev/dri/renderD128` node and explicit `ENABLE_HARDWARE_GPU=1`. NVENC encoding and Chromium rendering are separate GPU capabilities.
+On Colab T4, the agent now prefers NVIDIA EGL when `/dev/nvidia0` and `/usr/share/glvnd/egl_vendor.d/10_nvidia.json` are present; it no longer requires `/dev/dri/renderD128`. Startup logs identify the selected Chromium renderer, and the subsequent WebGL/GL diagnostics must report NVIDIA rather than SwiftShader to confirm hardware rendering. NVENC encoding and Chromium rendering are separate GPU capabilities.
 
 ## 🔍 Health checks and troubleshooting
 
