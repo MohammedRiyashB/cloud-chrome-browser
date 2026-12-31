@@ -132,7 +132,35 @@ async def stream_session(ws, profile_name, video_mode, audio_mode):
 
 
 async def run_session(ws):
-    await send_json(ws,{"type":"agent-ready"})
+    # Prepare the notebook-side runtime immediately after relay authentication.
+    # This makes /healthz represent a usable Colab browser, not just an open socket.
+    print("[agent] preparing Chromium, NVIDIA NVENC, audio and gamepad runtime...", flush=True)
+    if not await nvenc_available():
+        message = "NVIDIA H.264 NVENC preflight failed; select a Colab GPU runtime and restart this cell."
+        await send_json(ws, {"type": "agent-error", "message": message})
+        raise RuntimeError(message)
+
+    await session.start()
+    if not session.started:
+        message = "Colab browser session did not reach the started state."
+        await send_json(ws, {"type": "agent-error", "message": message})
+        raise RuntimeError(message)
+
+    gamepad_backend = "native-uinput" if session.native_gamepad is not None else "browser-gamepad"
+    readiness = {
+        "type": "agent-ready",
+        "browser_started": bool(session.started),
+        "audio_ready": bool(session.audio_enabled),
+        "nvenc_ready": True,
+        "gamepad_backend": gamepad_backend,
+    }
+    await send_json(ws, readiness)
+    print(
+        "[agent] runtime ready: browser=" + str(session.started)
+        + "; audio=" + str(session.audio_enabled)
+        + "; NVENC=True; gamepad=" + gamepad_backend,
+        flush=True,
+    )
     started = False
     stream_task = None
     profile_name = "720p60"
