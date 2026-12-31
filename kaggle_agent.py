@@ -1,5 +1,4 @@
 import asyncio
-import base64
 import json
 import os
 import time
@@ -33,36 +32,6 @@ async def send_json(ws, payload):
     await send_packet(ws, json.dumps(payload, separators=(",", ":")))
 
 
-async def jpeg_stream(ws):
-    last_error = 0.0
-    while True:
-        try:
-            if session.stream_cdp is not None:
-                encoded = await asyncio.wait_for(session.next_screencast_frame(), timeout=2.0)
-                if encoded:
-                    await send_packet(ws, base64.b64decode(encoded))
-            else:
-                page = session.page
-                if page and not page.is_closed():
-                    await send_packet(ws, await page.screenshot(type="jpeg", quality=server.QUALITY, timeout=5000))
-                await asyncio.sleep(1.0 / max(2, min(60, server.FPS)))
-        except asyncio.TimeoutError:
-            page = session.page
-            if page and not page.is_closed():
-                try:
-                    await send_packet(ws, await page.screenshot(type="jpeg", quality=server.QUALITY, timeout=5000))
-                except Exception:
-                    pass
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            now = time.monotonic()
-            if now - last_error > 5:
-                last_error = now
-                print("[jpeg] stream warning:", str(exc)[:180], flush=True)
-            await asyncio.sleep(0.05)
-
-
 async def h264_stream(ws, profile, audio_requested):
     audio_enabled = bool(audio_requested and session.audio_enabled)
     encoder = await NvencEncoder.start(
@@ -70,47 +39,20 @@ async def h264_stream(ws, profile, audio_requested):
         fps=profile["fps"], audio_enabled=audio_enabled,
         display=session.display_name,
     )
-    if encoder.capture_mode == "mjpeg":
-        await session.start_screencast()
+    if encoder.capture_mode != "x11grab":
+        await encoder.close()
+        raise RuntimeError("Direct X11 capture is required; no JPEG capture path is permitted.")
     await send_json(ws, {
         "type":"stream-config", "mode":"mse", "mime":encoder.mime,
-        "encoder":"NVIDIA T4 H.264 NVENC", "capture":encoder.capture_mode,
+        "encoder":"NVIDIA H.264 NVENC", "capture":"x11grab",
         "audio":encoder.audio_enabled, "bitrate":encoder.bitrate,
         "profile":profile["profile"]
     })
-
-    async def feed_frames():
-        while True:
-            try:
-                encoded = await asyncio.wait_for(session.next_screencast_frame(), timeout=2.0)
-                if encoded:
-                    await encoder.write_jpeg(base64.b64decode(encoded))
-            except asyncio.TimeoutError:
-                page = session.page
-                if page and not page.is_closed():
-                    frame = await page.screenshot(type="jpeg", quality=server.QUALITY, timeout=5000)
-                    await encoder.write_jpeg(frame)
-
-    async def send_encoded():
+    try:
         async for chunk in encoder.read_chunks():
             await send_packet(ws, chunk)
-        raise RuntimeError("FFmpeg NVENC output ended unexpectedly")
-
-    tasks = [asyncio.create_task(send_encoded(),name="nvenc-mp4-output")]
-    if encoder.capture_mode == "mjpeg":
-        tasks.append(asyncio.create_task(feed_frames(),name="nvenc-frame-input"))
-    try:
-        done, pending = await asyncio.wait(tasks,return_when=asyncio.FIRST_COMPLETED)
-        for task in done:
-            error = task.exception()
-            if error:
-                raise error
-        raise RuntimeError("NVENC stream task stopped unexpectedly")
+        raise RuntimeError("FFmpeg H.264 output ended unexpectedly")
     finally:
-        for task in tasks:
-            if not task.done():
-                task.cancel()
-        await asyncio.gather(*tasks,return_exceptions=True)
         await encoder.close()
 
 
