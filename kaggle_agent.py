@@ -305,7 +305,7 @@ async def run_session(ws):
                 "signal": {"type": local.type, "sdp": local.sdp},
             })
             await send_json(ws, {"type": "webrtc-status", "state": "answer-sent"})
-            print("[webrtc] SDP answer sent to Render signalling relay", flush=True)
+            print("[webrtc] SDP answer sent through the local Colab relay", flush=True)
         except Exception as exc:
             print("[webrtc] offer negotiation failed:", repr(exc)[:220], flush=True)
             await send_json(ws, {
@@ -429,7 +429,7 @@ async def run_session(ws):
             except Exception:
                 pass
         peer_connections.clear()
-        # A transient Render/WebSocket restart must not destroy the live
+        # A transient local relay/WebSocket restart must not destroy the live
         # Chromium/GeForce NOW session. Explicit "stop" still closes it.
         # The next authenticated relay session can resume streaming immediately.
 
