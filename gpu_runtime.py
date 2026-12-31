@@ -173,7 +173,11 @@ def probe_nvidia_egl(environ: dict | None = None) -> dict:
     if not vendor_file:
         reasons.append("no usable NVIDIA GLVND EGL vendor manifest could be found or generated")
 
-    available = bool(gpu_device and control_device and library and vendor_file)
+    device_accessible = all(
+        details["present"] and details["readable"] and details["writable"]
+        for details in device_nodes.values()
+    )
+    available = bool(device_accessible and library and vendor_file)
     return {
         "available": available,
         "nvidia_device_present": gpu_device,
