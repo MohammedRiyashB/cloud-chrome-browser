@@ -106,7 +106,8 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn('frame_queue.put_nowait(message["bytes"])', source)
         self.assertIn("TV stream could not keep up; reconnect", source)
         self.assertIn("mse_fallback_requested", source)
-        self.assertIn("requesting in-place 720p30 JPEG fallback", source)
+        self.assertIn("JPEG fallback disabled", source)
+        self.assertNotIn("requesting in-place 720p30 JPEG fallback", source)
         self.assertNotIn('await frame_queue.put(message["bytes"])', source)
 
     def test_mse_backpressure_falls_back_to_tv_safe_jpeg_profile(self):
@@ -120,14 +121,15 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn('Auto · Network adaptive (recommended)', login)
         self.assertIn("function monitorNetworkQuality()", login)
         self.assertIn("syncMseToLiveEdge()", login)
-        self.assertIn("event.code === 1013 && !forceJpeg", login)
+        self.assertIn("event.code === 1013", login)
+        self.assertNotIn("Switching to JPEG compatibility mode", login)
         self.assertIn('$("profile").value = "720p30";', login)
         self.assertIn('type:"stream-mode"', login)
         self.assertIn("fallbackPending", login)
         self.assertNotIn('ws.close(1013, "MSE playback fallback")', login)
         self.assertIn('message.get("type") == "stream-mode"', relay)
         self.assertIn('elif kind == "stream-mode" and started:', agent)
-        self.assertIn("without restarting Chromium", agent)
+        self.assertIn("H.264-only mode enforced", agent)
         self.assertIn('"720p30":   (1280, 720, 30, 55)', server)
         self.assertIn('"720p30", "720p60"', relay)
 
@@ -296,7 +298,8 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn('video_mode = msg.get("videoMode","mse")', agent)
         self.assertIn('stream_mode = "mse"', relay)
         self.assertIn('video_mode = "jpeg" if auth.get("videoMode") == "jpeg" else "mse"', relay)
-        self.assertIn('videoMode:canMse && !forceJpeg ? "mse" : "jpeg"', login)
+        self.assertIn('videoMode:"mse"', login)
+        self.assertNotIn('videoMode:"jpeg"', login)
 
 if __name__ == "__main__":
     unittest.main()
