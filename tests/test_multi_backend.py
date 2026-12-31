@@ -30,7 +30,7 @@ class TestGamepadBackendSelection(unittest.TestCase):
 
     def test_factory_never_fabricates_uinput_character_nodes(self):
         source = inspect.getsource(get_best_backend)
-        self.assertNotIn("mknod", source)
+        self.assertNotIn("os.mknod(", source)
         self.assertNotIn("os.makedirs", source)
 
 

@@ -247,7 +247,7 @@ class BrowserSession:
             applied = sum(result is True for result in results)
             if applied and not self.gamepad_bridge_logged:
                 print(
-                    "[gamepad] browser Gamepad API shim active in 
+                    "[gamepad] browser Gamepad API shim active in "
                     + str(applied) + "/" + str(len(frames))
                     + " frame(s); standard mapping, 4 axes, 17 buttons",
                     flush=True,
