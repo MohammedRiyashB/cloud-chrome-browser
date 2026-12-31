@@ -327,7 +327,7 @@ async def run_session(ws):
                 stream_task.add_done_callback(stream_finished)
             elif kind == "quality" and started:
                 requested = str(msg.get("profile","")).lower()
-                if requested in ("720p30","720p60","1080p60") and requested != profile_name:
+                if requested in ("720p30","720p60","1080p30","1080p60") and requested != profile_name:
                     previous_task = stream_task
                     stream_task = None
                     if previous_task is not None:
