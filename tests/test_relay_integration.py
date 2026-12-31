@@ -24,30 +24,21 @@ class RelayWebSocketIntegrationTests(unittest.TestCase):
         self.assertEqual(len(buttons), 17)
         self.assertEqual(len(axes), 4)
 
-    def test_turn_servers_are_published_only_with_complete_credentials(self):
+    def test_ice_servers_are_stun_only_even_when_turn_env_is_present(self):
         with patch.dict(os.environ, {
             "TURN_URLS": "turn:turn.example.test:3478?transport=udp,turns:turn.example.test:5349",
+            "TURN_URL": "turn:turn.example.test:3478",
             "TURN_USERNAME": "ephemeral-user",
             "TURN_CREDENTIAL": "ephemeral-secret",
         }, clear=False):
             servers = relay_server.public_ice_servers()
-            self.assertEqual(len(servers), 3)
-            self.assertEqual(servers[2]["urls"], [
-                "turn:turn.example.test:3478?transport=udp",
-                "turns:turn.example.test:5349",
-            ])
-            self.assertEqual(servers[2]["username"], "ephemeral-user")
-            self.assertEqual(servers[2]["credential"], "ephemeral-secret")
-            self.assertTrue(relay_server.turn_is_configured())
+            self.assertEqual(len(servers), 2)
+            self.assertTrue(all(
+                str(url).lower().startswith(("stun:", "stuns:"))
+                for item in servers
+                for url in (item["urls"] if isinstance(item["urls"], list) else [item["urls"]])
+            ))
 
-        with patch.dict(os.environ, {
-            "TURN_URLS": "turn:turn.example.test:3478",
-            "TURN_URL": "",
-            "TURN_USERNAME": "",
-            "TURN_CREDENTIAL": "",
-        }, clear=False):
-            self.assertEqual(len(relay_server.public_ice_servers()), 2)
-            self.assertFalse(relay_server.turn_is_configured())
 
     def test_pin_rate_limiter_counts_only_failed_attempts(self):
         ip = "pin-limit-unit-test"
@@ -226,13 +217,15 @@ class RelayWebSocketIntegrationTests(unittest.TestCase):
                             "buttons": [1, 0, 1, 0] + [0] * 13,
                             "seq": 12, "client_ts": 1234.5, "ack": True,
                         })
-                        input_packet = agent.receive_json()
-                        self.assertEqual(input_packet["command"], "gamepad")
-                        self.assertEqual(input_packet["axes"], [0.75, -0.5, 0.25, -1])
-                        self.assertEqual(input_packet["buttons"], [1, 0, 1, 0] + [0] * 13)
-                        self.assertEqual(input_packet["seq"], 12)
-                        self.assertEqual(input_packet["client_ts"], 1234.5)
-                        self.assertTrue(input_packet["ack"])
+                        rejected = phone.receive_json()
+                        self.assertEqual(rejected["type"], "webrtc-status")
+                        self.assertEqual(rejected["state"], "rejected")
+
+                        # The signalling socket remains available for keepalive only.
+                        phone.send_json({"type": "ping", "sent_at": 1234.5})
+                        pong = phone.receive_json()
+                        self.assertEqual(pong["type"], "pong")
+                        self.assertEqual(pong["sent_at"], 1234.5)
                         agent.send_json({"type":"gamepad-ack","seq":12,"client_ts":1234.5})
                         input_ack = phone.receive_json()
                         self.assertEqual(input_ack["type"], "gamepad-ack")

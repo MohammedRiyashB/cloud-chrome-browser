@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-Cloud Chrome runs Chromium in a notebook runtime and relays the resulting browser session to a TV-facing web client. A paired phone can send browser-level input through the same relay.
+Cloud Chrome runs Chromium in a notebook runtime and relays the resulting browser session to a TV-facing web client. A paired phone sends virtual-gamepad data directly to Colab with WebRTC; Render provides authentication and SDP signalling only.
 
 The system has four independently running parts:
 
@@ -29,15 +29,16 @@ flowchart LR
     CHROME["Playwright Chromium<br/>persistent app window"]
     CAPTURE["Xvfb display<br/>FFmpeg x11grab"]
     ENCODE["FFmpeg<br/>NVIDIA NVENC H.264 only"]
-    INPUT["Linux uinput Xbox pad<br/>or browser API fallback"]
+    INPUT["Chromium Gamepad API shim<br/>touch-only virtual pad"]
   end
   TV <-->|HTTPS / WSS| RELAY
-  PHONE <-->|PIN pairing / WSS| RELAY
+  PHONE <-->|PIN + SDP signalling / WSS| RELAY
+  PHONE <-->|Direct WebRTC DataChannels| AGENT
   RELAY <-->|authenticated WSS| AGENT
   AGENT --> CHROME
   CHROME --> CAPTURE --> ENCODE --> AGENT --> RELAY
   RELAY --> TV
-  PHONE --> RELAY --> INPUT --> CHROME
+  AGENT --> INPUT --> CHROME
 ```
 
 This is a logical view; it is not a deployment diagram for a horizontally scaled service.
@@ -54,7 +55,7 @@ This is a logical view; it is not a deployment diagram for a horizontally scaled
 | `requirements.txt` | Notebook/agent Python dependencies. |
 | `login.html` | Current TV login, playback, and browser-input client served by the relay. |
 | `controller.html` | Current phone pairing and touch-controller client. |
-| `server.py` | Notebook-side Playwright Chromium lifecycle, browser input, capture, and native uinput / Gamepad API compatibility. |
+| `server.py` | Notebook-side Playwright Chromium lifecycle, browser input, capture, and touch-only Gamepad API injection. |
 | `tests/` | Contract, relay integration, release-manifest, legacy-hardening, and frontend syntax tests. |
 | `scripts/release_target.py` | Strict parser for the exact source SHA recorded in release trigger manifests. |
 | `tests/` | Contract, relay integration, and frontend syntax checks. |
@@ -81,7 +82,7 @@ Do not combine the legacy files with the current relay or advertise them as supp
 | `/` | TV entry/login interface | TV access authentication |
 | `/ws` | TV video and browser-input WebSocket | Authenticated TV session |
 | `/controller` | Phone controller page | Pairing required before control |
-| `/controller/ws` | Phone pairing and controller messages | Short-lived six-digit pairing PIN |
+| `/controller/ws` | PIN pairing, keepalive and SDP signalling only; no controller payloads | Short-lived six-digit pairing PIN |
 | `/agent` | Notebook agent WebSocket | Shared `RELAY_SECRET` |
 | `/healthz` | Service/agent health status | Treat as operational metadata, not a control interface |
 
@@ -110,9 +111,20 @@ The capture FPS and resolution are targets, not guaranteed delivered or displaye
 
 ### 5.3 Input and controller delivery
 
-The TV can send normal browser input events through the relay. A physical gamepad connected to the TV is polled by the production TV page through the browser Gamepad API and forwarded over the authenticated TV WebSocket as 17 button values and four axes. When a phone controller is paired, the phone input takes priority; the TV gamepad resumes after the phone disconnects. The phone controller also sends the same Standard Gamepad layout (17 buttons and four axes) after PIN pairing. When `/dev/uinput` is exposed and writable, the notebook creates a persistent Linux virtual Xbox 360-compatible device before Chromium starts; it uses the kernel input subsystem and is visible to evdev consumers. Analog triggers use `ABS_Z`/`ABS_RZ`, stick axes use `ABS_X`/`ABS_Y`/`ABS_RX`/`ABS_RY`, and the D-pad uses `ABS_HAT0X`/`ABS_HAT0Y`.
+The configured controller source is the phone's touchscreen virtual gamepad. A physical/Bluetooth controller is not required, and this build does not use Linux `uinput` or `python-evdev`.
 
-If `python-evdev` or `/dev/uinput` is unavailable, the agent falls back to the browser Gamepad API bridge. That browser-only fallback is not a native Linux input device. In either mode, GeForce NOW and the selected game must still be tested on the target TV.
+After six-digit PIN authentication through `/controller/ws`, the phone and Colab agent negotiate a direct WebRTC peer connection. Render forwards only the authenticated SDP offer/answer and connection status. The controller payloads never pass through Render.
+
+Two binary DataChannels are used:
+
+- `cc-analog-v2`: unordered with zero retransmits. Fixed 19-byte packets carry a uint32 sequence number, monotonic timestamp, four signed 16-bit stick axes, and two 8-bit analog triggers. The phone samples at a best-effort 120 Hz; the Colab receiver rejects stale/out-of-order sequence values and retains only the latest state.
+- `cc-buttons-v2`: ordered and reliable. Fixed 7-byte packets carry sequence, button index and value for digital buttons. The phone sends a current-state snapshot when the channels open/recover.
+
+The analog DataChannel returns a compact binary acknowledgement periodically. The phone displays the measured controller sample rate, acknowledgement RTT, skipped analog samples, and the selected local ICE candidate type. This is diagnostic phone-to-agent latency, not game response time or input-to-TV latency.
+
+ICE uses STUN only. TURN is deliberately disabled, and the phone controller has no WebSocket input fallback. If the mobile carrier/NAT cannot establish direct P2P, the controller reports the failure and keeps input disabled rather than relaying gamepad data through Render.
+
+On Colab, the Cloud Chrome Gamepad API shim exposes the touch controller as a standard 17-button / four-axis virtual gamepad in the top-level Chromium page and embedded GeForce NOW frames. Native Linux devices are not created.
 
 ## 6. Authentication and session model
 

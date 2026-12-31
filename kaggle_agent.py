@@ -3,6 +3,8 @@ import json
 import os
 import time
 
+from controller_protocol import decode_analog_packet, decode_button_packet, encode_ack, sequence_is_newer
+
 import websockets
 
 try:
@@ -33,42 +35,24 @@ SEND_LOCK = asyncio.Lock()
 
 
 def build_rtc_ice_servers(config):
-    """Validate relay-provided ICE servers before passing them to aiortc."""
-    defaults = [
-        RTCIceServer(urls="stun:stun.l.google.com:19302"),
-        RTCIceServer(urls="stun:stun.cloudflare.com:3478"),
-    ]
-    if not WEBRTC_AVAILABLE or not isinstance(config, list):
-        return defaults
-    servers = []
-    for item in config[:8]:
+    """Build a STUN-only ICE list. TURN and relay candidates are intentionally disabled."""
+    if not WEBRTC_AVAILABLE:
+        return []
+    urls = []
+    for item in config[:8] if isinstance(config, list) else []:
         if not isinstance(item, dict):
             continue
-        raw_urls = item.get("urls")
-        urls = [raw_urls] if isinstance(raw_urls, str) else raw_urls
-        if not isinstance(urls, list) or not urls or len(urls) > 8:
+        raw = item.get("urls")
+        candidates = [raw] if isinstance(raw, str) else raw
+        if not isinstance(candidates, list):
             continue
-        urls = [
-            url.strip() for url in urls
-            if isinstance(url, str)
-            and url.strip().lower().startswith(("stun:", "stuns:", "turn:", "turns:"))
-        ]
-        if not urls:
-            continue
-        needs_credentials = any(url.lower().startswith(("turn:", "turns:")) for url in urls)
-        username = item.get("username")
-        credential = item.get("credential")
-        if needs_credentials and not (isinstance(username, str) and username and isinstance(credential, str) and credential):
-            continue
-        try:
-            servers.append(RTCIceServer(
-                urls=urls,
-                username=username if isinstance(username, str) else None,
-                credential=credential if isinstance(credential, str) else None,
-            ))
-        except (TypeError, ValueError):
-            continue
-    return servers or defaults
+        for url in candidates:
+            if isinstance(url, str) and url.strip().lower().startswith(("stun:", "stuns:")):
+                if url.strip() not in urls:
+                    urls.append(url.strip())
+    if not urls:
+        urls = ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"]
+    return [RTCIceServer(urls=url) for url in urls]
 
 
 async def send_packet(ws, payload):
@@ -134,7 +118,12 @@ async def stream_session(ws, profile_name, video_mode, audio_mode):
 async def run_session(ws):
     # Prepare the notebook-side runtime immediately after relay authentication.
     # This makes /healthz represent a usable Colab browser, not just an open socket.
-    print("[agent] preparing Chromium, NVIDIA NVENC, audio and gamepad runtime...", flush=True)
+    if not WEBRTC_AVAILABLE:
+        message = "Direct WebRTC P2P is mandatory; install requirements-webrtc.txt and restart the notebook cell."
+        await send_json(ws, {"type": "agent-error", "message": message})
+        raise RuntimeError(message)
+
+    print("[agent] preparing Chromium, NVIDIA NVENC, audio and browser Gamepad API runtime...", flush=True)
     if not await nvenc_available():
         message = "NVIDIA H.264 NVENC preflight failed; select a Colab GPU runtime and restart this cell."
         await send_json(ws, {"type": "agent-error", "message": message})
@@ -146,7 +135,7 @@ async def run_session(ws):
         await send_json(ws, {"type": "agent-error", "message": message})
         raise RuntimeError(message)
 
-    gamepad_backend = "native-uinput" if session.native_gamepad is not None else "browser-gamepad"
+    gamepad_backend = "browser-gamepad"
     readiness = {
         "type": "agent-ready",
         "browser_started": bool(session.started),
@@ -169,48 +158,78 @@ async def run_session(ws):
     active_pc = None
     peer_connections = set()
     input_lock = asyncio.Lock()
-    pending_webrtc_packet = None
+    input_state = {"axes": [0.0] * 4, "buttons": [0.0] * 17}
+    pending_webrtc_state = None
     webrtc_input_task = None
+    last_applied_state = None
+    analog_packets_since_ack = 0
 
-    async def apply_webrtc_gamepad(data, channel, owner_pc):
-        if not started or owner_pc is not active_pc:
-            return
-        command = {
-            "type": "command",
-            "command": "gamepad",
-            "connected": True,
-            "axes": data.get("axes", []),
-            "buttons": data.get("buttons", []),
+    def snapshot_input_state():
+        return {
+            "axes": list(input_state["axes"]),
+            "buttons": list(input_state["buttons"]),
         }
-        async with input_lock:
-            if started and owner_pc is active_pc:
-                await session.command(command)
-        if data.get("ack") is True and channel.readyState == "open":
-            try:
-                channel.send(json.dumps({
-                    "type": "gamepad-ack",
-                    "seq": data.get("seq"),
-                    "client_ts": data.get("client_ts"),
-                }, separators=(",", ":")))
-            except Exception:
-                pass
 
-    async def flush_latest_webrtc_gamepad():
-        nonlocal pending_webrtc_packet, webrtc_input_task
+    def reset_input_state():
+        input_state["axes"] = [0.0] * 4
+        input_state["buttons"] = [0.0] * 17
+
+    def queue_latest_gamepad_state(owner_pc):
+        nonlocal pending_webrtc_state, webrtc_input_task
+        snapshot = snapshot_input_state()
+        if snapshot == last_applied_state and pending_webrtc_state is None:
+            return
+        pending_webrtc_state = (snapshot, owner_pc)
+        if webrtc_input_task is None or webrtc_input_task.done():
+            webrtc_input_task = asyncio.create_task(
+                flush_latest_gamepad_state(),
+                name="webrtc-v2-latest-gamepad-state",
+            )
+
+    async def flush_latest_gamepad_state():
+        nonlocal pending_webrtc_state, webrtc_input_task, last_applied_state
         try:
-            while pending_webrtc_packet is not None:
-                packet = pending_webrtc_packet
-                pending_webrtc_packet = None
-                data, channel, owner_pc = packet
-                await apply_webrtc_gamepad(data, channel, owner_pc)
+            while pending_webrtc_state is not None:
+                snapshot, owner_pc = pending_webrtc_state
+                pending_webrtc_state = None
+                if not started or owner_pc is not active_pc or snapshot == last_applied_state:
+                    continue
+                async with input_lock:
+                    if started and owner_pc is active_pc:
+                        result = await session.command({
+                            "type": "command",
+                            "command": "gamepad",
+                            "connected": True,
+                            "axes": snapshot["axes"],
+                            "buttons": snapshot["buttons"],
+                        })
+                        if result.get("ok"):
+                            last_applied_state = snapshot
         finally:
             webrtc_input_task = None
+            if pending_webrtc_state is not None and started:
+                webrtc_input_task = asyncio.create_task(
+                    flush_latest_gamepad_state(),
+                    name="webrtc-v2-latest-gamepad-state",
+                )
+
+    async def release_browser_gamepad():
+        nonlocal last_applied_state
+        reset_input_state()
+        last_applied_state = None
+        if started:
+            async with input_lock:
+                await session.command({
+                    "type": "command", "command": "gamepad", "connected": False,
+                    "axes": [0.0] * 4, "buttons": [0.0] * 17,
+                })
 
     async def close_webrtc():
-        nonlocal active_pc, pending_webrtc_packet
-        pending_webrtc_packet = None
+        nonlocal active_pc, pending_webrtc_state
+        pending_webrtc_state = None
         pc = active_pc
         active_pc = None
+        await release_browser_gamepad()
         if pc is not None:
             peer_connections.discard(pc)
             try:
@@ -219,14 +238,13 @@ async def run_session(ws):
                 pass
 
     async def handle_webrtc_offer(signal, ice_server_config=None):
-        nonlocal active_pc
+        nonlocal active_pc, pending_webrtc_state
         if not WEBRTC_AVAILABLE:
             await send_json(ws, {
                 "type": "webrtc-status",
                 "state": "unavailable",
-                "message": "Install requirements-webrtc.txt in the notebook runtime.",
+                "message": "Direct WebRTC is required; WebSocket controller fallback is disabled.",
             })
-            print("[webrtc] aiortc unavailable:", WEBRTC_IMPORT_ERROR[:180], flush=True)
             return
         if (
             not isinstance(signal, dict)
@@ -238,62 +256,94 @@ async def run_session(ws):
             return
 
         await close_webrtc()
+        pending_webrtc_state = None
         ice_servers = build_rtc_ice_servers(ice_server_config)
         print(
-            "[webrtc] ICE server configuration:",
-            len(ice_servers), "server(s); TURN:",
-            any(
-                any(url.lower().startswith(("turn:", "turns:")) for url in (
-                    item if isinstance(item, list) else [item]
-                ))
-                for ice in ice_servers
-                for item in [ice.urls]
-            ),
-            flush=True,
+            "[webrtc-v2] STUN-only direct P2P; TURN disabled; ICE servers:",
+            len(ice_servers), flush=True,
         )
         pc = RTCPeerConnection(
             configuration=RTCConfiguration(iceServers=ice_servers)
         )
         active_pc = pc
         peer_connections.add(pc)
+        last_analog_seq = None
+        last_button_seq = None
+        seen_channels = set()
 
         @pc.on("datachannel")
         def on_datachannel(channel):
-            print("[webrtc] phone data channel received:", channel.label, flush=True)
+            label = str(channel.label or "")
+            if label not in ("cc-analog-v2", "cc-buttons-v2") or label in seen_channels:
+                print("[webrtc-v2] rejected unexpected/duplicate data channel:", label[:48], flush=True)
+                try:
+                    channel.close()
+                except Exception:
+                    pass
+                return
+            seen_channels.add(label)
+            print("[webrtc-v2] direct input channel received:", label, flush=True)
 
             @channel.on("open")
             def on_channel_open():
-                print("[webrtc] phone data channel OPEN", flush=True)
+                print("[webrtc-v2] channel OPEN:", label, flush=True)
+                if len(seen_channels) == 2:
+                    asyncio.create_task(send_json(ws, {
+                        "type": "webrtc-status",
+                        "state": "connected",
+                        "transport": "direct-p2p",
+                        "channels": ["cc-analog-v2", "cc-buttons-v2"],
+                        "turn_enabled": False,
+                    }))
 
             @channel.on("message")
             def on_channel_message(raw):
-                try:
-                    if isinstance(raw, bytes):
-                        raw = raw.decode("utf-8")
-                    data = json.loads(raw)
-                except (UnicodeDecodeError, TypeError, ValueError):
+                nonlocal last_analog_seq, last_button_seq, analog_packets_since_ack
+                if active_pc is not pc or not started:
                     return
-                if isinstance(data, dict) and data.get("type") == "gamepad":
-                    nonlocal pending_webrtc_packet, webrtc_input_task
-                    pending_webrtc_packet = (data, channel, pc)
-                    if webrtc_input_task is None or webrtc_input_task.done():
-                        webrtc_input_task = asyncio.create_task(
-                            flush_latest_webrtc_gamepad(),
-                            name="webrtc-gamepad-latest-state",
-                        )
+                if label == "cc-analog-v2":
+                    data = decode_analog_packet(raw)
+                    if data is None or not sequence_is_newer(data["seq"], last_analog_seq):
+                        return
+                    last_analog_seq = data["seq"]
+                    input_state["axes"] = data["axes"]
+                    input_state["buttons"][6] = data["triggers"][0]
+                    input_state["buttons"][7] = data["triggers"][1]
+                    queue_latest_gamepad_state(pc)
+                    analog_packets_since_ack += 1
+                    if analog_packets_since_ack >= 24 and channel.readyState == "open":
+                        analog_packets_since_ack = 0
+                        try:
+                            channel.send(encode_ack(data["seq"], data["client_ts_ms"]))
+                        except Exception:
+                            pass
+                else:
+                    data = decode_button_packet(raw)
+                    if data is None or not sequence_is_newer(data["seq"], last_button_seq):
+                        return
+                    last_button_seq = data["seq"]
+                    input_state["buttons"][data["index"]] = data["value"] / 255.0
+                    queue_latest_gamepad_state(pc)
 
         @pc.on("connectionstatechange")
         async def on_connection_state_change():
-            nonlocal active_pc
+            nonlocal active_pc, pending_webrtc_state
             state = pc.connectionState
-            print("[webrtc] peer connection state:", state, flush=True)
+            print("[webrtc-v2] peer connection state:", state, flush=True)
             try:
-                await send_json(ws, {"type": "webrtc-status", "state": state})
+                await send_json(ws, {
+                    "type": "webrtc-status",
+                    "state": state,
+                    "transport": "direct-p2p",
+                    "turn_enabled": False,
+                })
             except Exception:
                 pass
             if state in ("failed", "closed") and active_pc is pc:
                 active_pc = None
+                pending_webrtc_state = None
                 peer_connections.discard(pc)
+                await release_browser_gamepad()
 
         try:
             await pc.setRemoteDescription(
@@ -306,14 +356,20 @@ async def run_session(ws):
                 "type": "webrtc-signal",
                 "signal": {"type": local.type, "sdp": local.sdp},
             })
-            await send_json(ws, {"type": "webrtc-status", "state": "answer-sent"})
-            print("[webrtc] SDP answer sent to Render signalling relay", flush=True)
+            await send_json(ws, {
+                "type": "webrtc-status",
+                "state": "answer-sent",
+                "transport": "direct-p2p",
+                "turn_enabled": False,
+            })
+            print("[webrtc-v2] SDP answer sent through Render signalling only", flush=True)
         except Exception as exc:
-            print("[webrtc] offer negotiation failed:", repr(exc)[:220], flush=True)
+            print("[webrtc-v2] offer negotiation failed:", repr(exc)[:220], flush=True)
             await send_json(ws, {
                 "type": "webrtc-status",
                 "state": "failed",
                 "message": str(exc)[:160],
+                "turn_enabled": False,
             })
             if active_pc is pc:
                 active_pc = None

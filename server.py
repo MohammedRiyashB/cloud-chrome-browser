@@ -11,7 +11,6 @@ from urllib.parse import quote_plus, urlsplit
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from playwright.async_api import async_playwright
-from virtual_gamepad import get_best_backend
 from gpu_runtime import build_nvidia_environment, chromium_gpu_args, is_nvidia_renderer, probe_nvidia_egl
 
 def clean_gamepad_values(values, count, low, high):
@@ -207,7 +206,6 @@ class BrowserSession:
         self.diag_frame_count = 0
         self.navigation_started = False
         self.navigation_task = None
-        self.native_gamepad = None
         self.gamepad_bridge_logged = False
         self.gamepad_sync_task = None
         self.gamepad_sync_pending = False
@@ -224,7 +222,7 @@ class BrowserSession:
         # GeForce NOW can navigate several nested frames in a short burst.
         # Reuse the latest-state worker instead of starting one CDP evaluation
         # task per frame event.
-        if self.started and self.native_gamepad is None:
+        if self.started:
             self._schedule_latest_gamepad_sync()
 
     async def _apply_gamepad_frame(self, frame):
@@ -243,9 +241,7 @@ class BrowserSession:
             return False
 
     async def _apply_gamepad_page(self, page):
-        if self.native_gamepad is not None:
-            return
-        # Browser compatibility mode only. Update embedded player frames in
+        # Browser Gamepad API bridge only. Update embedded player frames in
         # parallel so a slow cross-origin frame cannot queue each stick packet.
         frames = list(page.frames)
         if frames:
@@ -272,7 +268,7 @@ class BrowserSession:
 
     async def _flush_latest_gamepad_sync(self):
         try:
-            while self.gamepad_sync_pending and self.started and self.native_gamepad is None:
+            while self.gamepad_sync_pending and self.started:
                 self.gamepad_sync_pending = False
                 page = self.page
                 if page is not None:
@@ -280,7 +276,7 @@ class BrowserSession:
                 await asyncio.sleep(0)
         finally:
             self.gamepad_sync_task = None
-            if self.gamepad_sync_pending and self.started and self.native_gamepad is None:
+            if self.gamepad_sync_pending and self.started:
                 self._schedule_latest_gamepad_sync()
 
     async def _cleanup_unlocked(self):
@@ -335,12 +331,6 @@ class BrowserSession:
                     pass
             except ProcessLookupError:
                 pass
-        if self.native_gamepad is not None:
-            try:
-                self.native_gamepad.close()
-            except Exception as exc:
-                print("[gamepad] native device cleanup:", str(exc)[:160], flush=True)
-            self.native_gamepad = None
         self.gamepad_packet = {
             "connected": False,
             "axes": [0.0, 0.0, 0.0, 0.0],
@@ -400,12 +390,7 @@ class BrowserSession:
                     if asyncio.get_running_loop().time() >= display_deadline:
                         raise RuntimeError("Xvfb display socket did not become ready within 10 seconds.")
                     await asyncio.sleep(0.1)
-                self.native_gamepad = get_best_backend()
-                if self.native_gamepad is not None:
-                    print("[gamepad] backend: native Linux uinput Xbox 360-compatible controller", flush=True)
-                    self.native_gamepad.update(self.gamepad_packet)
-                else:
-                    print("[gamepad] backend: browser Gamepad API shim (PadShim-style; no uinput required)", flush=True)
+                print("[gamepad] backend: browser Gamepad API shim only; native uinput is disabled", flush=True)
                 # PulseAudio is optional; ENABLE_AUDIO defaults to on and can be set to 0 to skip capture.
                 self.audio_enabled = await start_audio() if ENABLE_AUDIO else False
                 env = os.environ.copy()
@@ -575,10 +560,8 @@ class BrowserSession:
                         configurable: true, get: () => "Google Inc."
                     });
                 """)
-                # Do not override navigator.getGamepads when Chromium can
-                # enumerate the native Linux uinput device.
-                if self.native_gamepad is None:
-                    await self.context.add_init_script(script=GAMEPAD_SCRIPT)
+                # Phone input is exposed only through the browser Gamepad API bridge.
+                await self.context.add_init_script(script=GAMEPAD_SCRIPT)
                 self.context.on("page",self._page_opened)
                 existing_pages = self.context.pages
                 if not existing_pages:
@@ -740,11 +723,10 @@ class BrowserSession:
         self._attach_page_diagnostics(page)
         # GeForce NOW may create or navigate nested frames for its web player.
         # Restore the latest virtual controller state whenever a frame reloads.
-        if self.native_gamepad is None:
-            page.on("framenavigated", self._schedule_gamepad_sync)
-            page.on("domcontentloaded", lambda: self._schedule_gamepad_sync(page.main_frame))
-            for frame in list(page.frames):
-                self._schedule_gamepad_sync(frame)
+        page.on("framenavigated", self._schedule_gamepad_sync)
+        page.on("domcontentloaded", lambda: self._schedule_gamepad_sync(page.main_frame))
+        for frame in list(page.frames):
+            self._schedule_gamepad_sync(frame)
 
     @property
     def page(self):
@@ -808,9 +790,6 @@ class BrowserSession:
                     buttons = [0.0] * 17
                 packet = {"connected": connected, "axes": axes, "buttons": buttons}
                 self.gamepad_packet = packet
-                if self.native_gamepad is not None:
-                    self.native_gamepad.update(packet)
-                    return {"ok": True, "pending": not self.started, "input": "native-uinput"}
                 page = self.page
                 if not self.started or not page:
                     return {"ok": True, "pending": True, "input": "browser-gamepad"}
@@ -981,10 +960,10 @@ async def health():
         "ok":True,"password_configured":bool(PASSWORD),
         "chromium_available":bool(shutil.which("chromium") or shutil.which("chromium-browser")),
         "browser_started":session.started,
-        "turn_configured":bool(TURN_URL and TURN_USER and TURN_SECRET),
+        "controller_transport":"webrtc-p2p-only",
         "stream":"H.264 NVENC fragmented MP4 only; direct X11 capture; no JPEG fallback",
         "capture":"x11grab",
-        "gamepad_backend":"native-uinput" if session.native_gamepad is not None else "browser-gamepad",
+        "gamepad_backend":"browser-gamepad",
         "gamepad_protocol":"standard-17-button-4-axis",
         "gamepad_connected":bool(session.gamepad_packet.get("connected")),
         "fps_target":FPS,

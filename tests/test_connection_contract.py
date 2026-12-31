@@ -96,7 +96,9 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn('activeProfile = autoQuality ? "1080p60"', viewer)
         self.assertIn('Auto HD · 1080p60 → 720p60 fallback', viewer)
         # The working phone controller and PadShim implementation must remain unchanged.
-        self.assertIn('ordered:false,maxRetransmits:0', controller)
+        self.assertIn('ordered: false', controller)
+        self.assertIn('createDataChannel("cc-analog-v2"', controller)
+        self.assertIn('createDataChannel("cc-buttons-v2"', controller)
         self.assertIn('Navigator.prototype.getGamepads', padshim)
 
     def test_relay_processes_control_messages_without_a_viewer(self):
@@ -137,26 +139,33 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn("_schedule_latest_gamepad_sync", server)
         self.assertIn('"queued": True', server)
 
-    def test_web_rtc_gamepad_uses_latest_state_and_turn_fallback(self):
+    def test_web_rtc_gamepad_v2_is_direct_p2p_and_turn_free(self):
         controller = (ROOT / "controller.html").read_text(encoding="utf-8")
         relay = (ROOT / "relay_server.py").read_text(encoding="utf-8")
         agent = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
+        protocol = (ROOT / "controller_protocol.py").read_text(encoding="utf-8")
+
         for marker in (
-            "ordered:false,maxRetransmits:0",
-            "const RTC_BUFFER_LIMIT = 8192",
-            "rtcConnected",
-            "channel.bufferedAmountLowThreshold = 2048",
-            'if (result === "deferred") dirty = true',
-            "rtcChannel.bufferedAmount <= RTC_BUFFER_LIMIT",
-            "startWebRTC(socket,m.ice_servers)",
+            'createDataChannel("cc-analog-v2"',
+            'createDataChannel("cc-buttons-v2"',
+            "const ANALOG_INTERVAL = 1000 / 120",
+            "encodeAnalogPacket()",
+            "encodeButtonEvent(index, value)",
+            "safeStunServers(iceServers)",
+            "TURN DISABLED · NO WS INPUT FALLBACK",
         ):
             self.assertIn(marker, controller)
-        self.assertIn('"ice_servers": public_ice_servers()', relay)
         self.assertIn("def public_ice_servers():", relay)
-        self.assertIn("def turn_is_configured():", relay)
-        self.assertIn("def build_rtc_ice_servers(config):", agent)
-        self.assertIn("pending_webrtc_packet", agent)
-        self.assertIn("flush_latest_webrtc_gamepad", agent)
+        self.assertNotIn("TURN_URLS", relay)
+        self.assertNotIn('elif message.get("type") == "gamepad":\n                if controller is not ws:', relay)
+        self.assertIn("decode_analog_packet", agent)
+        self.assertIn("decode_button_packet", agent)
+        self.assertIn("sequence_is_newer", agent)
+        self.assertIn("cc-analog-v2", agent)
+        self.assertIn("cc-buttons-v2", agent)
+        self.assertIn('ANALOG_PACKET = struct.Struct("!BIIhhhhBB")', protocol)
+        self.assertIn('BUTTON_PACKET = struct.Struct("!BIBB")', protocol)
+        self.assertIn("aiortc==1.18.1", (ROOT / "requirements-webrtc.txt").read_text(encoding="utf-8"))
 
     def test_adaptive_hd_profiles_keep_full_hd_render_and_nvenc_scaling(self):
         server = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -413,7 +422,7 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertNotIn("jpeg_stream", agent)
 
 
-    def test_gamepad_packets_route_to_native_device_or_browser_shim(self):
+    def test_phone_controller_uses_browser_gamepad_api_only(self):
         source = (ROOT / "server.py").read_text(encoding="utf-8")
         command = source.split("    async def command(self,message):", 1)[1].split(
             "\n    async def close", 1
@@ -422,28 +431,13 @@ class ConnectionContractTests(unittest.TestCase):
             "\n\n        if not self.started or not self.page:", 1
         )[0]
         self.assertIn("self.gamepad_packet = packet", handler)
-        self.assertIn("self.native_gamepad.update(packet)", handler)
-        self.assertIn('"input": "native-uinput"', handler)
         self.assertIn('"input": "browser-gamepad"', handler)
+        self.assertNotIn("native_gamepad", source)
+        self.assertNotIn("get_best_backend", source)
+        self.assertNotIn("from virtual_gamepad", source)
+        self.assertIn("Phone input is exposed only through the browser Gamepad API bridge.", source)
+        self.assertIn('await self.context.add_init_script(script=GAMEPAD_SCRIPT)', source)
         self.assertIn("asyncio.gather(", source)
-        startup = source.split("    async def start(self):", 1)[1].split(
-            "\n    def _attach_page_diagnostics", 1
-        )[0]
-        self.assertIn("self.native_gamepad = get_best_backend()", startup)
-        self.assertIn("browser Gamepad API shim", startup)
-        self.assertLess(
-            startup.index("self.native_gamepad = get_best_backend()"),
-            startup.index("launch_persistent_context("),
-        )
-        self.assertLess(
-            startup.index('await self.context.add_init_script(script=GAMEPAD_SCRIPT)'),
-            startup.index("await self.current.goto(start_url"),
-        )
-        self.assertLess(
-            startup.index("self.started = True"),
-            startup.index("await self._apply_gamepad_page(self.current)"),
-        )
-
 
     def test_browser_frame_sync_requires_installed_gamepad_api(self):
         source = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -479,18 +473,16 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn("const refreshDpad = () =>", source)
         self.assertIn("pointercancel", source)
 
-    def test_uinput_gamepad_exposes_standard_xbox_axes_buttons_and_triggers(self):
-        device = (ROOT / "virtual_gamepad.py").read_text(encoding="utf-8")
+    def test_native_uinput_is_removed_and_touch_calibration_is_present(self):
+        server = (ROOT / "server.py").read_text(encoding="utf-8")
+        requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
         controller = (ROOT / "controller.html").read_text(encoding="utf-8")
-        self.assertIn('name="Microsoft X-Box 360 pad"', device)
-        self.assertIn("ecodes.ABS_HAT0X", device)
-        self.assertIn("ecodes.ABS_HAT0Y", device)
-        self.assertIn("ecodes.ABS_Z", device)
-        self.assertIn("ecodes.ABS_RZ", device)
-        self.assertIn("UInput(", device)
+        self.assertNotIn("native_gamepad", server)
+        self.assertNotIn("evdev", requirements.lower())
+        self.assertIn('id="deadzone"', controller)
+        self.assertIn('id="curve"', controller)
+        self.assertIn('const CONFIG_KEY = "cloudChromeControllerV2"', controller)
         self.assertIn("function triggerPressure(event)", controller)
-        self.assertIn("length <= 0.035", controller)
-        self.assertIn("const scaled =", controller)
 
     def test_chromium_sandbox_is_disabled_only_for_root(self):
         source = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -602,27 +594,22 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn('sendGamepadEvent(GamepadEvent)', audit)
         self.assertIn('does not inject proprietary NVIDIA JNI events', audit)
 
-    def test_phone_gamepad_prefers_webrtc_datachannel_with_authenticated_ws_fallback(self):
+    def test_phone_gamepad_has_no_websocket_input_fallback(self):
         relay = (ROOT / "relay_server.py").read_text(encoding="utf-8")
         agent = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
         controller = (ROOT / "controller.html").read_text(encoding="utf-8")
-        webrtc_requirements = (ROOT / "requirements-webrtc.txt").read_text(encoding="utf-8")
-
-        self.assertIn('kind in ("webrtc-signal", "webrtc-status")', relay)
         self.assertIn('message.get("type") == "webrtc-signal"', relay)
         self.assertIn('await send_agent({"type": "webrtc-close"})', relay)
+        self.assertIn('"input_transport": "webrtc-p2p-only"', relay)
+        self.assertIn("Direct WebRTC P2P is mandatory", agent)
         self.assertIn("RTCPeerConnection", agent)
-        self.assertIn('channel.on("message")', agent)
-        self.assertIn("await pc.setRemoteDescription(", agent)
-        self.assertIn("await pc.setLocalDescription(answer)", agent)
-        self.assertIn("async with input_lock:", agent)
-        self.assertIn("aiortc==1.18.1", webrtc_requirements)
-        self.assertIn("new RTCPeerConnection", controller)
-        self.assertIn('createDataChannel("gamepad"', controller)
-        self.assertIn("sendInput(", controller)
-        self.assertIn("WS BACKUP ACTIVE", controller)
-        self.assertIn('type:"webrtc-signal"', controller)
-
+        self.assertIn("decode_analog_packet", agent)
+        self.assertIn("decode_button_packet", agent)
+        self.assertIn('createDataChannel("cc-analog-v2"', controller)
+        self.assertIn('createDataChannel("cc-buttons-v2"', controller)
+        self.assertNotIn('type: "gamepad"', controller)
+        self.assertNotIn("WS BACKUP ACTIVE", controller)
+        self.assertIn('type: "webrtc-signal"', controller)
 
 if __name__ == "__main__":
     unittest.main()
