@@ -356,11 +356,27 @@ class BrowserSession:
                     pass
                 has_render_node = os.path.exists("/dev/dri/renderD128")
                 nvenc_device = os.path.exists("/dev/nvidia0")
-                # CUDA/NVENC visibility does not prove Chromium can access a display GPU.
-                # Require a real DRM render node before considering Chromium hardware rendering.
-                hardware_gpu = has_render_node and os.getenv("ENABLE_HARDWARE_GPU", "0").strip().lower() in ("1", "true", "yes", "on")
+                nvidia_egl_vendor_file = os.getenv(
+                    "NVIDIA_EGL_VENDOR_FILE",
+                    "/usr/share/glvnd/egl_vendor.d/10_nvidia.json"
+                )
+                nvidia_egl_available = nvenc_device and os.path.isfile(nvidia_egl_vendor_file)
+                force_nvidia_egl = os.getenv("FORCE_NVIDIA_EGL", "1").strip().lower() in ("1", "true", "yes", "on")
+                explicit_drm_gpu = has_render_node and os.getenv("ENABLE_HARDWARE_GPU", "0").strip().lower() in ("1", "true", "yes", "on")
+                # Colab T4 exposes NVIDIA EGL even when its container has no /dev/dri/renderD128.
+                # Prefer that real NVIDIA EGL path instead of incorrectly forcing SwiftShader.
+                hardware_gpu = nvidia_egl_available and (force_nvidia_egl or explicit_drm_gpu)
+                if hardware_gpu:
+                    env["__EGL_VENDOR_LIBRARY_FILENAMES"] = nvidia_egl_vendor_file
+                    env["__GLX_VENDOR_LIBRARY_NAME"] = "nvidia"
+                    env.pop("LIBGL_ALWAYS_SOFTWARE", None)
                 print(
-                    "[GPU] browser renderer: " + ("hardware path explicitly enabled" if hardware_gpu else "stable software fallback (no usable DRM render node)") +
+                    "[GPU] Chromium renderer: " + (
+                        "FORCED NVIDIA EGL (renderer verification follows)" if hardware_gpu
+                        else "software fallback (NVIDIA EGL device/vendor config unavailable)"
+                    ) +
+                    "; NVIDIA device: " + ("present" if nvenc_device else "not detected") +
+                    "; DRM render node: " + ("present" if has_render_node else "absent") +
                     "; NVENC device: " + ("present" if nvenc_device else "not detected"),
                     flush=True
                 )
@@ -412,7 +428,16 @@ class BrowserSession:
                 else:
                     print("[security] Chromium sandbox remains enabled for non-root execution.", flush=True)
                 if hardware_gpu:
-                    args += ["--ignore-gpu-blocklist", "--enable-gpu-rasterization"]
+                    args += [
+                        "--use-gl=egl",
+                        "--use-angle=gl",
+                        "--ignore-gpu-blocklist",
+                        "--enable-gpu-rasterization",
+                        "--enable-gpu-compositing",
+                        "--enable-accelerated-2d-canvas",
+                        "--enable-zero-copy",
+                        "--disable-software-rasterizer"
+                    ]
                 else:
                     args += ["--use-gl=angle", "--use-angle=swiftshader"]
                     # This opt-in weakens Chromium's WebGL security boundary. Keep it
