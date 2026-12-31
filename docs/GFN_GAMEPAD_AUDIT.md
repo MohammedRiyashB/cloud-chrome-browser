@@ -104,7 +104,16 @@ GamepadProfile contains a 17-slot gamepad event buffer, a default stick threshol
 
 The DEX audit also surfaced diagnostic strings for dropped or failed gamepad events when the stream client cannot send them or a touch event cannot be converted. A button lighting up in a local UI is not proof that the streaming session accepted the event.
 
-## 4. What the upgraded test page implements
+## 4. Other gamepad-related configuration found
+
+The supplied XAPK also contains configuration values outside the native overlay layout:
+
+- The Mall gamepad-navigation configuration declares implementationType geronimo, a 250 ms continuous-navigation interval, an 800 ms long-press duration, joystick movement threshold 0.8, 150 ms cooloff duration, and joystick-triggered tolerance 0.06. These are treated as Mall navigation settings, not assumed to be the native streaming overlay's stick calibration.
+- The IGO configuration contains gamepadLongStartPressDefaultDuration 1800 ms and longPressShortcutEnabled true. The GFN reference test therefore marks an 1.8-second START hold separately in the test log.
+- The client configuration contains synthesizeEventsForGamepadInput true and forwardGamepadNavigationEventsToIframe true.
+- The Mall feature-enablement snapshot contains virtualController false and osc false. These flags describe that embedded Mall configuration snapshot; they do not erase the native controller layout resource or prove the feature is disabled in every streaming session or server-side rollout.
+
+## 5. What the upgraded test page implements
 
 The /gamepad-test page provides three selections from the central gamepad icon:
 
@@ -116,7 +125,7 @@ It includes the GFN BACK / MENU / START key codes, Guide mapping, left/right sti
 
 When linked to the active TV PIN, the selected source is normalized to Cloud Chrome's 17-button/four-axis packet and forwarded through the existing /controller/ws relay. GFN mode therefore tests the GFN mapping against Cloud Chrome's bridge; it does not inject proprietary NVIDIA JNI events.
 
-## 5. Boundaries and verification status
+## 6. Boundaries and verification status
 
 The following distinctions are intentional:
 
@@ -126,7 +135,7 @@ The following distinctions are intentional:
 - Render runtime logs are operational logs, not a persistent event database. They may be subject to the service plan's log retention and access controls.
 - The APK was statically inspected. JADX/apktool were not available in the audit environment, so this record does not claim a complete human-readable Java/Kotlin decompilation of all DEX methods or a dynamic execution trace of the NVIDIA app. The targeted DEX reference audit, manifest, decoded controller XML, resource and native-library inventory are the evidence base for the mappings above.
 
-## 6. Source materials examined
+## 7. Source materials examined
 
 - XAPK manifest and archive entry inventory.
 - Base APK file inventory and all three DEX files.
