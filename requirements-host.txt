@@ -1,0 +1,6 @@
+aiortc>=1.14,<2.0
+av>=14,<17
+mss>=10,<11
+numpy>=2,<3
+psutil>=6,<8
+websockets>=14,<16
