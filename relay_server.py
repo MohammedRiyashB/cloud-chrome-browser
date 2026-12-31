@@ -595,3 +595,7 @@ async def controller_socket(ws: WebSocket):
             await ws.close()
         except Exception:
             pass
+
+@app.get("/gamepad-test")
+async def gamepad_test_page():
+    return FileResponse("/app/gamepad-test.html", headers={"Cache-Control": "no-store"})
