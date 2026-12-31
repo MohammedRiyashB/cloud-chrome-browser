@@ -143,9 +143,11 @@ class ConnectionContractTests(unittest.TestCase):
         agent = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
         for marker in (
             "ordered:false,maxRetransmits:0",
-            "const RTC_BUFFER_LIMIT = 16384",
+            "const RTC_BUFFER_LIMIT = 8192",
             "rtcConnected",
-            "channel.bufferedAmountLowThreshold = 4096",
+            "channel.bufferedAmountLowThreshold = 2048",
+            'if (result === "deferred") dirty = true',
+            "rtcChannel.bufferedAmount <= RTC_BUFFER_LIMIT",
             "startWebRTC(socket,m.ice_servers)",
         ):
             self.assertIn(marker, controller)
