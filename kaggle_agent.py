@@ -119,21 +119,17 @@ async def stream_session(ws, profile_name, video_mode, audio_mode):
         profile = server.configure_stream_profile(profile_name)
         print("[agent] selected profile:",profile,flush=True)
         await session.start()
-        if video_mode == "mse" and await nvenc_available():
-            try:
-                await h264_stream(ws,profile,audio_mode)
-                return
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                print("[nvenc] failed; switching to JPEG fallback:",str(exc)[:220],flush=True)
-
-        else:
-            reason = "not requested" if video_mode != "mse" else "NVENC encoder unavailable"
-            print("[nvenc] H.264 unavailable (" + reason + "); using JPEG compatibility fallback",flush=True)
-        await session.start_screencast()
-        await send_json(ws,{"type":"stream-config","mode":"jpeg","encoder":"JPEG fallback","profile":profile["profile"]})
-        await jpeg_stream(ws)
+        if video_mode != "mse":
+            raise RuntimeError("H.264-only mode enforced; JPEG transport is disabled.")
+        if not await nvenc_available():
+            raise RuntimeError("NVIDIA NVENC is unavailable; refusing JPEG fallback in H.264-only mode.")
+        try:
+            await h264_stream(ws,profile,audio_mode)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            print("[nvenc] H.264 failed; JPEG fallback disabled:",str(exc)[:220],flush=True)
+            raise RuntimeError("H.264 NVENC stream failed; JPEG fallback is disabled.") from exc
     except asyncio.CancelledError:
         raise
     except Exception as exc:
@@ -202,29 +198,7 @@ async def run_session(ws):
                     )
                     stream_task.add_done_callback(stream_finished)
             elif kind == "stream-mode" and started:
-                requested_mode = str(msg.get("mode", "")).lower()
-                requested_profile = str(msg.get("profile", "")).lower()
-                if requested_mode == "jpeg" and video_mode != "jpeg":
-                    if requested_profile in ("720p30", "720p60"):
-                        profile_name = requested_profile
-                    previous_task = stream_task
-                    stream_task = None
-                    if previous_task is not None:
-                        if not previous_task.done():
-                            previous_task.cancel()
-                        await asyncio.gather(previous_task, return_exceptions=True)
-                    await session.stop_screencast()
-                    video_mode = "jpeg"
-                    audio_mode = False
-                    print(
-                        "[agent] switching to JPEG compatibility stream without restarting Chromium",
-                        flush=True,
-                    )
-                    stream_task = asyncio.create_task(
-                        stream_session(ws, profile_name, video_mode, audio_mode),
-                        name="cloud-chrome-stream",
-                    )
-                    stream_task.add_done_callback(stream_finished)
+                await send_json(ws, {"type":"agent-error","message":"H.264-only mode enforced; JPEG switching is disabled."})
             elif kind == "stop":
                 if stream_task:
                     if not stream_task.done():
