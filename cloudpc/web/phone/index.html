@@ -1,4 +1,120 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><title>Cloud PC Keyboard</title>
-<style>body{margin:0;background:#10131a;color:#f5f7fb;font:16px system-ui;padding:20px}main{max-width:560px;margin:auto}textarea{width:100%;height:42vh;background:#1d2430;color:white;border:1px solid #475569;border-radius:12px;padding:12px;font:18px system-ui}button{padding:12px 18px;border:0;border-radius:10px;background:#4f7cff;color:white;font-weight:700}</style>
-<main><h2>Windows Cloud PC · Phone Keyboard</h2><p>Keyboard client shell. Session authentication and the live event transport are intentionally not enabled until the gateway is implemented.</p><textarea id="keys" placeholder="Type here after secure session connection is available" disabled></textarea><p><button disabled>Connect keyboard</button></p><small>Phone input is designed to send key events only; desktop video stays on the TV.</small></main></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#090e18"><title>Cloud PC · Phone Keyboard</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:16px;background:#090e18;color:#f5f7fb;font:16px system-ui}
+main{width:min(620px,100%);margin:auto}h1{font-size:22px;margin:4px 0}p{font-size:13px;line-height:1.5;color:#aebbd0}
+.panel{padding:15px;margin:12px 0;background:#121c2d;border:1px solid #2c3d56;border-radius:16px}
+input,textarea{width:100%;padding:13px;margin:7px 0;background:#08111f;color:white;border:1px solid #3a4c67;border-radius:10px;font:16px system-ui}
+textarea{height:30vh;min-height:130px;resize:vertical}
+button{min-height:44px;padding:11px 13px;border:0;border-radius:10px;background:#3978ff;color:white;font:600 14px system-ui}
+.secondary{background:#26364d}.row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+#status{font-size:13px;color:#b4c8e3}#error{font-size:12px;color:#ff9b9b;min-height:17px}
+small{font-size:11px;color:#8599b7}
+</style></head><body><main>
+<h1>Windows Cloud PC</h1><p>Phone is your keyboard and clipboard. Windows desktop video stays on the TV.</p>
+<section class="panel" id="login"><input id="session" placeholder="Session ID" autocomplete="off"><input id="token" placeholder="Phone access token" autocomplete="off">
+<button id="connect">Connect keyboard</button><div id="error"></div></section>
+<section class="panel"><div id="status">Not connected</div>
+<textarea id="keys" placeholder="Tap here and type. Keystrokes are sent live while connected." disabled></textarea>
+<div class="row"><button id="paste" class="secondary" disabled>Paste phone clipboard</button><button id="clear" class="secondary" disabled>Clear box</button></div></section>
+<section class="panel"><strong>Special keys</strong><div class="grid">
+<button class="secondary" data-key="Tab">Tab</button><button class="secondary" data-key="Enter">Enter</button><button class="secondary" data-key="Backspace">⌫</button><button class="secondary" data-key="Escape">Esc</button>
+<button class="secondary" data-key="ArrowUp">↑</button><button class="secondary" data-key="ArrowDown">↓</button><button class="secondary" data-key="ArrowLeft">←</button><button class="secondary" data-key="ArrowRight">→</button>
+<button class="secondary" data-key="Home">Home</button><button class="secondary" data-key="End">End</button><button class="secondary" data-key="Delete">Del</button><button class="secondary" data-key="F5">F5</button>
+</div></section>
+<section class="panel"><strong>Shortcuts</strong><div class="row" style="margin-top:10px">
+<button class="secondary" data-shortcut="Alt+Tab">Alt + Tab</button><button class="secondary" data-shortcut="Ctrl+Alt+Del">Ctrl + Alt + Del</button><button class="secondary" data-shortcut="Win">Windows</button>
+</div><p><small>Clipboard permission depends on your browser. Session tokens are kept only in this page.</small></p></section>
+</main><script>
+(()=>{
+const $=id=>document.getElementById(id);let ws=null,pc=null,channel=null,session="",token="",connected=false,closing=false,retry=1000,timer=null,scheduled=false;
+const status=s=>$("status").textContent=s,error=s=>$("error").textContent=s;
+function cleanup(){
+ if(channel){channel.onopen=null;channel.onclose=null;try{channel.close()}catch(_){}}channel=null;
+ if(pc){pc.onconnectionstatechange=null;try{pc.close()}catch(_){}}pc=null;
+ if(ws){ws.onclose=null;try{ws.close()}catch(_){}}ws=null;
+}
+function reconnect(reason){
+ if(!connected||closing||scheduled)return;scheduled=true;const wait=retry;retry=Math.min(30000,retry*2);
+ status(reason+" · retry in "+Math.ceil(wait/1000)+"s");
+ timer=setTimeout(()=>{scheduled=false;cleanup();connect(true)},wait);
+}
+function signal(message){if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"peer_message",message}))}
+function send(event){if(channel&&channel.readyState==="open")channel.send(JSON.stringify(event))}
+function waitIce(peer){if(peer.iceGatheringState==="complete")return Promise.resolve();return new Promise(resolve=>{
+ const f=()=>{if(peer.iceGatheringState==="complete"){peer.removeEventListener("icegatheringstatechange",f);resolve()}};
+ peer.addEventListener("icegatheringstatechange",f);setTimeout(resolve,9000);
+})}
+async function connect(){
+ session=$("session").value.trim();token=$("token").value.trim();
+ if(!session||!token){error("Session ID and phone token are required");return}
+ $("connect").disabled=true;error("");status("Connecting…");
+ try{
+  const ice=await fetch("/api/ice").then(r=>r.json()),id=crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2);
+  const scheme=location.protocol==="https:"?"wss:":"ws:";
+  ws=new WebSocket(scheme+"//"+location.host+"/ws/"+encodeURIComponent(session)+"/phone?peer_id="+id);
+  ws.onclose=e=>{
+   if(e.code===1008&&connected){connected=false;$("login").style.display="block";$("connect").disabled=false;error("Session expired or revoked. Create a new session.");status("Session expired");return}
+   reconnect("Signaling disconnected");
+  };
+  await new Promise((ok,no)=>{ws.onopen=ok;ws.onerror=()=>no(Error("Signaling connection failed"));setTimeout(()=>no(Error("Connection timeout")),12000)});
+  ws.send(JSON.stringify({type:"auth",token}));
+  await new Promise((ok,no)=>{const t=setTimeout(()=>no(Error("Authentication timeout")),8000);const h=e=>{
+   const d=JSON.parse(e.data);if(d.type==="connected"){clearTimeout(t);ws.removeEventListener("message",h);ok()}
+  };ws.addEventListener("message",h);ws.addEventListener("close",()=>{clearTimeout(t);no(Error("Session rejected or expired"))},{once:true})});
+  connected=true;retry=1000;pc=new RTCPeerConnection({iceServers:ice.iceServers||[]});
+  channel=pc.createDataChannel("phone-keyboard",{ordered:true});
+  channel.onopen=()=>{$("keys").disabled=false;$("paste").disabled=false;$("clear").disabled=false;$("login").style.display="none";status("Connected · live typing enabled");$("keys").focus()};
+  channel.onclose=()=>reconnect("Keyboard channel closed");
+  pc.onconnectionstatechange=()=>{
+   if(!pc)return;const s=pc.connectionState;status("Connection: "+s);
+   if(s==="connected"){connected=true;retry=1000}
+   if(s==="failed"||s==="closed")reconnect("Connection lost");
+   if(s==="disconnected")setTimeout(()=>{if(pc&&pc.connectionState==="disconnected")reconnect("Connection interrupted")},4000);
+  };
+  ws.addEventListener("message",async e=>{
+   const d=JSON.parse(e.data);
+   if(d.type==="signal"&&d.message?.type==="answer"&&pc&&!pc.remoteDescription)await pc.setRemoteDescription({type:"answer",sdp:d.message.sdp});
+   if(d.type==="error"&&d.code==="host_offline")error("Linux Cloud PC host is offline. Start it, then reconnect.");
+  });
+  const offer=await pc.createOffer();await pc.setLocalDescription(offer);await waitIce(pc);
+  signal({type:"offer",sdp:pc.localDescription.sdp});status("Negotiating keyboard channel…");
+ }catch(e){
+  error(e.message||"Unable to connect");
+  if(connected){cleanup();reconnect("Connection interrupted")}
+  else{status("Not connected");$("connect").disabled=false;cleanup()}
+ }
+}
+const codes={Tab:"Tab",Enter:"Enter",Backspace:"Backspace",Escape:"Escape",ArrowUp:"ArrowUp",ArrowDown:"ArrowDown",ArrowLeft:"ArrowLeft",ArrowRight:"ArrowRight",Home:"Home",End:"End",Delete:"Delete",F5:"F5",Control:"ControlLeft",Alt:"AltLeft",Shift:"ShiftLeft",Meta:"MetaLeft",CapsLock:"CapsLock"};
+$("keys").addEventListener("beforeinput",e=>{
+ if(e.inputType==="insertText"&&e.data){send({type:"text",text:e.data});e.preventDefault()}
+ else if(e.inputType==="insertLineBreak"){send({type:"key",action:"down",code:"Enter"});send({type:"key",action:"up",code:"Enter"});e.preventDefault()}
+ else if(e.inputType==="deleteContentBackward"){send({type:"key",action:"down",code:"Backspace"});send({type:"key",action:"up",code:"Backspace"});e.preventDefault()}
+});
+$("keys").addEventListener("keydown",e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey){send({type:"key",action:"down",code:e.code});e.preventDefault();return}
+ if(e.key.length!==1&&codes[e.key]){send({type:"key",action:"down",code:codes[e.key]});e.preventDefault()}
+});
+$("keys").addEventListener("keyup",e=>{
+ if(codes[e.key])send({type:"key",action:"up",code:codes[e.key]});
+ else if(e.ctrlKey||e.altKey||e.metaKey)send({type:"key",action:"up",code:e.code});
+});
+document.querySelectorAll("[data-key]").forEach(b=>b.addEventListener("pointerdown",e=>{
+ e.preventDefault();const code=b.dataset.key;send({type:"key",action:"down",code});send({type:"key",action:"up",code});
+}));
+function shortcut(value){
+ const sequence=value==="Alt+Tab"?["AltLeft","Tab"]:value==="Ctrl+Alt+Del"?["ControlLeft","AltLeft","Delete"]:["MetaLeft"];
+ sequence.forEach(code=>send({type:"key",action:"down",code}));
+ [...sequence].reverse().forEach(code=>send({type:"key",action:"up",code}));
+}
+document.querySelectorAll("[data-shortcut]").forEach(b=>b.addEventListener("click",()=>shortcut(b.dataset.shortcut)));
+$("paste").addEventListener("click",async()=>{
+ try{const text=await navigator.clipboard.readText();if(text)send({type:"text",text:text.slice(0,4096)});else error("Clipboard is empty")}
+ catch(_){error("Clipboard permission blocked by browser")}
+});
+$("clear").addEventListener("click",()=>$("keys").value="");
+$("connect").addEventListener("click",()=>connect());
+window.addEventListener("beforeunload",()=>{closing=true;clearTimeout(timer);cleanup()});
+})();
+</script></body></html>

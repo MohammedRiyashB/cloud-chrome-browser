@@ -1,1 +1,1 @@
-"""Windows Cloud PC VM host package."""
+"""QEMU/KVM Windows VM host implementation."""
