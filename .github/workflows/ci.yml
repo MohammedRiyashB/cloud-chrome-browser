@@ -30,7 +30,7 @@ jobs:
         with:
           node-version: "24"
       - name: Compile Python modules
-        run: python -m compileall -q server.py relay_server.py kaggle_agent.py nvenc_stream.py virtual_gamepad.py gpu_runtime.py
+        run: python -m compileall -q server.py relay_server.py kaggle_agent.py nvenc_stream.py gpu_runtime.py
       - name: Parse embedded browser JavaScript
         run: |
           python - <<'PY'
@@ -67,7 +67,7 @@ jobs:
         run: python -m pip install --no-cache-dir -r requirements.txt -r requirements-webrtc.txt
       - name: Verify imports and dependency consistency
         run: |
-          python -c "import aiortc, evdev, fastapi, playwright, uvicorn, websockets; print('All pinned agent and WebRTC dependencies import successfully')"
+          python -c "import aiortc, fastapi, playwright, uvicorn, websockets; print('All pinned agent and WebRTC dependencies import successfully')"
           python -m pip check
 
   unit-tests:

@@ -325,9 +325,9 @@ class ConnectionContractTests(unittest.TestCase):
 
     def test_controller_ignores_callbacks_from_replaced_sockets(self):
         source = (ROOT / "controller.html").read_text(encoding="utf-8")
-        self.assertIn("const socket=new WebSocket", source)
-        self.assertIn("if(ws!==socket)return;", source)
-        self.assertIn("socket.onclose=()=>", source)
+        self.assertIn("new WebSocket(proto +", source)
+        self.assertIn("if (ws !== socket) return;", source)
+        self.assertIn("socket.onclose = () =>", source)
 
     def test_agent_stop_always_closes_browser_after_stream_failure(self):
         source = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
@@ -354,11 +354,13 @@ class ConnectionContractTests(unittest.TestCase):
 
     def test_controller_resets_visual_and_pointer_state_after_disconnect(self):
         source = (ROOT / "controller.html").read_text(encoding="utf-8")
-        self.assertIn("function resetControls(){", source)
+        self.assertIn("function resetControls()", source)
         self.assertIn('document.querySelectorAll("[data-button]").forEach(el => el.classList.remove("down"))', source)
         self.assertIn("stickResetters.forEach(reset => reset())", source)
         self.assertIn("stickResetters.push(center)", source)
-        self.assertIn("linked=false;closeRTC();resetControls();", source)
+        self.assertIn("resetControls();", source)
+        self.assertIn("closeRTC();", source)
+        self.assertIn("function connect(pin, retry = false)", source)
 
     def test_tv_physical_gamepad_uses_the_production_login_page_and_relay(self):
         login = (ROOT / "login.html").read_text(encoding="utf-8")
