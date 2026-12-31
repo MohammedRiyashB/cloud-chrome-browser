@@ -44,11 +44,6 @@ button,input{font:inherit}button{cursor:pointer}
 #phone-help code{color:#baff65;word-break:break-all}
 #err{margin-top:12px;color:#ffaaa0;font-size:12px;min-height:18px;line-height:1.45}
 #stats{position:fixed;left:12px;bottom:max(10px,env(safe-area-inset-bottom));z-index:2;max-width:90vw;padding:7px 10px;background:#07100ecc;border:1px solid #a8e63e25;border-radius:9px;color:#c5d5c0;font:10px ui-monospace,monospace;pointer-events:none}
-#tv-keyboard{position:fixed;z-index:6;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);display:none;width:min(680px,94vw);padding:12px;border:1px solid #a8e63e66;border-radius:16px;background:#0b120ef7;box-shadow:0 20px 70px #000d;backdrop-filter:blur(20px)}
-#tv-keyboard.open{display:flex;gap:8px;align-items:center}
-#tv-text{flex:1;min-width:0;height:46px;border:1px solid #ffffff22;border-radius:10px;background:#080d0b;color:#f5f8f2;padding:0 12px;font-size:16px}
-#tv-send,#tv-close{height:46px;min-width:62px;border:0;border-radius:10px;background:#a8e63e;color:#10170b;font-size:11px;font-weight:900}
-#tv-close{background:#303b32;color:#f2f5ef}
 .hide{display:none!important}
 @media(max-width:520px){#bar{gap:6px}#state{font-size:9px;padding:9px 10px}#quick-menu{width:185px}#pair-pin{padding:9px 12px}#panel{padding:23px;border-radius:22px}}
 </style>
@@ -67,7 +62,6 @@ button,input{font:inherit}button{cursor:pointer}
   <div id="menu-wrap">
    <button id="menu-button" type="button" aria-label="Open controls menu" aria-expanded="false">⋮</button>
    <div id="quick-menu" role="menu">
-    <button class="menu-item" id="menu-keyboard" type="button" role="menuitem">⌨&nbsp; On-screen keyboard</button>
     <button class="menu-item" id="sound" type="button" role="menuitem" disabled>◖&nbsp; Sound off</button>
     <button class="menu-item" id="full" type="button" role="menuitem">⛶&nbsp; Fullscreen</button>
     <button class="menu-item" id="new-pin" type="button" role="menuitem" disabled>⌁&nbsp; Generate new phone PIN</button>
@@ -90,11 +84,6 @@ button,input{font:inherit}button{cursor:pointer}
    <div id="err" role="status"></div>
   </form>
  </section>
- <form id="tv-keyboard" autocomplete="off">
-  <input id="tv-text" type="text" placeholder="Type a website, email or search…">
-  <button id="tv-send" type="submit">SEND</button>
-  <button id="tv-close" type="button">CLOSE</button>
- </form>
  <div id="stats">Waiting for Cloud PC…</div>
 </main>
 <script>
@@ -339,15 +328,6 @@ async function generateNewPin(){
 }
 $("new-pin").addEventListener("click",generateNewPin);
 $("menu-reconnect").addEventListener("click",()=>{closeMenu();connectTransport(true)});
-$("menu-keyboard").addEventListener("click",()=>{
- closeMenu();$("tv-keyboard").classList.add("open");$("tv-text").focus();
-});
-$("tv-close").addEventListener("click",()=>{$("tv-keyboard").classList.remove("open");video.focus()});
-$("tv-keyboard").addEventListener("submit",event=>{
- event.preventDefault();const text=$("tv-text").value;
- if(text&&reliable&&reliable.readyState==="open")reliable.send(JSON.stringify({type:"text",text}));
- $("tv-text").value="";$("tv-keyboard").classList.remove("open");video.focus();
-});
 $("sound").addEventListener("click",()=>{
  video.muted=!video.muted;$("sound").textContent=video.muted?"◖  Sound off":"◖  Sound on";
  if(!video.muted)video.play().catch(()=>{});
@@ -391,14 +371,6 @@ video.addEventListener("wheel",event=>{
  sendInput({type:"wheel",dx:Math.round(event.deltaX),dy:Math.round(event.deltaY)});
  event.preventDefault();
 },{passive:false});
-window.addEventListener("keydown",event=>{
- if(["INPUT","TEXTAREA"].includes(document.activeElement.tagName))return;
- sendInput({type:"key",action:"down",code:event.code});event.preventDefault();
-});
-window.addEventListener("keyup",event=>{
- if(["INPUT","TEXTAREA"].includes(document.activeElement.tagName))return;
- sendInput({type:"key",action:"up",code:event.code});
-});
 video.addEventListener("playing",()=>{$("login").classList.add("hide");setStatus(controllerConnected?"PHONE KEYBOARD · CONNECTED":"LIVE · WINDOWS CLOUD PC")});
 video.addEventListener("waiting",()=>{if(connected)setStatus("BUFFERING")});
 video.addEventListener("error",()=>{if(connected)setStatus("VIDEO PLAYBACK ERROR")});

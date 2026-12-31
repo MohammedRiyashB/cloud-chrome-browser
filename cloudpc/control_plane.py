@@ -50,23 +50,6 @@ async def disconnect_tv_clients(state,reason:str):
         except Exception:
             pass
 
-async def disconnect_phone_clients(state,reason:str):
-    """Close existing phone peers and release their host-side input sessions."""
-    peers=[(peer,ws) for peer,ws in tuple(state.clients.items())
-           if state.client_roles.get(peer)=="phone"]
-    for peer,ws in peers:
-        await safe_send(state.host,{"type":"client_left","peer_id":peer,"role":"phone"})
-        if state.clients.get(peer) is ws:
-            state.clients.pop(peer,None)
-            state.client_roles.pop(peer,None)
-        try:
-            await ws.close(code=1008,reason=reason)
-        except Exception:
-            pass
-    if peers:
-        for peer,ws in tuple(state.clients.items()):
-            if state.client_roles.get(peer)=="tv":
-                await safe_send(ws,{"type":"controller_status","connected":False})
 
 
 @app.get("/healthz")

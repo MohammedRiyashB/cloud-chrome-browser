@@ -1,4 +1,7 @@
+import ast
+import inspect
 import unittest
+from cloudpc import control_plane
 from cloudpc.control_plane import app,health,status
 
 
@@ -12,6 +15,11 @@ class ControlPlaneTests(unittest.TestCase):
         result=status()
         self.assertIn("not-live-reported",result["vm_boot"])
         self.assertIn("implemented-not-live",result["desktop_stream"])
+
+    def test_phone_disconnect_helper_is_defined_once(self):
+        tree=ast.parse(inspect.getsource(control_plane))
+        names=[node.name for node in ast.walk(tree) if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef))]
+        self.assertEqual(names.count("disconnect_phone_clients"),1)
 
     def test_routes(self):
         paths={route.path for route in app.routes}

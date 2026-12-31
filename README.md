@@ -74,7 +74,7 @@ python -m cloudpc.host_runtime \
   --control-plane https://cloud-chrome-browser.onrender.com --session-id SESSION_ID
 ```
 
-Open `/tv` on the television and `/phone` on the phone. Enter the session ID and the matching role token.
+Open `/tv` on the television and enter the TV access password. The TV displays a fresh six-digit phone pairing PIN. Open `/controller` on the phone and enter only that PIN; the phone does not need the session ID or a role token. The PIN is exchanged for a scoped phone token and expires after six hours.
 
 ## Storage semantics
 
@@ -86,7 +86,7 @@ The default profile is 1920×1080 at 60 FPS and 12 Mbps. This is a target to ben
 
 The Windows guest uses generic VGA: PCI/vGPU passthrough is not configured, so Windows 3D/game rendering is not guaranteed accelerated. The host can probe whether FFmpeg NVENC is available, but the live aiortc H.264 sender currently uses software encoding. NVENC is **not** yet wired into the live sender. QEMU HDA routes Windows audio to a PulseAudio null sink; the host captures its monitor as 48 kHz stereo WebRTC audio (Opus). If loopback capture is unavailable, the audio track sends silence and telemetry marks it inactive.
 
-Mouse movement uses an unordered no-retransmit data channel; the host coalesces stale positions. Keyboard and click events use a reliable channel. 0 ms end-to-end latency is impossible; the goal is low and stable measured latency. Audio/video quality and frame rate must be benchmarked on the actual VM and network.
+TV input is mouse-only: movement, left/middle/right clicks and wheel. Phone input is keyboard-only: the K120 layout's letters, digits, punctuation, modifiers, function keys, navigation cluster and numeric keypad. The host enforces this role allowlist for every data-channel event. Every visible phone key has a QEMU qcode mapping; unknown codes are rejected rather than ignored. Pressed phone keys and TV mouse buttons are tracked per peer and released on disconnect. Mouse movement uses an unordered no-retransmit data channel; the host coalesces stale positions. Keyboard and click events use a reliable channel. 0 ms end-to-end latency is impossible; the goal is low and stable measured latency. Audio/video quality and frame rate must be benchmarked on the actual VM and network.
 
 ## Hosted notebook restrictions
 

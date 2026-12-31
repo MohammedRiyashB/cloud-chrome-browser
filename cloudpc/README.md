@@ -42,7 +42,10 @@ Supply `--iso /path/to/Windows11.iso` only for first install; subsequent boots u
 
 - TV gets a WebRTC H.264 video track and 48 kHz stereo Opus audio track.
 - TV mouse movement uses a separate unordered, no-retransmit data channel. Stale pointer positions are coalesced on the host.
-- Mouse buttons, wheel and phone keyboard/clipboard use a reliable channel and a serialized input worker.
+- TV input is restricted to mouse movement, buttons and wheel; the phone role is restricted to keyboard keys and text insertion. The host checks the peer role before queueing each event.
+- The QEMU map covers every visible K120 phone key, including punctuation, modifiers, function/navigation keys, PrintScreen/ScrollLock/Pause, ContextMenu and all numeric-keypad keys. Unsupported key codes are explicitly rejected.
+- Held phone keys/modifiers and TV mouse buttons are tracked per peer and released through QMP before the peer is closed.
+- Mouse buttons, wheel and phone keyboard use a reliable channel and a serialized input worker.
 - Render is signaling-only; video and audio do not pass through Render.
 - NVENC is probed, but live aiortc H.264 hardware encoding is not integrated yet. Current live sender is software encoded.
 - 0 ms end-to-end latency is impossible. Measure RTT, decode FPS, jitter and packet loss on the actual network.
