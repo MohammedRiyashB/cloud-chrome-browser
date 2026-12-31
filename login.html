@@ -138,17 +138,13 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     <input id="password" type="password" placeholder="Enter access password" autocomplete="current-password" autocapitalize="off" spellcheck="false">
     <label for="profile">STREAM PROFILE</label>
     <select id="profile">
-      <option value="auto" selected>Auto · Network adaptive (recommended)</option>
-      <option value="720p60">720p · 60 FPS — Balanced</option>
-      <option value="720p30">720p · 30 FPS — TV compatibility</option>
-      <option value="1080p60">1080p · 60 FPS — High quality</option>
-      <option value="720p120">720p · 120 FPS — Experimental</option>
-      <option value="1080p120">1080p · 120 FPS — Very high load</option>
-      <option value="1080p30">1080p · 30 FPS — Quality</option>
-      <option value="1440p60">1440p · 60 FPS — High load</option>
-      <option value="4k30">4K · 30 FPS — Extreme load</option>
+      <option value="auto" selected>Auto HD · 720p60 → 1080p60</option>
+      <option value="1080p60">1080p · 60 FPS — Full HD high quality</option>
+      <option value="1080p30">1080p · 30 FPS — Full HD balanced</option>
+      <option value="720p60">720p · 60 FPS — Smooth</option>
+      <option value="720p30">720p · 30 FPS — Low bandwidth</option>
     </select>
-    <div id="profile-note">Auto starts at 720p60 and drops to 720p30 when the TV falls behind; it restores 60 FPS when stable. Connect a controller to the TV, focus the stream and press any button to use it.</div>
+    <div id="profile-note">Auto starts at 720p60, steps down to 720p30 under load, and promotes to 1080p60 after sustained healthy playback. Full HD is rendered once and the NVENC output is scaled per profile. Connect a controller to the TV, focus the stream and press any button to use it.</div>
     <button id="connect" type="submit">CONNECT TO TV&nbsp; →</button>
     <button id="gamepad-option" type="button">🎮&nbsp; SET UP PHONE GAMEPAD</button>
     <div id="gamepad-help" class="hide">
@@ -173,6 +169,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   let streamMode = "mse", mediaSource = null, sourceBuffer = null;
   let mseQueue = [], mseQueuedBytes = 0, mseFallbackTimer = null, mseFrameSeen = false;
   let autoQuality = true, activeProfile = "720p60", qualityBadWindows = 0, qualityGoodWindows = 0, lastQualityChange = 0;
+  let qualityStallCount = 0, qualityLastStallCount = 0, qualityLastPlaybackStats = null;
+  const AUTO_PROFILES = ["720p30", "720p60", "1080p60"];
   const H264_MIME = 'video/mp4; codecs="avc1.4D002A"';
   const H264_AAC_MIME = 'video/mp4; codecs="avc1.4D002A,mp4a.40.2"';
   const canMse = !!(window.MediaSource && MediaSource.isTypeSupported(H264_MIME));
@@ -242,25 +240,53 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   }
   function requestAutoProfile(profile) {
     if (!autoQuality || !ws || ws.readyState !== WebSocket.OPEN || profile === activeProfile) return;
+    if (!AUTO_PROFILES.includes(profile)) return;
     activeProfile = profile;
     lastQualityChange = performance.now();
     qualityBadWindows = 0; qualityGoodWindows = 0;
-    status("NETWORK ADAPT · " + profile.toUpperCase());
+    status("AUTO HD · " + profile.toUpperCase());
     send({type:"quality",profile});
+  }
+  function stepAutoProfile(direction) {
+    const index = AUTO_PROFILES.indexOf(activeProfile);
+    if (index < 0) return;
+    const next = AUTO_PROFILES[Math.max(0, Math.min(AUTO_PROFILES.length - 1, index + direction))];
+    if (next !== activeProfile) requestAutoProfile(next);
   }
   function monitorNetworkQuality() {
     if (!autoQuality || streamMode !== "mse" || !sourceBuffer || !sourceBuffer.buffered.length) return;
     const now = performance.now();
-    if (now - lastQualityChange < 18000) return;
+    if (now - lastQualityChange < 14000) return;
     let ahead = 0;
     try { ahead = sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1) - videoScreen.currentTime; } catch (_) { return; }
-    const overloaded = ahead > 0.9 || mseQueuedBytes > 512 * 1024;
-    const healthy = ahead < 0.38 && mseQueuedBytes < 96 * 1024;
+
+    let droppedDelta = 0, totalDelta = 0, droppedRatio = 0;
+    try {
+      const playback = videoScreen.getVideoPlaybackQuality?.();
+      if (playback) {
+        const dropped = Number(playback.droppedVideoFrames) || 0;
+        const total = Number(playback.totalVideoFrames) || 0;
+        if (qualityLastPlaybackStats) {
+          droppedDelta = Math.max(0, dropped - qualityLastPlaybackStats.dropped);
+          totalDelta = Math.max(0, total - qualityLastPlaybackStats.total);
+          droppedRatio = totalDelta > 0 ? droppedDelta / totalDelta : 0;
+        }
+        qualityLastPlaybackStats = {dropped,total};
+      }
+    } catch (_) {}
+    const stallDelta = qualityStallCount - qualityLastStallCount;
+    qualityLastStallCount = qualityStallCount;
+    const overloaded = ahead > 0.82 || mseQueuedBytes > 768 * 1024
+      || stallDelta >= 1 || (totalDelta >= 30 && droppedRatio > 0.06);
+    const healthy = ahead < 0.34 && mseQueuedBytes < 128 * 1024
+      && stallDelta === 0 && (totalDelta < 30 || droppedRatio < 0.025);
     qualityBadWindows = overloaded ? qualityBadWindows + 1 : 0;
     qualityGoodWindows = healthy ? qualityGoodWindows + 1 : 0;
-    if (qualityBadWindows >= 2 && activeProfile === "720p60") requestAutoProfile("720p30");
-    else if (qualityGoodWindows >= 5 && activeProfile === "720p30") requestAutoProfile("720p60");
+    if (qualityBadWindows >= 2) stepAutoProfile(-1);
+    else if (qualityGoodWindows >= 6) stepAutoProfile(1);
   }
+  videoScreen.addEventListener("waiting", () => { qualityStallCount++; });
+  videoScreen.addEventListener("stalled", () => { qualityStallCount++; });
   setInterval(monitorNetworkQuality, 4000);
   function drainMse() {
     if (!sourceBuffer || sourceBuffer.updating || !mediaSource || mediaSource.readyState !== "open") return;
@@ -284,8 +310,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   function appendMse(data) {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
     mseQueue.push(bytes); mseQueuedBytes += bytes.byteLength;
-    if (mseQueuedBytes > 1024 * 1024 && autoQuality && activeProfile === "720p60") {
-      requestAutoProfile("720p30");
+    if (mseQueuedBytes > 1024 * 1024 && autoQuality && activeProfile !== "720p30") {
+      stepAutoProfile(-1);
     }
     if (mseQueuedBytes > 2 * 1024 * 1024) {
       failH264("TV cannot consume the H.264 stream quickly enough.");
@@ -396,7 +422,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       }
       let message; try { message = JSON.parse(event.data); } catch (_) { return; }
       if (message.type === "stream-config") {
-        if (message.profile === "720p30" || message.profile === "720p60") activeProfile = message.profile;
+        if (["720p30","720p60","1080p30","1080p60"].includes(message.profile)) activeProfile = message.profile;
         if (message.mode === "mse") {
           if (startMse(message.mime || H264_MIME)) {
             $("sound").disabled = !message.audio;
