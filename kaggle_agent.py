@@ -41,7 +41,7 @@ async def h264_stream(ws, profile, audio_requested):
     )
     if encoder.capture_mode != "x11grab":
         await encoder.close()
-        raise RuntimeError("Direct X11 capture is required; no JPEG capture path is permitted.")
+        raise RuntimeError("Direct X11 capture is required; no image capture path is permitted.")
     await send_json(ws, {
         "type":"stream-config", "mode":"mse", "mime":encoder.mime,
         "encoder":"NVIDIA H.264 NVENC", "capture":"x11grab",
@@ -62,16 +62,16 @@ async def stream_session(ws, profile_name, video_mode, audio_mode):
         print("[agent] selected profile:",profile,flush=True)
         await session.start()
         if video_mode != "mse":
-            raise RuntimeError("H.264-only mode enforced; JPEG transport is disabled.")
+            raise RuntimeError("H.264-only mode enforced; image transport is disabled.")
         if not await nvenc_available():
-            raise RuntimeError("NVIDIA NVENC is unavailable; refusing JPEG fallback in H.264-only mode.")
+            raise RuntimeError("NVIDIA NVENC is unavailable; refusing image fallback in H.264-only mode.")
         try:
             await h264_stream(ws,profile,audio_mode)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            print("[nvenc] H.264 failed; JPEG fallback disabled:",str(exc)[:220],flush=True)
-            raise RuntimeError("H.264 NVENC stream failed; JPEG fallback is disabled.") from exc
+            print("[nvenc] H.264 failed; image fallback disabled:",str(exc)[:220],flush=True)
+            raise RuntimeError("H.264 NVENC stream failed; image fallback is disabled.") from exc
     except asyncio.CancelledError:
         raise
     except Exception as exc:
@@ -131,7 +131,6 @@ async def run_session(ws):
                     if previous_task is not None:
                         previous_task.cancel()
                         await asyncio.gather(previous_task,return_exceptions=True)
-                    await session.stop_screencast()
                     profile_name = requested
                     print("[agent] adaptive stream profile:",profile_name,flush=True)
                     stream_task = asyncio.create_task(
@@ -140,7 +139,7 @@ async def run_session(ws):
                     )
                     stream_task.add_done_callback(stream_finished)
             elif kind == "stream-mode" and started:
-                await send_json(ws, {"type":"agent-error","message":"H.264-only mode enforced; JPEG switching is disabled."})
+                await send_json(ws, {"type":"agent-error","message":"H.264-only mode enforced; stream mode switching is disabled."})
             elif kind == "stop":
                 if stream_task:
                     if not stream_task.done():
@@ -157,8 +156,6 @@ async def run_session(ws):
                         "seq":msg.get("seq"),
                         "client_ts":msg.get("client_ts")
                     })
-                if session.stream_cdp is not None and session.stream_page is not session.page:
-                    await session.start_screencast()
                 if msg.get("command") not in ("gamepad","pointer","touch","keydown","keyup","text"):
                     await send_json(ws,{"type":"status","result":result})
     finally:
