@@ -13,8 +13,8 @@ Firebase does not host or execute the Python backend. The Firebase frontend buil
 
 ## 2. Assets to protect
 
-- TV access password (\`BROWSER_PASSWORD\`).
-- Agent-to-relay authentication secret (\`RELAY_SECRET\`).
+- TV access password (`BROWSER_PASSWORD`).
+- Agent-to-relay authentication secret (`RELAY_SECRET`).
 - Optional TURN username and credential.
 - Active browser session, authenticated websites, cookies, and user-entered content.
 - Phone pairing PIN and connected controller session.
@@ -32,11 +32,11 @@ Firebase does not host or execute the Python backend. The Firebase frontend buil
 
 ## 4. Existing controls
 
-- Firebase publishes only \`firebase/public\`; backend Python source is not part of the Hosting directory.
-- \`backend-config.js\` contains only the public Colab HTTPS origin. It must not contain passwords, relay secrets, TURN credentials, or service-account keys.
+- Firebase publishes only `firebase/public`; backend Python source is not part of the Hosting directory.
+- `backend-config.js` contains only the public Colab HTTPS origin. It must not contain passwords, relay secrets, TURN credentials, or service-account keys.
 - Firebase clients use HTTPS-hosted pages and connect to the backend using WSS.
-- The TV viewer authenticates with \`BROWSER_PASSWORD\`.
-- The Colab agent authenticates to \`/agent\` with \`RELAY_SECRET\`.
+- The TV viewer authenticates with `BROWSER_PASSWORD`.
+- The Colab agent authenticates to `/agent` with `RELAY_SECRET`.
 - Phone pairing uses a six-digit PIN with backend-side rate limiting.
 - TV password attempts are rate-limited by the existing relay.
 - The relay uses bounded frame queues and rejects unsupported stream modes.
@@ -46,7 +46,7 @@ Firebase does not host or execute the Python backend. The Firebase frontend buil
 
 - The Quick Tunnel is public and temporary. Anyone can reach the relay's public network address, even though authenticated control routes require credentials.
 - The current WebSocket routes do not establish Firebase Origin allowlisting as a security boundary. Do not rely on the frontend hostname to protect backend access.
-- \`/healthz\` exposes operational status metadata publicly through the tunnel.
+- `/healthz` exposes operational status metadata publicly through the tunnel.
 - The gamepad diagnostics WebSocket is a public diagnostics endpoint with rate limiting; it should not be used to transmit credentials or private content.
 - The backend stores pairing, active connections, and rate-limit counters in process memory. It is not a multi-tenant session platform.
 - Colab may run the agent as root. Chromium's sandbox is disabled in that mode, so a compromised page may have a larger impact on the notebook runtime.
@@ -55,7 +55,7 @@ Firebase does not host or execute the Python backend. The Firebase frontend buil
 
 ## 6. Operator requirements
 
-- Keep \`BROWSER_PASSWORD\`, \`RELAY_SECRET\`, TURN credentials, Firebase CLI credentials, and service-account keys out of GitHub and Firebase public assets.
+- Keep `BROWSER_PASSWORD`, `RELAY_SECRET`, TURN credentials, Firebase CLI credentials, and service-account keys out of GitHub and Firebase public assets.
 - Use separate values for the TV password and agent secret.
 - Use a strong TV password; rotate it after suspected exposure.
 - Keep the Colab notebook private and do not share runtime secrets in screenshots or logs.
@@ -77,7 +77,7 @@ Firebase does not host or execute the Python backend. The Firebase frontend buil
 If a password, agent secret, Firebase credential, or TURN credential is suspected to be exposed:
 
 1. Stop the affected Colab runtime.
-2. Generate new \`BROWSER_PASSWORD\` and \`RELAY_SECRET\` values and replace optional TURN credentials if applicable.
+2. Generate new `BROWSER_PASSWORD` and `RELAY_SECRET` values and replace optional TURN credentials if applicable.
 3. Remove any committed credential from the repository and rotate the credential at its source; deleting a Git file alone does not revoke a secret.
 4. Review GitHub Actions, Firebase Hosting deployments, and runtime logs for unexpected access.
 5. Restart Colab and verify the current tunnel origin before redeploying the Firebase frontend.
