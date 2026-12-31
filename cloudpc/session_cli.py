@@ -22,7 +22,7 @@ def main():
     print("\nPHONE SETUP")
     print("Open: "+args.control_plane.rstrip("/")+data["clients"]["phone"])
     print("Enter this six-digit PIN on the phone: "+data["phone_pin"])
-    print("PIN: "+data["phone_pin"])
+
     print("The phone PIN is displayed once. Keep it private.")
 
 

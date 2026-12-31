@@ -18,6 +18,21 @@ class SessionTests(unittest.TestCase):
         self.assertTrue(registry.authenticate(state, "phone", phone_token))
         self.assertFalse(registry.authenticate(state, "phone", "wrong"))
 
+    def test_pin_lookup_and_rotation(self):
+        registry = SessionRegistry()
+        state, _, pin = registry.create()
+        self.assertIs(registry.find_by_phone_pin(pin), state)
+        fresh_pin = registry.rotate_phone_pin(state)
+        self.assertEqual(len(fresh_pin), 6)
+        self.assertNotEqual(fresh_pin, pin)
+        self.assertIsNone(registry.find_by_phone_pin(pin))
+        self.assertIs(registry.find_by_phone_pin(fresh_pin), state)
+
+    def test_active_sessions_have_unique_pairing_pins(self):
+        registry = SessionRegistry()
+        pins = [registry.create()[2] for _ in range(100)]
+        self.assertEqual(len(pins), len(set(pins)))
+
     def test_expired_session_removed(self):
         registry = SessionRegistry()
         state, _, _ = registry.create()
