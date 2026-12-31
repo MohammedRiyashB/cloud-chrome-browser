@@ -236,7 +236,7 @@ async function connectPhone(){
   ws.addEventListener('message',async event=>{
    const data=JSON.parse(event.data);
    if(data.type==='signal'&&data.message&&data.message.type==='answer'&&pc&&!pc.remoteDescription)await pc.setRemoteDescription({type:'answer',sdp:data.message.sdp});
-   if(data.type==='error'&&data.code==='host_offline'){setStatus('HOST OFFLINE',false);showToast('Cloud PC host is offline')}
+   if(data.type==='error'&&data.code==='host_offline'){connected=false;$('keyboard-deck').classList.add('locked');setStatus('HOST OFFLINE',false);showToast('Cloud PC host is offline · retrying');cleanup();reconnect('Host offline')}
   });
   const offer=await pc.createOffer();await pc.setLocalDescription(offer);await waitIce(pc);
   ws.send(JSON.stringify({type:'peer_message',message:{type:'offer',sdp:pc.localDescription.sdp}}));setStatus('PAIRING',false);

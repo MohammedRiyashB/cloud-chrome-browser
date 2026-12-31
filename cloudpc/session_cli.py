@@ -17,10 +17,12 @@ def main():
     )
     with urllib.request.urlopen(request,timeout=25) as response:
         data=json.loads(response.read())
-    print(json.dumps(data,indent=2))
+    public_data={key:value for key,value in data.items() if key != "phone_pin"}
+    print(json.dumps(public_data,indent=2))
     print("\nPHONE SETUP")
     print("Open: "+args.control_plane.rstrip("/")+data["clients"]["phone"])
     print("Enter this six-digit PIN on the phone: "+data["phone_pin"])
+    print("PIN: "+data["phone_pin"])
     print("The phone PIN is displayed once. Keep it private.")
 
 
