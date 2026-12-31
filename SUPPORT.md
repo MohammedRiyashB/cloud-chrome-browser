@@ -52,9 +52,9 @@ If the notebook session stops, the relay cannot keep the remote browser running 
 | Agent authentication fails | Confirm `RENDER_URL` points to the relay and `RELAY_SECRET` matches exactly on both Render and the notebook. Check for accidental whitespace. |
 | TV password is rejected | Verify `BROWSER_PASSWORD` in Render. It is different from `RELAY_SECRET`. |
 | Pairing PIN is rejected | Reconnect the TV to create a fresh PIN, then pair while that TV session is still active. |
-| Black screen or playback error | Try `720p30`, confirm the TV browser supports the selected media path, and test the JPEG compatibility mode. |
-| NVENC is unavailable | Check the notebook GPU and FFmpeg build. The agent probes for a working encoder; JPEG is the fallback. |
-| Phone connects but game input is ignored | The phone uses browser-level Gamepad API emulation, not native USB/Bluetooth HID or XInput. Test compatibility in the actual TV browser and game. |
+| Black screen or playback error | Try `720p30`; verify Xvfb, FFmpeg `x11grab`, NVIDIA `h264_nvenc`, and TV H.264/MSE support. The stream intentionally stops if any required component is unavailable. |
+| NVENC is unavailable | Check the notebook GPU and FFmpeg build. The `h264_nvenc` encode probe must pass; there is no alternate video transport. |
+| Phone connects but game input is ignored | Check the agent log for `native Linux uinput` versus `browser Gamepad API fallback`. For native mode, verify writable `/dev/uinput` and installed `python-evdev` before Chromium launches; then test game recognition on the TV. |
 | Video is delayed or stutters | Try `720p30`, reduce other network traffic, use a stable network connection, and inspect notebook and Render logs. Internet latency cannot be eliminated by a setting. |
 | Notebook disconnects | Restart the notebook agent and reconnect the TV. GPU allocation and notebook session duration are controlled by the notebook platform. |
 | GHCR image publish fails with `permission_denied: write_package` | The Docker build may have completed, but the existing package denied the repository token. Open the [container package settings](https://github.com/users/MohammedRiyashB/packages/container/cloud-chrome-browser), use **Manage Actions access**, add `MohammedRiyashB/cloud-chrome-browser` with **Write** access, then rerun the [GHCR publishing workflow](https://github.com/MohammedRiyashB/cloud-chrome-browser/actions/workflows/publish-ghcr.yml). Package visibility (Public/Private) is a separate setting; do not add a personal access token to source code. |
@@ -100,7 +100,7 @@ If a secret may have been exposed, rotate it immediately in the relevant service
 
 Cloud Chrome is an experimental remote-browser and streaming project. It is not an official NVIDIA GeForce NOW client, a certified Samsung TV app, or a native Xbox controller implementation.
 
-- Gamepad input is emulated through the browser Gamepad API; it is not native HID or XInput.
+- When the notebook exposes `/dev/uinput`, the agent creates an OS-level virtual Xbox 360-compatible input device. If not, the browser Gamepad API bridge is used.
 - GeForce NOW controller recognition, DRM, and device-specific playback must be tested on the target hardware.
 - Capture FPS is a target, not a guaranteed display or game frame rate.
 - Input acknowledgements do not represent complete game-to-display latency; zero-millisecond internet latency is not possible.
