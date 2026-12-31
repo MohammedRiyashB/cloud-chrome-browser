@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
-"""One-command Colab/Kaggle setup and launcher for Cloud Chrome.
+"""One-command, Render-free Colab launcher for Cloud Chrome.
 
-The notebook cell should pull the latest main branch, set RENDER_URL and
-RELAY_SECRET, then run this script. It installs the notebook-side runtime,
-including PulseAudio and the optional aiortc WebRTC input transport.
+Starts the relay and browser agent inside the same Colab runtime.
+Cloudflare Tunnel should point to http://127.0.0.1:8765.
 """
 from __future__ import annotations
 
 import os
+import secrets
 import shutil
 import subprocess
 import sys
+import time
+from getpass import getpass
 from pathlib import Path
-
+from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parent
+PORT = int(os.getenv("PORT", "8765"))
+HEALTH_URL = f"http://127.0.0.1:{PORT}/healthz"
 
 
 def run(command: list[str], *, cwd: Path = ROOT) -> None:
@@ -22,16 +26,57 @@ def run(command: list[str], *, cwd: Path = ROOT) -> None:
     subprocess.run(command, cwd=str(cwd), check=True)
 
 
+def stop_old_local_processes() -> None:
+    try:
+        lines = subprocess.check_output(
+            ["ps", "-eo", "pid=,args="], text=True
+        ).splitlines()
+    except Exception:
+        return
+    for line in lines:
+        fields = line.strip().split(None, 1)
+        if len(fields) != 2 or not fields[0].isdigit():
+            continue
+        pid, command = int(fields[0]), fields[1]
+        if pid == os.getpid():
+            continue
+        if ("kaggle_agent.py" in command
+                or "uvicorn relay_server:app" in command):
+            try:
+                os.kill(pid, 15)
+            except ProcessLookupError:
+                pass
+
+
+def wait_for_relay(timeout: int = 60) -> dict:
+    deadline = time.monotonic() + timeout
+    last_error = None
+    while time.monotonic() < deadline:
+        try:
+            with urlopen(HEALTH_URL, timeout=3) as response:
+                import json
+                return json.loads(response.read().decode("utf-8"))
+        except Exception as exc:
+            last_error = exc
+            time.sleep(1)
+    raise RuntimeError(f"Local Colab relay did not become healthy: {last_error}")
+
+
 def main() -> None:
     if not (ROOT / "kaggle_agent.py").is_file():
         raise SystemExit("Run colab_bootstrap.py from the cloud-chrome-browser repository.")
+    for required in ("relay_server.py", "login.html", "controller.html"):
+        if not (ROOT / required).is_file():
+            raise SystemExit(f"Required local relay file is missing: {required}")
 
-    os.environ.setdefault("RENDER_URL", "https://cloud-chrome-browser.onrender.com")
+    os.environ["RELAY_URL"] = f"ws://127.0.0.1:{PORT}"
     if not os.environ.get("RELAY_SECRET", "").strip():
-        from getpass import getpass
-        os.environ["RELAY_SECRET"] = getpass("Render RELAY_SECRET: ").strip()
-    if not os.environ["RELAY_SECRET"]:
-        raise SystemExit("RELAY_SECRET is required; copy the exact value configured on Render.")
+        os.environ["RELAY_SECRET"] = secrets.token_urlsafe(32)
+        print("[colab-setup] Generated a new local relay secret.")
+    if not os.environ.get("BROWSER_PASSWORD", "").strip():
+        os.environ["BROWSER_PASSWORD"] = getpass("Set TV access password: ").strip()
+    if not os.environ["BROWSER_PASSWORD"]:
+        raise SystemExit("A non-empty BROWSER_PASSWORD is required.")
 
     os.environ.setdefault("ENABLE_AUDIO", "1")
     os.environ.setdefault("CAPTURE_MODE", "x11grab")
@@ -43,35 +88,37 @@ def main() -> None:
     if missing:
         run(["apt-get", "update", "-qq"])
         run([
-            "apt-get", "install", "-y",
-            "build-essential", "ffmpeg", "xvfb",
+            "apt-get", "install", "-y", "build-essential", "ffmpeg", "xvfb",
             "pulseaudio", "pulseaudio-utils", "xdotool",
         ])
 
     run([sys.executable, "-m", "pip", "install", "--no-cache-dir", "-r", "requirements.txt"])
     webrtc_requirements = ROOT / "requirements-webrtc.txt"
     if webrtc_requirements.is_file():
-        run([
-            sys.executable, "-m", "pip", "install", "--no-cache-dir",
-            "-r", "requirements-webrtc.txt",
-        ])
+        run([sys.executable, "-m", "pip", "install", "--no-cache-dir",
+             "-r", "requirements-webrtc.txt"])
+    run([sys.executable, "-m", "playwright", "install", "chromium", "--with-deps"])
 
-    run([
-        sys.executable, "-m", "playwright", "install", "chromium", "--with-deps",
-    ])
+    stop_old_local_processes()
+    time.sleep(2)
 
-    print(
-        "\n[colab-setup] Dependencies ready. Starting the Colab agent. "
-        "It will authenticate to Render, prestart Chromium/Xvfb, initialize "
-        "PulseAudio, verify NVIDIA NVENC, and keep reconnecting automatically.",
-        flush=True,
+    relay_log = open("/tmp/cloud-chrome-local-relay.log", "a", buffering=1)
+    relay = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "relay_server:app",
+         "--host", "0.0.0.0", "--port", str(PORT),
+         "--ws-ping-interval", "20", "--ws-ping-timeout", "60",
+         "--timeout-keep-alive", "75"],
+        cwd=str(ROOT), env=os.environ.copy(),
+        stdout=relay_log, stderr=subprocess.STDOUT, start_new_session=True,
     )
+    health = wait_for_relay()
+    print("[colab-setup] LOCAL RELAY READY:", health, flush=True)
+    print("[colab-setup] Render is not used. Relay and agent run in Colab.", flush=True)
+    print("[colab-setup] Cloudflare Tunnel target: http://127.0.0.1:" + str(PORT), flush=True)
+
+    print("[colab-setup] Starting local Colab browser agent...", flush=True)
     os.chdir(ROOT)
-    os.execvpe(
-        sys.executable,
-        [sys.executable, "-u", "kaggle_agent.py"],
-        os.environ.copy(),
-    )
+    os.execvpe(sys.executable, [sys.executable, "-u", "kaggle_agent.py"], os.environ.copy())
 
 
 if __name__ == "__main__":
