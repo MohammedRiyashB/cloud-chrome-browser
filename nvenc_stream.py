@@ -32,7 +32,7 @@ async def nvenc_available():
         ffmpeg,"-hide_banner","-loglevel","error",
         "-f","lavfi","-i","testsrc2=size=320x180:rate=30",
         "-frames:v","2","-pix_fmt","yuv420p",
-        "-c:v","h264_nvenc","-preset","p2","-tune","ull",
+        "-c:v","h264_nvenc","-preset","p4","-tune","ull",
         "-f","null","-",
     ]
     process = None
@@ -97,9 +97,9 @@ class NvencEncoder:
         if not ffmpeg:
             raise RuntimeError("FFmpeg is not installed")
         if width <= 1280:
-            bitrate = 4_500_000 if fps >= 50 else 3_200_000
+            bitrate = 6_000_000 if fps >= 50 else 4_000_000
         else:
-            bitrate = 10_000_000 if fps >= 50 else 6_000_000
+            bitrate = 12_000_000 if fps >= 50 else 7_000_000
         codec = "avc1.4D002A"
         mime = 'video/mp4; codecs="' + codec + (",mp4a.40.2" if audio_enabled else "") + '"'
         capture_preference = os.getenv("CAPTURE_MODE", "x11grab").strip().lower()
@@ -134,7 +134,7 @@ class NvencEncoder:
             "-g",str(max(1,fps)),"-bf","0","-rc-lookahead","0","-pix_fmt","yuv420p",
         ]
         if audio_enabled:
-            command += ["-map","1:a:0","-c:a","aac","-b:a","128k","-ar","48000","-ac","2"]
+            command += ["-map","1:a:0","-c:a","aac","-b:a","192k","-ar","48000","-ac","2"]
         command += [
             "-movflags","+empty_moov+default_base_moof+frag_keyframe",
             "-frag_duration","50000","-flush_packets","1","-f","mp4","pipe:1",
