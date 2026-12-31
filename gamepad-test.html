@@ -210,12 +210,11 @@ function makeKeyEvent(source,name,action,value,duration=0){
  const mapped=mapControl(name,source);
  if(!mapped)return;
  if(source==="our"){
-  return {event:"BUTTON",control:eventName(name),action,value:cleanValue(value),buttonIndex:mapped.index,durationMs:Math.round(duration)};
+  return {event:"BUTTON",eventType:"STANDARD_BUTTON",control:eventName(name),action,value:cleanValue(value),buttonIndex:mapped.index,durationMs:Math.round(duration)};
  }
  return {
-  event:"GFN_KEY_EVENT",control:eventName(name),action,nativeCode:mapped.nativeCode,
-  buttonIndex:mapped.index,value:cleanValue(value),durationMs:Math.round(duration),
-  gfnEvent:{eventType:"KEY",action:action==="DOWN"?0:1,keyCode:mapped.nativeCode,mappedControllerId:0,realGcId:0,captureTimestampUs:Math.round(performance.now()*1000)}
+  event:"GFN_KEY_EVENT",eventType:"KEY",control:eventName(name),action,androidAction:action==="DOWN"?0:1,nativeCode:mapped.nativeCode,
+  buttonIndex:mapped.index,mappedControllerId:0,realGcId:0,captureTimestampUs:Math.round(performance.now()*1000),value:cleanValue(value),durationMs:Math.round(duration)
  };
 }
 function recomputeButton(source,index){
@@ -255,8 +254,8 @@ function setStick(axis,x,y,origin="touch"){
   const values=source==="gfn"?deadzoneStick(raw[0],raw[1],.10,axis===0?1:.90):raw;
   s.axes[axis]=values[0];s.axes[axis+1]=values[1];
   const rec=source==="our"
-   ?{event:"AXIS_MOVE",control:axis===0?"LEFT_STICK":"RIGHT_STICK",action:"MOVE",axes:s.axes.slice(),buttons:s.buttons.slice()}
-   :{event:"GFN_MOTION_EVENT",control:axis===0?"LEFT_STICK":"RIGHT_STICK",action:"MOVE",nativeCode:-1,buttonIndex:-1,axes:s.axes.slice(),buttons:s.buttons.slice(),gfnEvent:{eventType:"MOTION",action:"MOVE",keyCode:0,mappedControllerId:0,realGcId:0,captureTimestampUs:Math.round(performance.now()*1000),dpadX:0,dpadY:0,leftStickX:s.axes[0],leftStickY:s.axes[1],rightStickX:s.axes[2],rightStickY:s.axes[3],leftTrigger:s.buttons[6],rightTrigger:s.buttons[7]}};
+   ?{event:"AXIS_MOVE",eventType:"STANDARD_AXIS",control:axis===0?"LEFT_STICK":"RIGHT_STICK",action:"MOVE",axes:s.axes.slice(),buttons:s.buttons.slice()}
+   :{event:"GFN_MOTION_EVENT",eventType:"MOTION",control:axis===0?"LEFT_STICK":"RIGHT_STICK",action:"MOVE",nativeCode:-1,buttonIndex:-1,mappedControllerId:0,realGcId:0,captureTimestampUs:Math.round(performance.now()*1000),axes:s.axes.slice(),buttons:s.buttons.slice()};
   if(!s._lastAxisLog||performance.now()-s._lastAxisLog>90){
    s._lastAxisLog=performance.now();
    pushLocal(source,"STICK MOVE",(axis===0?"LEFT":"RIGHT")+" · X "+values[0].toFixed(3)+" · Y "+values[1].toFixed(3)+(source==="gfn"?" · deadzone 0.10 · scale "+(axis===0?"1.00":"0.90"):""));
@@ -374,7 +373,9 @@ function sendTelemetryBatch(source,extraEvents){
  if(!telemetryReady||!telemetry||telemetry.readyState!==WebSocket.OPEN)return;
  const state=sources[source],events=state.queue.splice(0,24).concat(extraEvents||[]);
  const packet={type:"batch",session,mode,source,events:events.map(e=>({
-  event:e.event,control:e.control,action:e.action,nativeCode:e.nativeCode??-1,buttonIndex:e.buttonIndex??-1,
+  event:e.event,eventType:e.eventType??"",control:e.control,action:e.action,androidAction:e.androidAction??-1,
+  nativeCode:e.nativeCode??-1,buttonIndex:e.buttonIndex??-1,mappedControllerId:e.mappedControllerId??-1,
+  realGcId:e.realGcId??-1,captureTimestampUs:e.captureTimestampUs??0,
   value:e.value??undefined,durationMs:e.durationMs??0,axes:e.axes??undefined,buttons:e.buttons??undefined
  })),snapshot:{activeButtons:state.buttons.filter(v=>v>.12).length,buttons:state.buttons,axes:state.axes}};
  try{telemetry.send(JSON.stringify(packet));}catch(_){telemetryFailed();}
