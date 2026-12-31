@@ -74,7 +74,7 @@ class RelayWebSocketIntegrationTests(unittest.TestCase):
                     tv.send_json({
                         "password": os.environ["BROWSER_PASSWORD"],
                         "profile": "720p60",
-                        "videoMode": "jpeg",
+                        "videoMode": "mse",
                         "audioMode": False,
                     })
 
@@ -129,11 +129,12 @@ class RelayWebSocketIntegrationTests(unittest.TestCase):
 
                     agent.send_json({
                         "type": "stream-config",
-                        "mode": "jpeg",
+                        "mode": "mse",
                         "encoder": "integration-test",
                     })
                     stream_config = tv.receive_json()
                     self.assertEqual(stream_config["type"], "stream-config")
+                    self.assertEqual(stream_config["mode"], "mse")
 
                     test_frame = b"\xff\xd8cloud-chrome-test-frame\xff\xd9"
                     agent.send_bytes(test_frame)
