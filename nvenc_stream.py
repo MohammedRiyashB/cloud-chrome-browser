@@ -4,6 +4,10 @@ import shutil
 import subprocess
 
 
+CAPTURE_WIDTH = max(1280, min(1920, int(os.getenv("BROWSER_RENDER_WIDTH", "1920"))))
+CAPTURE_HEIGHT = max(720, min(1080, int(os.getenv("BROWSER_RENDER_HEIGHT", "1080"))))
+
+
 def _has_h264_nvenc():
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg or not os.path.exists("/dev/nvidia0"):
@@ -93,11 +97,9 @@ class NvencEncoder:
         if not ffmpeg:
             raise RuntimeError("FFmpeg is not installed")
         if width <= 1280:
-            bitrate = 4_000_000 if fps >= 50 else 2_600_000
-        elif width <= 1920:
-            bitrate = 7_000_000 if fps >= 50 else 4_500_000
+            bitrate = 4_500_000 if fps >= 50 else 3_200_000
         else:
-            bitrate = 12_000_000 if fps >= 50 else 8_000_000
+            bitrate = 10_000_000 if fps >= 50 else 6_000_000
         codec = "avc1.4D002A"
         mime = 'video/mp4; codecs="' + codec + (",mp4a.40.2" if audio_enabled else "") + '"'
         capture_preference = os.getenv("CAPTURE_MODE", "x11grab").strip().lower()
@@ -105,12 +107,12 @@ class NvencEncoder:
             raise RuntimeError("H.264-only mode requires direct X11 capture; legacy image capture is disabled.")
         if not display:
             raise RuntimeError("H.264-only mode requires an Xvfb display; set BROWSER_HEADLESS=0 or allow the agent to force Xvfb.")
-        if not await x11grab_available(display,width,height):
+        if not await x11grab_available(display,CAPTURE_WIDTH,CAPTURE_HEIGHT):
             raise RuntimeError("FFmpeg x11grab cannot capture the Xvfb display; legacy image capture is disabled.")
         capture_mode = "x11grab"
         input_args = [
             "-thread_queue_size","4","-f","x11grab","-draw_mouse","0",
-            "-framerate",str(fps),"-video_size",str(width)+"x"+str(height),
+            "-framerate",str(fps),"-video_size",str(CAPTURE_WIDTH)+"x"+str(CAPTURE_HEIGHT),
             "-i",display+".0",
         ]
         command = [
@@ -119,8 +121,13 @@ class NvencEncoder:
         ] + input_args
         if audio_enabled:
             command += ["-thread_queue_size","32","-f","pulse","-i","cloudsink.monitor"]
+        video_filter = (
+            "format=yuv420p"
+            if (width, height) == (CAPTURE_WIDTH, CAPTURE_HEIGHT)
+            else f"scale={width}:{height}:flags=fast_bilinear,format=yuv420p"
+        )
         command += [
-            "-map","0:v:0","-vf","format=yuv420p",
+            "-map","0:v:0","-vf",video_filter,
             "-c:v","h264_nvenc","-preset","p2","-tune","ull",
             "-rc","cbr","-b:v",str(bitrate),"-maxrate",str(bitrate),
             "-bufsize",str(bitrate),"-profile:v","main","-level:v","4.2",
@@ -130,7 +137,7 @@ class NvencEncoder:
             command += ["-map","1:a:0","-c:a","aac","-b:a","128k","-ar","48000","-ac","2"]
         command += [
             "-movflags","+empty_moov+default_base_moof+frag_keyframe",
-            "-frag_duration","80000","-flush_packets","1","-f","mp4","pipe:1",
+            "-frag_duration","50000","-flush_packets","1","-f","mp4","pipe:1",
         ]
         env = os.environ.copy()
         env["PULSE_ALLOW_RUNNING_AS_ROOT"] = "1"
