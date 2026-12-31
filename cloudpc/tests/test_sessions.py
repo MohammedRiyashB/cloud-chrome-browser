@@ -28,6 +28,11 @@ class SessionTests(unittest.TestCase):
         self.assertIsNone(registry.find_by_phone_pin(pin))
         self.assertIs(registry.find_by_phone_pin(fresh_pin), state)
 
+    def test_active_sessions_have_unique_pairing_pins(self):
+        registry = SessionRegistry()
+        pins = [registry.create()[2] for _ in range(100)]
+        self.assertEqual(len(pins), len(set(pins)))
+
     def test_expired_session_removed(self):
         registry = SessionRegistry()
         state, _, _ = registry.create()

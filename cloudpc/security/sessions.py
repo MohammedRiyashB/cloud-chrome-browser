@@ -40,10 +40,10 @@ class SessionRegistry:
             raise RuntimeError("active session limit reached")
 
         sid = secrets.token_urlsafe(18)
-        # Host and TV keep high-entropy credentials. Phone pairs with a six-digit
-        # one-time-displayed PIN and exchanges it for a high-entropy token.
+        # Host and TV keep high-entropy credentials. Phone pairs with a unique
+        # six-digit PIN and exchanges it for a high-entropy token.
         tokens = {role: secrets.token_urlsafe(32) for role in ("host", "tv")}
-        pin = f"{secrets.randbelow(1_000_000):06d}"
+        pin = self._new_phone_pin()
         state = SessionState(
             sid,
             now + max(300, min(ttl_seconds, 86400)),
@@ -74,6 +74,19 @@ class SessionRegistry:
         state.token_hashes["phone"] = token_hash(token)
         return token
 
+    def _new_phone_pin(self, excluding_session_id: str | None = None) -> str:
+        """Generate a PIN that is unique across every active session."""
+        used_hashes = set()
+        for session_id in list(self.sessions):
+            state = self.get(session_id)
+            if state and session_id != excluding_session_id:
+                used_hashes.add(state.phone_pin_hash)
+        for _ in range(256):
+            pin = f"{secrets.randbelow(1_000_000):06d}"
+            if token_hash(pin) not in used_hashes:
+                return pin
+        raise RuntimeError("could not allocate a unique phone pairing PIN")
+
     def find_by_phone_pin(self, pin: str) -> SessionState | None:
         """Find the active session matching a six-digit pairing PIN."""
         if not isinstance(pin, str) or len(pin) != 6 or not pin.isascii() or not pin.isdigit():
@@ -86,7 +99,7 @@ class SessionRegistry:
 
     def rotate_phone_pin(self, state: SessionState) -> str:
         """Replace the current pairing PIN and return the new value once."""
-        pin = f"{secrets.randbelow(1_000_000):06d}"
+        pin = self._new_phone_pin(excluding_session_id=state.session_id)
         state.phone_pin_hash = token_hash(pin)
         return pin
 
