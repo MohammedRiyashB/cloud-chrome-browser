@@ -599,3 +599,117 @@ async def controller_socket(ws: WebSocket):
 @app.get("/gamepad-test")
 async def gamepad_test_page():
     return FileResponse("/app/gamepad-test.html", headers={"Cache-Control": "no-store"})
+
+\n
+# The virtual gamepad lab sends bounded, non-sensitive diagnostic batches here.
+# These entries appear in Render runtime logs only; no database or PINs are stored.
+gamepad_lab_ip_windows = {}
+
+def gamepad_lab_ip_allowed(ip):
+    now = time.monotonic()
+    entries = [stamp for stamp in gamepad_lab_ip_windows.get(ip, []) if now - stamp < 10]
+    if len(entries) >= 30:
+        gamepad_lab_ip_windows[ip] = entries
+        return False
+    entries.append(now)
+    gamepad_lab_ip_windows[ip] = entries
+    return True
+
+
+@app.websocket("/gamepad-test/ws")
+async def gamepad_test_telemetry(ws: WebSocket):
+    await ws.accept()
+    client_ip = ws.client.host if ws.client else "unknown"
+    last_batch_at = 0.0
+    try:
+        await ws.send_json({"type": "ready", "message": "Render gamepad diagnostics connected"})
+        while True:
+            raw = await ws.receive_text()
+            if len(raw.encode("utf-8", "ignore")) > 8192:
+                await ws.close(code=1009, reason="Diagnostics batch too large")
+                return
+            if not gamepad_lab_ip_allowed(client_ip):
+                await ws.close(code=1013, reason="Diagnostics rate limit")
+                return
+            try:
+                message = json.loads(raw)
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(message, dict) or message.get("type") != "batch":
+                continue
+
+            source = str(message.get("source", ""))
+            mode = str(message.get("mode", ""))
+            if source not in ("our", "gfn") or mode not in ("our", "gfn", "compare"):
+                continue
+            session_id = "".join(
+                char for char in str(message.get("session", ""))
+                if char.isalnum() or char in "-_"
+            )[:32] or "session"
+            events = message.get("events", [])
+            if not isinstance(events, list):
+                events = []
+            safe_events = []
+            for item in events[:24]:
+                if not isinstance(item, dict):
+                    continue
+                def bounded_int(value, low, high, default=-1):
+                    try:
+                        return max(low, min(high, int(value)))
+                    except (TypeError, ValueError, OverflowError):
+                        return default
+                def bounded_text(value, limit=28):
+                    text = str(value or "")[:limit]
+                    return "".join(c for c in text if c.isalnum() or c in "_- .:/")
+                record = {
+                    "event": bounded_text(item.get("event"), 24),
+                    "control": bounded_text(item.get("control"), 20),
+                    "action": bounded_text(item.get("action"), 12),
+                    "nativeCode": bounded_int(item.get("nativeCode"), -1, 1023),
+                    "buttonIndex": bounded_int(item.get("buttonIndex"), -1, 16),
+                    "durationMs": bounded_int(item.get("durationMs"), 0, 60000, 0),
+                }
+                if "value" in item:
+                    record["value"] = clean_gamepad_number(item.get("value"), 0.0, 1.0)
+                if isinstance(item.get("axes"), list):
+                    record["axes"] = clean_axis_values(item.get("axes"))
+                if isinstance(item.get("buttons"), list):
+                    record["buttons"] = clean_button_values(item.get("buttons"))
+                safe_events.append(record)
+
+            now = time.monotonic()
+            if now - last_batch_at < 0.20:
+                continue
+            last_batch_at = now
+            snapshot = message.get("snapshot", {})
+            if not isinstance(snapshot, dict):
+                snapshot = {}
+            safe_snapshot = {
+                "activeButtons": bounded_int(snapshot.get("activeButtons"), 0, 17, 0),
+                "buttons": clean_button_values(snapshot.get("buttons")),
+                "axes": clean_axis_values(snapshot.get("axes")),
+            }
+            print(
+                "[gamepad-lab] " + json.dumps({
+                    "session": session_id,
+                    "mode": mode,
+                    "source": source,
+                    "events": safe_events,
+                    "snapshot": safe_snapshot,
+                }, separators=(",", ":"), ensure_ascii=True),
+                flush=True,
+            )
+            await ws.send_json({
+                "type": "logged",
+                "source": source,
+                "acceptedEvents": len(safe_events),
+                "loggedAtMs": int(time.time() * 1000),
+            })
+    except WebSocketDisconnect:
+        pass
+    except Exception as exc:
+        print("[gamepad-lab] telemetry socket error:", str(exc)[:160], flush=True)
+        try:
+            await ws.close(code=1011)
+        except Exception:
+            pass
