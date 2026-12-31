@@ -1,136 +1,67 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#070b12"><title>Windows Cloud PC · TV</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#03050a;color:#f5f7fb;font:15px system-ui;overflow:hidden}
-#screen{position:fixed;inset:0;display:grid;place-items:center}video{width:100%;height:100%;object-fit:contain;cursor:default}
-#hud{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:15px}
-.bar{display:flex;gap:12px;align-items:center;justify-content:space-between;width:max-content;max-width:100%;background:#0b1220df;border:1px solid #263449;border-radius:13px;padding:9px 13px;backdrop-filter:blur(16px)}
-#status{font-size:12px;color:#a8bad2}#stats{font:11px ui-monospace,monospace;color:#c7d7ed;gap:10px;flex-wrap:wrap}
-#connect{position:fixed;inset:auto 16px 18px;margin:auto;width:min(430px,calc(100% - 32px));background:#101a2b;border:1px solid #33445f;border-radius:18px;padding:18px;box-shadow:0 20px 70px #000b}
-h1{font-size:21px;margin:0 0 5px}p{color:#aab8ca;font-size:12px;line-height:1.5}
-input{display:block;width:100%;margin:9px 0;padding:12px;border:1px solid #354760;border-radius:10px;background:#080f1c;color:white;font:inherit}
-button{width:100%;border:0;border-radius:10px;background:#3978ff;color:white;padding:13px;font:inherit;font-weight:700}
-#error{color:#ff9b9b;min-height:17px;font-size:12px}
-</style></head>
-<body>
-<div id="screen"><video id="desktop" autoplay playsinline></video></div>
-<div id="hud"><div class="bar"><strong>Windows 11 Cloud PC</strong><span id="status">Not connected</span></div><div class="bar" id="stats"><span>FPS —</span><span>Bitrate —</span><span>RTT —</span><span>CPU —</span><span>RAM —</span><span>GPU —</span></div></div>
-<section id="connect"><h1>Connect TV</h1><p>Enter session ID and TV token. Mouse movement, clicks and scroll are sent to the Windows guest.</p>
-<input id="session" placeholder="Session ID" autocomplete="off"><input id="token" placeholder="TV access token" autocomplete="off">
-<button id="connectBtn">Connect to Cloud PC</button><div id="error"></div><p>Keep this token private. Desktop video uses encrypted WebRTC media.</p></section>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#05080e;color:#eef4ff;font:14px system-ui}
+#bar{height:48px;display:flex;align-items:center;gap:12px;padding:0 14px;background:#101827;border-bottom:1px solid #26354c}
+#bar strong{font-size:14px}#state{color:#9db0cc;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button,input{font:inherit;border:1px solid #354763;border-radius:8px;padding:9px;background:#0a1322;color:#fff}
+button{background:#2865e9;border:0;font-weight:650}main{height:calc(100% - 48px);display:grid;place-items:center;position:relative}
+video{width:100%;height:100%;object-fit:contain;background:#000;touch-action:none}
+#login{position:absolute;z-index:2;display:grid;gap:10px;width:min(380px,90vw);padding:22px;border:1px solid #354763;border-radius:18px;background:#101827;box-shadow:0 18px 70px #000b}
+#login h1{font-size:20px;margin:0}#login p{color:#aabbd3;line-height:1.5;margin:0}#err{color:#ffaaaa;min-height:18px}
+#stats{position:absolute;bottom:10px;left:10px;padding:7px 10px;background:#07101dcc;border:1px solid #26354c;border-radius:8px;color:#c5d5eb;font:11px ui-monospace,monospace;pointer-events:none}
+#mute{position:absolute;right:12px;bottom:12px;z-index:1;background:#16253c}
+</style></head><body>
+<header id="bar"><strong>Windows 11 Cloud PC</strong><span id="state">Disconnected</span><button id="reconnect">Reconnect</button></header>
+<main><video id="screen" autoplay playsinline></video><button id="mute">Unmute audio</button>
+<section id="login"><h1>Connect to your Windows PC</h1><p>Enter the session ID and TV token. For the lowest latency, keep the TV and host on a stable network. A wired TV connection is preferred.</p><input id="session" placeholder="Session ID" autocomplete="off"><input id="token" placeholder="TV access token" autocomplete="off"><button id="connect">Connect</button><div id="err"></div></section>
+<div id="stats">Waiting for stream…</div></main>
 <script>
 (()=>{
-const $=id=>document.getElementById(id);let ws=null,pc=null,channel=null,session="",token="",hasConnected=false,closing=false,retry=1000,timer=null,scheduled=false,hostMetrics={};
-let lastBytes=0,lastFrames=0,lastAt=0;
-const status=s=>$("status").textContent=s,error=s=>$("error").textContent=s;
-function cleanup(){
- if(channel){channel.onopen=null;channel.onclose=null;try{channel.close()}catch(_){}}
- channel=null;if(pc){pc.onconnectionstatechange=null;try{pc.close()}catch(_){}}pc=null;
- if(ws){ws.onclose=null;try{ws.close()}catch(_){}}ws=null;
-}
-function reconnect(reason){
- if(!hasConnected||closing||scheduled)return;scheduled=true;const wait=retry;retry=Math.min(30000,retry*2);
- status(reason+" · retry in "+Math.ceil(wait/1000)+"s");
- timer=setTimeout(()=>{scheduled=false;cleanup();connect(true)},wait);
-}
-function signal(message){if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"peer_message",message}))}
-function waitIce(peer){if(peer.iceGatheringState==="complete")return Promise.resolve();return new Promise(resolve=>{
- const f=()=>{if(peer.iceGatheringState==="complete"){peer.removeEventListener("icegatheringstatechange",f);resolve()}};
- peer.addEventListener("icegatheringstatechange",f);setTimeout(resolve,9000);
-})}
-async function connect(){
- session=$("session").value.trim();token=$("token").value.trim();
- if(!session||!token){error("Session ID and TV token are required.");return}
- $("connectBtn").disabled=true;error("");status("Connecting…");
+const $=id=>document.getElementById(id);let ws=null,pc=null,reliable=null,pointer=null,session="",token="",peerId="",timer=null,closing=false,connected=false,retry=1000;
+const status=s=>$("state").textContent=s,error=s=>$("err").textContent=s;
+function sendSignal(message){if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"peer_message",message}))}
+function sendInput(event,fast=false){const ch=fast?pointer:reliable;if(ch&&ch.readyState==="open")ch.send(JSON.stringify(event))}
+function cleanup(){if(timer)clearTimeout(timer);timer=null;if(pc){try{pc.close()}catch(_){}pc=null}if(ws){try{ws.close()}catch(_){}ws=null}reliable=pointer=null}
+function reconnectSoon(reason){if(closing||timer)return;status(reason+" · reconnecting");timer=setTimeout(()=>{timer=null;connect(true)},retry);retry=Math.min(15000,retry*2)}
+async function waitIce(p){if(p.iceGatheringState==="complete")return;await new Promise(resolve=>{const f=()=>{if(p.iceGatheringState==="complete"){p.removeEventListener("icegatheringstatechange",f);resolve()}};p.addEventListener("icegatheringstatechange",f);setTimeout(resolve,7000)})}
+async function connect(automatic=false){
+ if(!automatic){session=$("session").value.trim();token=$("token").value.trim()}
+ if(!session||!token){error("Session ID and TV token required");return}
+ cleanup();closing=false;error("");status("Connecting to session…");$("connect").disabled=true;
  try{
-  const ice=await fetch("/api/ice").then(r=>r.json());
-  const peerId=crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2);
+  const ice=await fetch("/api/ice",{cache:"no-store"}).then(r=>r.json());
+  peerId=crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2);
   const scheme=location.protocol==="https:"?"wss:":"ws:";
   ws=new WebSocket(scheme+"//"+location.host+"/ws/"+encodeURIComponent(session)+"/tv?peer_id="+peerId);
-  ws.onclose=e=>{
-   if(e.code===1008&&hasConnected){hasConnected=false;$("connect").style.display="block";$("connectBtn").disabled=false;error("Session expired or revoked. Create a new session.");status("Session expired");return}
-   reconnect("Signaling disconnected");
-  };
-  await new Promise((ok,no)=>{ws.onopen=ok;ws.onerror=()=>no(Error("Signaling connection failed"));setTimeout(()=>no(Error("Connection timeout")),12000)});
+  await new Promise((ok,no)=>{const t=setTimeout(()=>no(Error("Signaling timeout")),10000);ws.onopen=()=>{clearTimeout(t);ok()};ws.onerror=()=>{clearTimeout(t);no(Error("Signaling failed"))}});
   ws.send(JSON.stringify({type:"auth",token}));
-  await new Promise((ok,no)=>{const t=setTimeout(()=>no(Error("Authentication timeout")),8000);const h=e=>{
-   const d=JSON.parse(e.data);if(d.type==="connected"){clearTimeout(t);ws.removeEventListener("message",h);ok()}
-  };ws.addEventListener("message",h);ws.addEventListener("close",()=>{clearTimeout(t);no(Error("Session rejected or expired"))},{once:true})});
-  hasConnected=true;retry=1000;pc=new RTCPeerConnection({iceServers:ice.iceServers||[]});
-  const transceiver=pc.addTransceiver("video",{direction:"recvonly"});
-  const caps=RTCRtpReceiver.getCapabilities("video");
-  const h264=caps.codecs.filter(c=>c.mimeType.toLowerCase()==="video/h264");
-  const rest=caps.codecs.filter(c=>c.mimeType.toLowerCase()!=="video/h264");
-  if(h264.length)transceiver.setCodecPreferences([...h264,...rest]);
-  channel=pc.createDataChannel("tv-input",{ordered:true});
-  channel.onopen=()=>status("Desktop connected · mouse active");
-  channel.onclose=()=>reconnect("Input channel closed");
-  pc.ontrack=e=>{$("desktop").srcObject=e.streams[0];$("connect").style.display="none";status("Desktop streaming")};
-  pc.onconnectionstatechange=()=>{
-   if(!pc)return;const s=pc.connectionState;status("WebRTC: "+s);
-   if(s==="connected"){hasConnected=true;retry=1000}
-   if(s==="failed"||s==="closed")reconnect("Desktop connection lost");
-   if(s==="disconnected")setTimeout(()=>{if(pc&&pc.connectionState==="disconnected")reconnect("Connection interrupted")},4000);
-  };
-  ws.addEventListener("message",async e=>{
-   const d=JSON.parse(e.data);
-   if(d.type==="signal"&&d.message?.type==="answer"&&pc&&!pc.remoteDescription)await pc.setRemoteDescription({type:"answer",sdp:d.message.sdp});
-   if(d.type==="telemetry"){hostMetrics=d.metrics||{};renderStats()}
-   if(d.type==="error"&&d.code==="host_offline"){error("Host is offline. Start the Linux VM host first.");}
-  });
-  const offer=await pc.createOffer();await pc.setLocalDescription(offer);await waitIce(pc);
-  signal({type:"offer",sdp:pc.localDescription.sdp});
-  lastBytes=lastFrames=lastAt=0;statsLoop(pc);
-  status("Negotiating desktop stream…");
- }catch(e){
-  error(e.message||"Unable to connect");
-  if(hasConnected){cleanup();reconnect("Connection interrupted")}
-  else{status("Connection failed");$("connectBtn").disabled=false;cleanup()}
- }
+  await new Promise((ok,no)=>{const t=setTimeout(()=>no(Error("Session authentication timeout")),7000);const h=e=>{const d=JSON.parse(e.data);if(d.type==="connected"){clearTimeout(t);ws.removeEventListener("message",h);ok()}};ws.addEventListener("message",h);ws.addEventListener("close",()=>{clearTimeout(t);no(Error("Session rejected"))},{once:true})});
+  pc=new RTCPeerConnection({iceServers:ice.iceServers||[]});
+  pc.addTransceiver("video",{direction:"recvonly"});pc.addTransceiver("audio",{direction:"recvonly"});
+  reliable=pc.createDataChannel("tv-input",{ordered:true});
+  pointer=pc.createDataChannel("pointer",{ordered:false,maxRetransmits:0});
+  pc.ontrack=e=>{const v=$("screen");if(e.streams&&e.streams[0])v.srcObject=e.streams[0];else{const s=v.srcObject||new MediaStream();s.addTrack(e.track);v.srcObject=s}v.play().catch(()=>status("Tap Unmute audio to start playback"));status("Desktop stream connected")};
+  pc.onconnectionstatechange=()=>{if(!pc)return;const s=pc.connectionState;status("WebRTC "+s);if(s==="connected"){connected=true;retry=1000;$("login").style.display="none"}if(s==="failed"||s==="closed")reconnectSoon("Desktop disconnected");if(s==="disconnected")setTimeout(()=>{if(pc&&pc.connectionState==="disconnected")reconnectSoon("Network interrupted")},1800)};
+  ws.addEventListener("message",async e=>{const d=JSON.parse(e.data);if(d.type==="signal"&&d.message?.type==="answer"&&pc&&!pc.remoteDescription)await pc.setRemoteDescription({type:"answer",sdp:d.message.sdp});if(d.type==="telemetry"){}if(d.type==="error"&&d.code==="host_offline")error("Kaggle host is offline. Start the notebook host cell.")});
+  const offer=await pc.createOffer();await pc.setLocalDescription(offer);await waitIce(pc);sendSignal({type:"offer",sdp:pc.localDescription.sdp});
+  status("Negotiating low-latency video, audio and input…");$("screen").muted=false;
+ }catch(e){error(e.message||"Unable to connect");status("Connection failed");$("connect").disabled=false;if(automatic)reconnectSoon("Retrying connection");cleanup()}
 }
-const video=$("desktop");
-function coordinates(e){
- const r=video.getBoundingClientRect(),vw=video.videoWidth||16,vh=video.videoHeight||9;
- const scale=Math.min(r.width/vw,r.height/vh),w=vw*scale,h=vh*scale;
- return{x:Math.max(0,Math.min(1,(e.clientX-(r.left+(r.width-w)/2))/w)),
-        y:Math.max(0,Math.min(1,(e.clientY-(r.top+(r.height-h)/2))/h))};
-}
-function input(event){if(channel&&channel.readyState==="open")channel.send(JSON.stringify(event))}
-let pending=null,frame=0;
-video.addEventListener("pointermove",e=>{pending={type:"pointer",...coordinates(e)};if(!frame)frame=requestAnimationFrame(()=>{if(pending)input(pending);pending=null;frame=0})});
-video.addEventListener("pointerdown",e=>{input({type:"button",action:"down",button:["left","middle","right"][e.button]||"left"});e.preventDefault()});
-video.addEventListener("pointerup",e=>{input({type:"button",action:"up",button:["left","middle","right"][e.button]||"left"});e.preventDefault()});
-video.addEventListener("contextmenu",e=>e.preventDefault());
-video.addEventListener("wheel",e=>{input({type:"wheel",dx:Math.round(e.deltaX),dy:Math.round(e.deltaY)});e.preventDefault()},{passive:false});
-window.addEventListener("keydown",e=>{if(document.activeElement.tagName==="INPUT")return;input({type:"key",action:"down",code:e.code});e.preventDefault()});
-window.addEventListener("keyup",e=>input({type:"key",action:"up",code:e.code}));
-async function statsLoop(peer){
- while(peer&&pc===peer&&!closing){
-  try{
-   const stats=await peer.getStats();let bytes=0,frames=0,rtt=null;
-   stats.forEach(s=>{
-    if(s.type==="inbound-rtp"&&(s.kind==="video"||s.mediaType==="video")){bytes=s.bytesReceived||0;frames=s.framesDecoded||0}
-    if(s.type==="candidate-pair"&&s.state==="succeeded"&&s.currentRoundTripTime!=null)rtt=s.currentRoundTripTime*1000;
-   });
-   const now=Date.now(),elapsed=lastAt?(now-lastAt)/1000:0;
-   const bitrate=elapsed?Math.max(0,Math.round((bytes-lastBytes)*8/elapsed/1000)):0;
-   const fps=elapsed?Math.max(0,Math.round((frames-lastFrames)/elapsed)):0;
-   lastBytes=bytes;lastFrames=frames;lastAt=now;renderStats({fps,bitrate,rtt});
-  }catch(_){}
-  await new Promise(r=>setTimeout(r,2000));
- }
-}
-function renderStats(client={}){
- const m=hostMetrics||{},g=m.gpu||{};
- const values=["FPS "+(client.fps??m.fps??"—"),"Bitrate "+(client.bitrate??m.bitrate_kbps??"—")+" kbps",
- "RTT "+(client.rtt!=null?Math.round(client.rtt)+" ms":"—"),
- "CPU "+(m.cpu_percent!=null?Math.round(m.cpu_percent)+"%":"—"),
- "RAM "+(m.ram_percent!=null?Math.round(m.ram_percent)+"%":"—"),
- "GPU "+(g.available?Math.round(g.utilization_percent)+"%":"—"),
- "ENC "+(m.encoder?.selected||"—")];
- $("stats").replaceChildren(...values.map(v=>{const el=document.createElement("span");el.textContent=String(v);return el}));
-}
-$("connectBtn").addEventListener("click",connect);
-window.addEventListener("beforeunload",()=>{closing=true;clearTimeout(timer);cleanup()});
+const v=$("screen");let pending=null,raf=0;
+function coords(e){const r=v.getBoundingClientRect(),vw=v.videoWidth||16,vh=v.videoHeight||9,s=Math.min(r.width/vw,r.height/vh),w=vw*s,h=vh*s;return{x:Math.max(0,Math.min(1,(e.clientX-(r.left+(r.width-w)/2))/w)),y:Math.max(0,Math.min(1,(e.clientY-(r.top+(r.height-h)/2))/h))}}
+v.addEventListener("pointermove",e=>{pending={type:"pointer",...coords(e)};if(!raf)raf=requestAnimationFrame(()=>{if(pending)sendInput(pending,true);pending=null;raf=0})});
+const buttons=["left","middle","right"];
+v.addEventListener("pointerdown",e=>{v.setPointerCapture?.(e.pointerId);sendInput({type:"button",action:"down",button:buttons[e.button]||"left"});e.preventDefault()});
+v.addEventListener("pointerup",e=>{sendInput({type:"button",action:"up",button:buttons[e.button]||"left"});e.preventDefault()});
+v.addEventListener("contextmenu",e=>e.preventDefault());
+v.addEventListener("wheel",e=>{sendInput({type:"wheel",dx:Math.round(e.deltaX),dy:Math.round(e.deltaY)});e.preventDefault()},{passive:false});
+window.addEventListener("keydown",e=>{if(document.activeElement.tagName==="INPUT")return;sendInput({type:"key",action:"down",code:e.code});e.preventDefault()});
+window.addEventListener("keyup",e=>sendInput({type:"key",action:"up",code:e.code}));
+$("mute").onclick=()=>{v.muted=!v.muted;$("mute").textContent=v.muted?"Unmute audio":"Mute audio";v.play().catch(()=>{})};
+$("connect").onclick=()=>connect(false);$("reconnect").onclick=()=>connect(true);
+let last={bytes:0,frames:0,time:0};
+setInterval(async()=>{if(!pc)return;try{const stats=await pc.getStats();let bytes=0,frames=0,rtt=0,loss=0,jitter=0;stats.forEach(s=>{if(s.type==="inbound-rtp"&&(s.kind==="video"||s.mediaType==="video")){bytes=s.bytesReceived||0;frames=s.framesDecoded||0;loss=s.packetsLost||0}if(s.type==="inbound-rtp"&&(s.kind==="audio"||s.mediaType==="audio"))jitter=s.jitter||0;if(s.type==="candidate-pair"&&s.state==="succeeded")rtt=(s.currentRoundTripTime||0)*1000});const now=performance.now(),dt=last.time?(now-last.time)/1000:0,fps=dt?Math.round((frames-last.frames)/dt):0,mbps=dt?(((bytes-last.bytes)*8/dt)/1e6):0;last={bytes,frames,time:now};$("stats").textContent="Decoded "+fps+" FPS · "+mbps.toFixed(1)+" Mbps · RTT "+rtt.toFixed(0)+" ms · lost "+loss+" · audio jitter "+(jitter*1000).toFixed(1)+" ms"}catch(_){}},1000);
+window.addEventListener("pagehide",()=>{closing=true;cleanup()});
 })();
 </script></body></html>
