@@ -4,124 +4,113 @@
 <a href="https://github.com/MohammedRiyashB/cloud-chrome-browser/issues"><img src="https://img.shields.io/badge/Help-GitHub_Issues-8957e5?style=flat-square&logo=github" alt="GitHub issues"></a>
 <a href="https://github.com/MohammedRiyashB/cloud-chrome-browser/actions"><img src="https://img.shields.io/badge/Build-GitHub_Actions-2088ff?style=flat-square&logo=githubactions&logoColor=white" alt="GitHub Actions"></a>
 
-# 🛟 Cloud Chrome Support
+# Cloud Chrome Support
 
-**Find setup help, diagnose common problems, and report issues safely.**
+**Firebase frontend · Colab T4 backend · Cloudflare Tunnel**
 
 </div>
 
----
-
-## 🚦 Start here
+## Start here
 
 | I need help with… | Best place to go |
 |---|---|
-| Installation, setup, or usage | Read the [README and setup guide](README.md). |
-| A reproducible bug | [Open a GitHub issue](https://github.com/MohammedRiyashB/cloud-chrome-browser/issues) with the details below. |
-| A new capability or improvement | Open an issue and describe the use case and expected behaviour. |
-| A security vulnerability | Follow [SECURITY.md](SECURITY.md) and report it privately. Do not open a public issue. |
-| Contributing code or documentation | Read [CONTRIBUTING.md](CONTRIBUTING.md). |
-| Community behaviour concern | See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). |
-| What tools and technologies are acknowledged | See [CONTRIBUTORS.md](CONTRIBUTORS.md). |
-| A released version or its changes | Visit [GitHub Releases](https://github.com/MohammedRiyashB/cloud-chrome-browser/releases) and [CHANGELOG.md](CHANGELOG.md). |
+| Firebase setup and deployment | [Firebase + Colab deployment guide](docs/FIREBASE_COLAB_DEPLOYMENT.md) |
+| Colab GPU and browser startup | [README](README.md) and the notebook output |
+| A reproducible bug | [Open a GitHub issue](https://github.com/MohammedRiyashB/cloud-chrome-browser/issues) |
+| A security vulnerability | Follow [SECURITY.md](SECURITY.md) and report it privately |
+| Contributing code or documentation | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
-## 🧭 Understand the two-part setup
+## Understand the setup
 
-Cloud Chrome needs both the hosted relay and the notebook browser agent to be running:
+~~~mermaid
+flowchart TD
+  TV["TV browser"] --> FB["Firebase Hosting<br/>TV frontend"]
+  PHONE["Phone browser"] --> FBP["Firebase Hosting<br/>Phone controller"]
+  FB --> CFG["backend-config.js<br/>Colab tunnel origin"]
+  FBP --> CFG
+  CFG -->|"WSS"| TUNNEL["Cloudflare Quick Tunnel"]
+  TUNNEL --> RELAY["Colab T4<br/>FastAPI relay"]
+  AGENT["Colab browser agent"] <-->|"local authenticated WebSocket"| RELAY
+  AGENT --> CHROME["Playwright Chromium"]
+  CHROME --> STREAM["Xvfb + FFmpeg + NVENC"]
+  STREAM --> RELAY
+  RELAY --> TV
+~~~
 
-```mermaid
-flowchart LR
-  TV["📺 TV viewer"] <-->|"HTTPS / WSS"| R["☁️ Render relay"]
-  PHONE["📱 Phone controller"] <-->|"Pairing / input"| R
-  R <-->|"Authenticated agent channel"| A["🧪 Colab / Kaggle agent"]
-  A --> C["🌐 Playwright Chromium"]
-```
+- **Firebase Hosting** serves only the static browser pages.
+- **Cloudflare Tunnel** exposes the current Colab relay through HTTPS/WSS.
+- **Colab T4** runs the existing relay and browser agent, including Chromium, capture, NVENC, and audio.
+- The backend's TV password, pairing PIN, and agent secret remain in the existing Colab backend.
 
-- **Relay:** hosts the TV interface, validates the TV password, pairs the phone, and forwards messages.
-- **Notebook agent:** launches and controls Chromium, captures the browser, and sends the stream through the relay.
-- **TV and phone:** connect to the relay; the phone pairs with the active TV session using the displayed six-digit PIN.
+## Quick troubleshooting
 
-If the notebook session stops, the relay cannot keep the remote browser running by itself.
-
-## 🔧 Quick troubleshooting
-
-| Symptom | Checks to try |
+| Symptom | What to check |
 |---|---|
-| TV page does not load | Check the [live TV endpoint](https://cloud-chrome-browser.onrender.com/) and [relay health endpoint](https://cloud-chrome-browser.onrender.com/healthz). A free hosting service may have a cold start or temporary outage. |
-| TV reports that the agent is offline | Start the Colab/Kaggle notebook cell. Confirm it reports `Authenticated to Render relay; control channel ready`. |
-| Agent authentication fails | Confirm `RENDER_URL` points to the relay and `RELAY_SECRET` matches exactly on both Render and the notebook. Check for accidental whitespace. |
-| TV password is rejected | Verify `BROWSER_PASSWORD` in Render. It is different from `RELAY_SECRET`. |
-| Pairing PIN is rejected | Reconnect the TV to create a fresh PIN, then pair while that TV session is still active. |
-| Black screen or playback error | Try `720p30`; verify Xvfb, FFmpeg `x11grab`, NVIDIA `h264_nvenc`, and TV H.264/MSE support. The stream intentionally stops if any required component is unavailable. |
-| NVENC is unavailable | Check the notebook GPU and FFmpeg build. The `h264_nvenc` encode probe must pass; there is no alternate video transport. |
-| Phone connects but game input is ignored | Check the agent log for `native Linux uinput` versus `browser Gamepad API fallback`. For native mode, verify writable `/dev/uinput` and installed `python-evdev` before Chromium launches; then test game recognition on the TV. |
-| Video is delayed or stutters | Try `720p30`, reduce other network traffic, use a stable network connection, and inspect notebook and Render logs. Internet latency cannot be eliminated by a setting. |
-| Notebook disconnects | Restart the notebook agent and reconnect the TV. GPU allocation and notebook session duration are controlled by the notebook platform. |
-| GHCR image publish fails with `permission_denied: write_package` | The Docker build may have completed, but the existing package denied the repository token. Open the [container package settings](https://github.com/users/MohammedRiyashB/packages/container/cloud-chrome-browser), use **Manage Actions access**, add `MohammedRiyashB/cloud-chrome-browser` with **Write** access, then rerun the [GHCR publishing workflow](https://github.com/MohammedRiyashB/cloud-chrome-browser/actions/workflows/publish-ghcr.yml). Package visibility (Public/Private) is a separate setting; do not add a personal access token to source code. |
+| Firebase page does not load | Confirm the Firebase Hosting deployment completed and open the correct *.web.app URL. |
+| Page says backend URL is not configured | Set **backendUrl** in **firebase/public/backend-config.js** to the current HTTPS tunnel origin, rebuild the Firebase pages, and redeploy Hosting. |
+| TV reports WebSocket/network error | Verify the current tunnel URL is still active and check the health endpoint at the tunnel origin plus **/healthz**. The frontend must use **wss://** to connect from Firebase HTTPS. |
+| DNS_PROBE_FINISHED_NXDOMAIN | The Quick Tunnel hostname may be stale or its process has stopped. Use the newest PUBLIC TV URL printed by the active Colab bootstrap; do not keep using an older tunnel hostname. |
+| Backend health is 200 but agent is offline | Check the Colab cell for **runtime ready** and confirm **agent_connected** and **agent_ready** in **/healthz**. |
+| TV password is rejected | Enter the exact **BROWSER_PASSWORD** set by the Colab bootstrap. It is separate from **RELAY_SECRET**. |
+| Phone PIN is rejected | Reconnect the TV first, then enter the newest six-digit PIN shown on the TV. |
+| Black screen or playback error | Confirm Colab reports NVIDIA EGL/OpenGL and NVENC readiness, then check TV H.264/MSE support. The video transport remains H.264/MSE. |
+| Gamepad input is ignored | Confirm the phone is paired to the active TV session. Check the Colab log for native uinput versus browser Gamepad API fallback and test the target game/browser. |
+| Video is delayed or stutters | Try 720p30, reduce competing network traffic, and check the Colab/network logs. Internet latency cannot be removed by a setting. |
+| Firebase works but the browser backend is offline | Firebase Hosting can remain available while Colab stops. Restart the Colab runtime and refresh the backend URL if the tunnel hostname changes. |
 
-## 📡 Useful live endpoints
+## Tunnel and endpoint rules
 
-| Service | Link |
+The Colab bootstrap prints a **PUBLIC TV URL** such as **https://example-name.trycloudflare.com**. For Firebase, this is the backend origin in **backend-config.js**; it is not the main website link.
+
+The Firebase frontend connects to these existing backend routes:
+
+| Route | Used by |
 |---|---|
-| TV viewer | [cloud-chrome-browser.onrender.com](https://cloud-chrome-browser.onrender.com/) |
-| Phone controller | [Open controller](https://cloud-chrome-browser.onrender.com/controller) |
-| Relay health | [Open `/healthz`](https://cloud-chrome-browser.onrender.com/healthz) |
-| Repository | [GitHub source](https://github.com/MohammedRiyashB/cloud-chrome-browser) |
-| CI checks | [GitHub Actions](https://github.com/MohammedRiyashB/cloud-chrome-browser/actions) |
-| Releases | [Latest releases](https://github.com/MohammedRiyashB/cloud-chrome-browser/releases) |
+| **/ws** | TV authentication, video and browser input |
+| **/controller/ws** | Phone PIN pairing and gamepad input |
+| **/gamepad-test/ws** | Gamepad test diagnostics |
+| **/healthz** | Backend runtime status |
+| **/agent** | Colab agent authentication |
 
-The health endpoint reports relay and connection-state indicators. It does not certify that a particular TV can play the stream or that a particular GeForce NOW session will accept the emulated gamepad.
+Quick Tunnel URLs are temporary. When the hostname changes, update the config file and redeploy Firebase Hosting. A named Cloudflare Tunnel with a domain you own is required for a stable backend URL.
 
-## 📝 What to include in a bug report
+## What to include in a bug report
 
-Please include:
+1. **Environment:** TV model/browser or phone/browser, operating system, and whether the backend uses a Colab T4 runtime.
+2. **Version:** release tag or commit SHA.
+3. **Expected result:** what should happen.
+4. **Actual result:** what happened, including the exact visible error.
+5. **Reproduction steps:** the shortest sequence that produces the problem.
+6. **Redacted diagnostics:** relevant timestamps, /healthz output, and notebook errors.
 
-1. **Environment:** TV model/browser or phone/browser, operating system, and whether you used Colab or Kaggle.
-2. **Version:** release tag or commit, and whether you are using the hosted relay or a local build.
-3. **Expected result:** what you thought should happen.
-4. **Actual result:** what happened, including the exact visible error where possible.
-5. **Reproduction steps:** the smallest sequence that reliably causes the problem.
-6. **Redacted diagnostics:** relevant timestamps and error messages, with secrets and personal information removed.
+Before opening an issue, search existing [GitHub issues](https://github.com/MohammedRiyashB/cloud-chrome-browser/issues).
 
-Before opening an issue, search existing [issues](https://github.com/MohammedRiyashB/cloud-chrome-browser/issues) to avoid duplicates.
+## Protect your session
 
-## 🔒 Protect your account and session
+Never publish:
 
-**Never publish any of the following:**
+- **BROWSER_PASSWORD** or **RELAY_SECRET**.
+- TURN credentials, Firebase CLI credentials, or service-account keys.
+- Active six-digit pairing PINs.
+- Private notebook URLs, cookies, tokens, or unredacted logs.
 
-- `BROWSER_PASSWORD` or `RELAY_SECRET`.
-- GitHub access tokens, deployment credentials, cookies, or session headers.
-- Active six-digit TV pairing PINs.
-- Private notebook URLs, personal account details, or unredacted logs containing them.
+If a secret may have been exposed, rotate it with the relevant provider and restart the affected runtime. For suspected vulnerabilities, use the private process in [SECURITY.md](SECURITY.md).
 
-If a secret may have been exposed, rotate it immediately in the relevant service and restart the affected session. For a suspected vulnerability, stop testing and use the private process in [SECURITY.md](SECURITY.md).
+## Compatibility and support limits
 
-## ⚠️ Compatibility and support limits
+Cloud Chrome is experimental. It is not an official NVIDIA GeForce NOW client or certified Smart TV application.
 
-Cloud Chrome is an experimental remote-browser and streaming project. It is not an official NVIDIA GeForce NOW client, a certified Samsung TV app, or a native Xbox controller implementation.
+- Firebase is static hosting; it does not keep Colab alive.
+- Colab sessions and GPU allocations can be interrupted.
+- The current backend is a single active relay/agent session, not a multi-tenant production fleet.
+- The phone WebRTC input path is optional and may fall back to WebSocket.
+- Configured resolution and FPS are targets, not guaranteed displayed rates.
+- Device codecs, DRM, controller recognition, and network quality must be tested on the target hardware.
 
-- When the notebook exposes `/dev/uinput`, the agent creates an OS-level virtual Xbox 360-compatible input device. If not, the browser Gamepad API bridge is used.
-- GeForce NOW controller recognition, DRM, and device-specific playback must be tested on the target hardware.
-- Capture FPS is a target, not a guaranteed display or game frame rate.
-- Input acknowledgements do not represent complete game-to-display latency; zero-millisecond internet latency is not possible.
-- The current architecture targets an experimental single active TV viewer and an authenticated notebook agent, not a multi-tenant production fleet.
-- Notebook runtimes, free hosting availability, GPU assignment, and network performance are outside the project's control.
+## Related documentation
 
-## ⏱️ Response expectations
-
-Cloud Chrome is maintained on a best-effort basis. There is no paid support desk, guaranteed response time, or service-level agreement. Provide clear reproduction steps so issues can be assessed efficiently.
-
-## 📚 More project documentation
-
-- [README](README.md) — overview, deployment, configuration, and troubleshooting.
-- [CHANGELOG](CHANGELOG.md) — release history.
-- [Contribution guide](CONTRIBUTING.md) — development setup and pull-request process.
+- [README](README.md) — architecture and quick start.
+- [Firebase + Colab deployment](docs/FIREBASE_COLAB_DEPLOYMENT.md) — full deployment steps.
+- [Architecture](ARCHITECTURE.md) — data flows and service boundaries.
+- [Roadmap](ROADMAP.md) — current milestones and known constraints.
 - [Security policy](SECURITY.md) — private vulnerability reporting.
-- [Code of Conduct](CODE_OF_CONDUCT.md) — community expectations.
-- [Project acknowledgements](CONTRIBUTORS.md) — tools, services, AI assistants, and technologies.
-
-<div align="center">
-
-**Thanks for using Cloud Chrome and helping improve it.**
-
-</div>
