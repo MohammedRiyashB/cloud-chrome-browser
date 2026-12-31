@@ -138,13 +138,13 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     <input id="password" type="password" placeholder="Enter access password" autocomplete="current-password" autocapitalize="off" spellcheck="false">
     <label for="profile">STREAM PROFILE</label>
     <select id="profile">
-      <option value="auto" selected>Auto HD · 720p60 → 1080p60</option>
+      <option value="auto" selected>Auto HD · 1080p60 → 720p60 fallback</option>
       <option value="1080p60">1080p · 60 FPS — Full HD high quality</option>
       <option value="1080p30">1080p · 30 FPS — Full HD balanced</option>
       <option value="720p60">720p · 60 FPS — Smooth</option>
       <option value="720p30">720p · 30 FPS — Low bandwidth</option>
     </select>
-    <div id="profile-note">Auto starts at 720p60, steps down to 720p30 under load, and promotes to 1080p60 after sustained healthy playback. Full HD is rendered once and the NVENC output is scaled per profile. Connect a controller to the TV, focus the stream and press any button to use it.</div>
+    <div id="profile-note">Auto starts at Full HD 1080p60 and steps down only when playback falls behind; it can recover to 1080p60 when stable. NVIDIA NVENC H.264 with adaptive bitrate. Connect a controller to the TV, focus the stream and press any button to use it.</div>
     <button id="connect" type="submit">CONNECT TO TV&nbsp; →</button>
     <button id="gamepad-option" type="button">🎮&nbsp; SET UP PHONE GAMEPAD</button>
     <div id="gamepad-help" class="hide">
@@ -168,7 +168,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   let frameCount = 0, fpsStart = performance.now();
   let streamMode = "mse", mediaSource = null, sourceBuffer = null;
   let mseQueue = [], mseQueuedBytes = 0, mseFallbackTimer = null, mseFrameSeen = false;
-  let autoQuality = true, activeProfile = "720p60", qualityBadWindows = 0, qualityGoodWindows = 0, lastQualityChange = 0;
+  let autoQuality = true, activeProfile = "1080p60", qualityBadWindows = 0, qualityGoodWindows = 0, lastQualityChange = 0;
   let qualityStallCount = 0, qualityLastStallCount = 0, qualityLastPlaybackStats = null;
   const AUTO_PROFILES = ["720p30", "720p60", "1080p60"];
   const H264_MIME = 'video/mp4; codecs="avc1.4D002A"';
@@ -409,7 +409,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     socket.onopen = () => {
       if (ws !== socket) return;
       autoQuality = $("profile").value === "auto";
-      activeProfile = autoQuality ? "720p60" : $("profile").value;
+      activeProfile = autoQuality ? "1080p60" : $("profile").value;
       qualityBadWindows = 0; qualityGoodWindows = 0; lastQualityChange = performance.now();
       socket.send(JSON.stringify({
         password, profile:activeProfile,
@@ -429,8 +429,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
         if (message.mode === "mse") {
           if (startMse(message.mime || H264_MIME)) {
             $("sound").disabled = !message.audio;
-            $("sound").textContent = "◖  Sound off";
-            status(message.audio ? "T4 NVENC H.264 · AUDIO READY" : "T4 NVENC H.264 · CONNECTING");
+            $("sound").textContent = message.audio ? "◖  Tap for sound" : "◖  Audio unavailable";
+            status(message.audio ? "T4 NVENC H.264 · AUDIO READY" : "T4 NVENC H.264 · AUDIO UNAVAILABLE");
           } else {
             failH264("This TV does not support the required H.264 video format.");
           }
