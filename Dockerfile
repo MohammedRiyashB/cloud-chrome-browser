@@ -1,11 +1,12 @@
-FROM python:3.15.3-slim-bookworm
+FROM python:3.12-slim
+
 ENV PYTHONUNBUFFERED=1 PORT=10000
 WORKDIR /app
-COPY requirements-relay.txt .
-RUN pip install --no-cache-dir -r requirements-relay.txt
-COPY relay_server.py /app/relay_server.py
-COPY login.html /app/login.html
-COPY controller.html /app/controller.html
-COPY gamepad-test.html /app/gamepad-test.html
+
+COPY requirements-cloudpc.txt .
+RUN pip install --no-cache-dir -r requirements-cloudpc.txt
+
+COPY cloudpc ./cloudpc
+
 EXPOSE 10000
-CMD ["sh","-c","exec uvicorn relay_server:app --host 0.0.0.0 --port $PORT --workers 1 --no-access-log"]
+CMD ["sh", "-c", "exec uvicorn cloudpc.control_plane:app --host 0.0.0.0 --port ${PORT:-10000} --workers 1"]
