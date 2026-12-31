@@ -331,12 +331,12 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   }
   videoScreen.addEventListener("timeupdate", () => {
     if (streamMode === "mse" && videoScreen.currentTime > 0.15) markMseHealthy();
-  }
+  });
   videoScreen.addEventListener("playing", () => {
     setConnected();
     if (videoScreen.requestVideoFrameCallback) videoScreen.requestVideoFrameCallback(countVideoFrames);
     status(controllerLinked ? "PHONE GAMEPAD · T4 H.264" : "LIVE · T4 H.264");
-  }
+  });
 
   function connect(password, automatic = false) {
     if (!password) {
@@ -358,7 +358,6 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       ws = null;
       try { previous.close(1000, "Replaced by a new connection attempt"); } catch (_) {}
     }
-    
     resetVideo(); ready = false;
     $("error").textContent = automatic ? "Connection interrupted. Retrying automatically…" : "";
     $("connect").disabled = true; $("connect").textContent = automatic ? "RETRYING…" : "CONNECTING…";
@@ -493,13 +492,13 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     // browsers can hide their own tabs and address controls.
     requestTvFullscreen();
     connect(enteredPassword);
-  }
+  });
   $("gamepad-option").addEventListener("click", () => $("gamepad-help").classList.toggle("hide"));
   $("sound").addEventListener("click", () => {
     videoScreen.muted = !videoScreen.muted;
     $("sound").textContent = videoScreen.muted ? "◖  Sound off" : "◖  Sound on";
     if (!videoScreen.muted) videoScreen.play().catch(() => {});
-  }
+  });
   const keyboard = $("tv-keyboard"), tvText = $("tv-text");
 
   const quickMenu = $("quick-menu"), menuButton = $("menu-button");
@@ -507,15 +506,15 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   menuButton.addEventListener("click", () => {
     const open = !quickMenu.classList.contains("open");
     quickMenu.classList.toggle("open",open); menuButton.setAttribute("aria-expanded",String(open));
-  }
+  });
   document.addEventListener("pointerdown", event => {
     if (!event.target.closest("#menu-wrap")) closeMenu();
-  }
+  });
   document.addEventListener("keydown", event => { if(event.key === "Escape") closeMenu(); });
   $("menu-keyboard").addEventListener("click", () => {
     keyboard.classList.add("open"); closeMenu();
     const first = keyboard.querySelector("[data-key]"); if(first) first.focus({preventScroll:true});
-  }
+  });
 
   function closeKeyboard() { keyboard.classList.remove("open"); activeScreen().focus({preventScroll:true}); }
   $("tv-close").addEventListener("click", closeKeyboard);
@@ -536,11 +535,11 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   keyboard.addEventListener("submit", event => {
     event.preventDefault(); const value = tvText.value;
     if (value && ready) { cmd("text", {text:value}); tvText.value = ""; closeKeyboard(); }
-  }
+  });
   keyboard.addEventListener("keydown", event => {
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeKeyboard(); }
     else if (event.key === "Enter" && event.target.dataset.key) { event.preventDefault(); event.target.click(); }
-  }
+  });
   $("full").addEventListener("click", async () => {
     closeMenu();
     try {
@@ -557,7 +556,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       status("FULLSCREEN BLOCKED · USE TV FULLSCREEN");
       console.warn("Fullscreen request failed:", error);
     }
-  }
+  });
 
   function imagePoint(event) {
     const el = event.currentTarget || activeScreen(), rect = el.getBoundingClientRect();
@@ -581,7 +580,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
 
   // Let the Samsung TV's native USB-mouse cursor remain the only visible
   // pointer. The X11 stream is configured not to draw its stale virtual cursor.
-  { const screen = videoScreen;
+    {
+    const screen = videoScreen;
     screen.addEventListener("pointerdown", event => {
       if (!ready) return;
       if (event.pointerType === "mouse") lastPointerMouseDownAt = performance.now();
@@ -695,7 +695,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   const hasRecentPointerMouseEvent = timestamp =>
     performance.now() - timestamp < POINTER_MOUSE_DEDUPE_MS;
 
-  { const screen = videoScreen;
+    {
+    const screen = videoScreen;
     screen.addEventListener("mousedown", event => {
       if (!ready || hasRecentPointerMouseEvent(lastPointerMouseDownAt)) return;
       event.preventDefault();
@@ -783,7 +784,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   // Some TV remotes expose Back as browser navigation rather than Escape.
   window.addEventListener("popstate",() => {
     if (ready) cmd("keydown",{key:"Escape"});
-  }
+  });
   function releaseRemoteKeys() {
     for (const key of pressedKeys) cmd("keyup",{key});
     pressedKeys.clear();
@@ -804,13 +805,13 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   window.addEventListener("blur",releaseRemoteKeys);
   document.addEventListener("visibilitychange",() => {
     if (document.hidden) releaseRemoteKeys();
-  }
+  });
   window.addEventListener("beforeunload",() => {
     releaseRemoteKeys();
     if (ws && ws.readyState === WebSocket.OPEN) {
       try { ws.send(JSON.stringify({type:"close"})); } catch (_) {}
       try { ws.close(1000,"TV page closed"); } catch (_) {}
     }
-  }
+  });
 })();
 </script>
