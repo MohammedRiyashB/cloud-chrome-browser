@@ -141,7 +141,7 @@ class NvencEncoder:
         ]
         env = os.environ.copy()
         env["PULSE_ALLOW_RUNNING_AS_ROOT"] = "1"
-        env["PULSE_SERVER"] = "unix:/run/pulse/native"
+        env["PULSE_SERVER"] = "unix:/tmp/cloud-chrome-pulse.sock"
         if display:
             env["DISPLAY"] = display
         process = await asyncio.create_subprocess_exec(
