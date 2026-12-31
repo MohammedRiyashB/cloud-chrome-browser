@@ -16,7 +16,7 @@
 
 ```mermaid
 flowchart LR
-  TV["TV viewer<br/>Password-protected"] <-->|"HTTPS / WSS"| RELAY["Render relay<br/>Session + pairing"]
+  TV["TV viewer<br/>Password-protected"] <-->|"HTTPS / WSS"| RELAY["Colab relay<br/>Session + pairing"]
   PHONE["Phone controller<br/>PIN pairing"] <-->|"WSS"| RELAY
   RELAY <-->|"Agent secret / WSS"| AGENT["Notebook agent<br/>Colab / Kaggle"]
   AGENT --> BROWSER["Chromium session<br/>Remote pages"]
@@ -66,7 +66,7 @@ Include the following when a private channel is available:
 
 ## 🛑 Safe research rules
 
-- Test only systems you own or have explicit permission to assess. Do not probe the public Render deployment without written permission.
+- Test only systems you own or have explicit permission to assess. Do not probe a public Firebase deployment or Colab Cloudflare Tunnel without written permission.
 - Do not access, modify, download, or disclose other users' data or sessions.
 - Do not perform destructive actions, persistent access, denial-of-service tests, credential harvesting, or social engineering.
 - Do not use real passwords, active pairing PINs, relay secrets, access tokens, or personal data in a proof of concept.
@@ -91,7 +91,7 @@ The maintainer will make a reasonable effort to acknowledge and assess a report,
 ## 🛡️ Deployment hygiene
 
 - Set strong, unique values for `BROWSER_PASSWORD` and `RELAY_SECRET`; never reuse the same value.
-- Store secrets only in the deployment platform's environment settings or a notebook secret/input facility. Never commit them.
+- Keep runtime secrets in the Colab runtime or private secret input facility. Firebase Hosting files are public and must never contain secrets. Never commit them.
 - Rotate credentials immediately if they may have been exposed. Restart the agent after rotating `RELAY_SECRET` so both sides use the same new value.
 - Keep notebook sessions and logs private. Redact secrets, pairing PINs, tokens, cookies, and personal data before sharing diagnostics.
 - Stop notebook agents that are no longer in use and avoid exposing development instances to untrusted networks.
