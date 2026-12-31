@@ -16,7 +16,7 @@ def start_display(cfg):
  if shutil.which("pulseaudio"):
   subprocess.run(["pulseaudio","--start","--exit-idle-time=-1"],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=8)
   if shutil.which("pactl"):
-   subprocess.run(["pactl","load-module","module-null-sink","sink_name=cloudpc","rate=48000","channels=2"],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=8)
+   subprocess.run(["pactl","load-module","module-null-sink","sink_name=cloudpc","rate=48000","channels=2"],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=8)\n   subprocess.run(["pactl","set-default-sink","cloudpc"],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=8)\n   env["CLOUDPC_AUDIO_MONITOR"]="cloudpc.monitor"
  return p,env
 def main():
  p=argparse.ArgumentParser();p.add_argument("--control-plane",required=True);p.add_argument("--session-id",required=True);p.add_argument("--iso")
