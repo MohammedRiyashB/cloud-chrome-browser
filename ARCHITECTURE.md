@@ -104,7 +104,7 @@ All public deployment traffic should use HTTPS/WSS. Do not expose an unauthentic
 3. FFmpeg encodes the captured frames with `h264_nvenc` into fragmented MP4/H.264.
 4. The relay forwards only H.264/MSE data to the TV; non-MSE stream configuration is rejected.
 5. If Xvfb, `x11grab`, NVENC, or TV MSE is unavailable, the stream stops with an error rather than changing transport.
-6. Auto changes the H.264 profile between 720p60 and 720p30 based on playback buffering and relay backpressure, not raw internet bandwidth.
+6. Auto starts at 720p30, then promotes to 720p60 and 1080p60 after sustained healthy playback; it steps back down when playback buffering or relay backpressure rises.
 
 The capture FPS and resolution are targets, not guaranteed delivered or displayed rates.
 
