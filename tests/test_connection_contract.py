@@ -301,11 +301,12 @@ class ConnectionContractTests(unittest.TestCase):
 
     def test_gamepad_api_object_identity_is_stable_between_polls(self):
         source = (ROOT / "server.py").read_text(encoding="utf-8")
-        script = source.split('GAMEPAD_SCRIPT = r"""', 1)[1].split('"""', 1)[0]
-        self.assertIn("state.gamepad = {", script)
-        self.assertIn("const pad=state.gamepad;", script)
-        self.assertIn("Array.from({length:17},makeButton)", script)
-        self.assertNotIn("state.gamepad={", script)
+        script = (ROOT / "third_party" / "padshim" / "cloud-chrome-shim.js").read_text(encoding="utf-8")
+        self.assertIn('PADSHIM_SCRIPT_PATH = os.path.join(BASE_DIR, "third_party", "padshim", "cloud-chrome-shim.js")', source)
+        self.assertIn("const buildPad = () =>", script)
+        self.assertIn("const cloudInput = { connected: false", script)
+        self.assertIn("id: FAKE_ID, index: 0, connected: true, mapping: 'standard'", script)
+        self.assertIn("let padSig = '', padTs = performance.now();", script)
 
 
     def test_gfn_uses_direct_x11_h264_capture_only(self):
@@ -364,24 +365,23 @@ class ConnectionContractTests(unittest.TestCase):
 
     def test_padshim_style_gamepad_api_has_stable_xbox_surface_and_events(self):
         source = (ROOT / "server.py").read_text(encoding="utf-8")
-        script = source.split('GAMEPAD_SCRIPT = r"""', 1)[1].split('"""', 1)[0]
+        script = (ROOT / "third_party" / "padshim" / "cloud-chrome-shim.js").read_text(encoding="utf-8")
         for marker in (
-            'installGetter("getGamepads")',
             "window.__cloudSetGamepad",
             "window.__cloudGamepadStatus",
             "gamepadconnected",
             "gamepaddisconnected",
-            'mapping:"standard"',
-            "const pad=state.gamepad;",
-            "Array.from({length:17},makeButton)",
+            "Navigator.prototype.getGamepads = function ()",
+            "mapping: 'standard'",
+            "const FAKE_ID = 'Xbox 360 Controller",
             "Vendor: 045e Product: 028e",
-            "trigger?value>0.05:value>0.5",
-            "trigger?value>0.02:value>0.5",
-            "vibrationActuator:{type:\"dual-rumble\"",
-            "if(signature!==state.signature)",
-            "let slot=1",
+            "const mkT = (v) => ({ pressed: v > 0.05, touched: v > 0.02, value: v });",
+            "cloudInput.connected ? cloudInput.axes.slice()",
+            "cloudInput.buttons.map",
+            "let slot = 1",
         ):
             self.assertIn(marker, script)
+        self.assertIn("GAMEPAD_SCRIPT = padshim_file.read()", source)
         self.assertNotIn("window._virtualGamepadState", source)
         self.assertNotIn("gamepad_reason", source)
 
