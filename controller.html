@@ -96,7 +96,7 @@ button{font:inherit;cursor:pointer}
   const axes = [0,0,0,0];
   let ws = null, linked = false, dirty = false, raf = 0, pingAt = 0, sequence = 0;
   let savedPin = "", manualDisconnect = false, retryTimer = 0, retryDelay = 1000;
-  let rtc = null, rtcChannel = null;
+  let rtc = null, rtcChannel = null, rtcConnected = false;
   const dpadPointers = new Map();
   const stickResetters = [];
   const status = text => { $("top-status").textContent = text; };
@@ -107,16 +107,22 @@ button{font:inherit;cursor:pointer}
     if(raf){ cancelAnimationFrame(raf); raf = 0; }
   }
   const send = data => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); };
+  const RTC_BUFFER_LIMIT = 16384;
   const sendInput = data => {
-    if (rtcChannel && rtcChannel.readyState === "open" && rtcChannel.bufferedAmount < 131072) {
-      try { rtcChannel.send(JSON.stringify(data)); return "webrtc"; } catch (_) {}
+    if (rtcConnected && rtcChannel && rtcChannel.readyState === "open"
+        && rtcChannel.bufferedAmount <= RTC_BUFFER_LIMIT) {
+      try { rtcChannel.send(JSON.stringify(data)); return "webrtc"; } catch (_) {
+        rtcConnected = false;
+      }
     }
+    // Latest-state WebSocket backup avoids leaving a button/stick stuck when
+    // an ICE path fails or a mobile network temporarily blocks UDP.
     send(data);
     return "websocket";
   };
   function closeRTC(){
     const channel = rtcChannel, peer = rtc;
-    rtcChannel = null; rtc = null;
+    rtcChannel = null; rtc = null; rtcConnected = false;
     try { if(channel && channel.readyState !== "closed") channel.close(); } catch (_) {}
     try { if(peer && peer.signalingState !== "closed") peer.close(); } catch (_) {}
   }
@@ -136,7 +142,7 @@ button{font:inherit;cursor:pointer}
       timer = setTimeout(finish, timeoutMs);
     });
   }
-  async function startWebRTC(socket){
+  async function startWebRTC(socket,iceServers){
     if(!window.RTCPeerConnection){
       status("WEBRTC UNAVAILABLE · WS INPUT ACTIVE");
       return;
@@ -144,24 +150,37 @@ button{font:inherit;cursor:pointer}
     closeRTC();
     let peer = null;
     try{
-      peer = new RTCPeerConnection({
-        iceServers:[
+      const configuredIceServers = Array.isArray(iceServers) && iceServers.length
+        ? iceServers : [
           {urls:"stun:stun.l.google.com:19302"},
           {urls:"stun:stun.cloudflare.com:3478"}
-        ]
-      });
-      const channel = peer.createDataChannel("gamepad",{ordered:true});
+        ];
+      peer = new RTCPeerConnection({iceServers:configuredIceServers});
+      // Controller state is replaceable: unordered, zero-retransmit packets
+      // discard stale stick positions instead of building a latency backlog.
+      const channel = peer.createDataChannel("gamepad",{ordered:false,maxRetransmits:0});
+      channel.bufferedAmountLowThreshold = 4096;
       rtc = peer; rtcChannel = channel;
       channel.onopen = () => {
         if(ws !== socket || rtc !== peer) return;
-        status("WEBRTC INPUT · P2P CONNECTED");
+        rtcConnected = true;
+        status("WEBRTC INPUT · LOW-LATENCY P2P");
         markChanged();
       };
+      channel.onbufferedamountlow = () => {
+        if(ws === socket && rtc === peer && dirty) flush();
+      };
       channel.onclose = () => {
-        if(rtc === peer) status("WEBRTC LOST · WS BACKUP ACTIVE");
+        if(rtc === peer) {
+          rtcConnected = false;
+          status("WEBRTC LOST · WS BACKUP ACTIVE");
+        }
       };
       channel.onerror = () => {
-        if(rtc === peer) status("WEBRTC ERROR · WS BACKUP ACTIVE");
+        if(rtc === peer) {
+          rtcConnected = false;
+          status("WEBRTC ERROR · WS BACKUP ACTIVE");
+        }
       };
       channel.onmessage = event => {
         let message;
@@ -173,10 +192,16 @@ button{font:inherit;cursor:pointer}
       };
       peer.oniceconnectionstatechange = () => {
         if(rtc !== peer) return;
-        if(peer.iceConnectionState === "failed" || peer.iceConnectionState === "closed"){
+        const state = peer.iceConnectionState;
+        rtcConnected = state === "connected" || state === "completed";
+        if(state === "failed" || state === "closed"){
+          rtcConnected = false;
           status("WEBRTC FAILED · WS BACKUP ACTIVE");
-        }else if(peer.iceConnectionState === "connected" || peer.iceConnectionState === "completed"){
-          status("WEBRTC INPUT · P2P CONNECTED");
+        }else if(rtcConnected){
+          status("WEBRTC INPUT · LOW-LATENCY P2P");
+          if(dirty) flush();
+        }else if(state === "disconnected" || state === "checking"){
+          status("WEBRTC RECOVERING · WS BACKUP ACTIVE");
         }
       };
       const offer = await peer.createOffer();
@@ -349,7 +374,7 @@ button{font:inherit;cursor:pointer}
       if(m.type==="connected"){
         linked=true;sequence=0;retryDelay=1000;$("pair-screen").classList.add("hide");$("controller-stage").classList.add("live");
         status("PHONE GAMEPAD · CONNECTED");markChanged();
-        startWebRTC(socket);
+        startWebRTC(socket,m.ice_servers);
       }else if(m.type==="webrtc-signal" && m.signal && m.signal.type==="answer" && rtc){
         const peer = rtc;
         peer.setRemoteDescription({type:m.signal.type,sdp:m.signal.sdp}).then(()=>{
