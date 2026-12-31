@@ -1,0 +1,12 @@
+# Local Firebase CLI state and credentials
+.firebase/
+.firebaserc
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+
+# JavaScript dependencies and local build/runtime files
+node_modules/
+__pycache__/
+*.py[cod]
+.pytest_cache/
