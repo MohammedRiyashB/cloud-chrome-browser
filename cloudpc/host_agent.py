@@ -107,6 +107,10 @@ class HostAgent:
    def on_message(raw):
     try:self._accept_input(peer_id,parse_event(raw))
     except (ValueError,TypeError) as exc:log.debug("discarded input event: %s",exc)
+   @channel.on("close")
+   def on_channel_close():
+    # A closed input channel means that peer can no longer own held inputs.
+    asyncio.create_task(self.close_peer(peer_id))
   @pc.on("connectionstatechange")
   async def on_state():
    if pc.connectionState in {"failed","closed"}:await self.close_peer(peer_id)
