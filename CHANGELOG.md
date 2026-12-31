@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Enforced NVIDIA-only Chromium rendering: probe a real NVIDIA EGL/OpenGL context, select the NVIDIA surfaceless EGL environment, enable GPU rendering, and fail closed if Chromium WebGL reports SwiftShader or any non-NVIDIA renderer.
+- Added Chromium GPU-process adapter diagnostics and automatic discovery of the Colab `/usr/lib64-nvidia` driver-library directory.
+- Require a successful real NVIDIA H.264 NVENC encode probe before starting Chromium; removed all software-renderer fallback opt-ins.
+
 - Removed CDP image-frame capture and switched to direct Xvfb `x11grab` capture encoded by NVIDIA H.264 NVENC.
 - Enforced H.264/MSE as the only viewer transport; encoder, capture, decoder, and backpressure failures fail closed without format switching.
 - Added a native Linux uinput Xbox 360-compatible virtual gamepad when `/dev/uinput` is available, with browser Gamepad API fallback otherwise.

@@ -19,7 +19,9 @@ def _has_h264_nvenc():
 
 
 async def nvenc_available():
+    """Run a real H.264 NVENC encode; encoder listing alone is not sufficient."""
     if not _has_h264_nvenc():
+        print("[nvenc] NVIDIA device or FFmpeg h264_nvenc encoder is missing.", flush=True)
         return False
     ffmpeg = shutil.which("ffmpeg")
     command = [
@@ -33,14 +35,20 @@ async def nvenc_available():
     try:
         process = await asyncio.create_subprocess_exec(
             *command,stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.PIPE,
         )
-        await asyncio.wait_for(process.wait(),timeout=15)
-        return process.returncode == 0
-    except Exception:
+        _, stderr = await asyncio.wait_for(process.communicate(),timeout=15)
+        if process.returncode == 0:
+            print("[nvenc] real NVIDIA H.264 encode probe passed.", flush=True)
+            return True
+        detail = (stderr or b"").decode(errors="replace").strip()
+        print("[nvenc] H.264 hardware encode probe failed: " + (detail[-320:] or "FFmpeg exit " + str(process.returncode)), flush=True)
+        return False
+    except Exception as exc:
         if process and process.returncode is None:
             process.kill()
             await process.wait()
+        print("[nvenc] H.264 hardware encode probe error: " + str(exc)[:240], flush=True)
         return False
 
 

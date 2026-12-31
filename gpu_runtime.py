@@ -1,8 +1,9 @@
-"""NVIDIA EGL discovery and Chromium GPU command-line policy.
+"""NVIDIA-only EGL/OpenGL discovery and Chromium GPU policy.
 
-NVENC presence is intentionally not treated as proof that Chromium can render
-through the NVIDIA driver. This module verifies the driver device nodes,
-NVIDIA EGL library and GLVND vendor configuration independently.
+A visible NVIDIA device or NVENC encoder is not proof that Chromium can render
+through the NVIDIA driver. Startup requires a real NVIDIA EGL/OpenGL context,
+then independently verifies Chromium's WebGL renderer. SwiftShader is never
+selected as a fallback.
 """
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 
 
@@ -23,6 +25,7 @@ _VENDOR_CANDIDATES = (
     "/usr/local/share/glvnd/egl_vendor.d/10_nvidia.json",
 )
 _LIBRARY_DIRS = (
+    "/usr/lib64-nvidia",
     "/usr/lib/x86_64-linux-gnu",
     "/usr/lib/x86_64-linux-gnu/nvidia",
     "/usr/lib/x86_64-linux-gnu/nvidia/current",
@@ -32,6 +35,113 @@ _LIBRARY_DIRS = (
     "/usr/lib64",
     "/usr/lib",
 )
+
+_EGL_OPENGL_PROBE = r"""
+import ctypes as c
+import json
+import sys
+
+result = {"ok": False}
+try:
+    egl = c.CDLL("libEGL.so.1")
+    gl = c.CDLL("libGL.so.1")
+    P, I, U = c.c_void_p, c.c_int, c.c_uint
+
+    def bind(name, restype, argtypes):
+        function = getattr(egl, name)
+        function.restype = restype
+        function.argtypes = argtypes
+        return function
+
+    get_display = bind("eglGetDisplay", P, [P])
+    initialize = bind("eglInitialize", U, [P, c.POINTER(I), c.POINTER(I)])
+    query_string = bind("eglQueryString", c.c_char_p, [P, I])
+    get_error = bind("eglGetError", U, [])
+    bind_api = bind("eglBindAPI", U, [U])
+    choose_config = bind(
+        "eglChooseConfig",
+        U,
+        [P, c.POINTER(I), c.POINTER(P), I, c.POINTER(I)],
+    )
+    create_surface = bind(
+        "eglCreatePbufferSurface", P, [P, P, c.POINTER(I)]
+    )
+    create_context = bind(
+        "eglCreateContext", P, [P, P, P, c.POINTER(I)]
+    )
+    make_current = bind("eglMakeCurrent", U, [P, P, P, P])
+
+    display = get_display(None)
+    if not display:
+        raise RuntimeError("eglGetDisplay returned EGL_NO_DISPLAY: 0x%04x" % get_error())
+
+    major, minor = I(), I()
+    if not initialize(display, c.byref(major), c.byref(minor)):
+        raise RuntimeError("eglInitialize failed: 0x%04x" % get_error())
+
+    egl_vendor_raw = query_string(display, 0x3053)  # EGL_VENDOR
+    egl_vendor = egl_vendor_raw.decode(errors="replace") if egl_vendor_raw else ""
+    if "nvidia" not in egl_vendor.lower():
+        raise RuntimeError("EGL vendor is not NVIDIA: " + (egl_vendor or "unknown"))
+
+    if not bind_api(0x30A2):  # EGL_OPENGL_API
+        raise RuntimeError("eglBindAPI(OpenGL) failed: 0x%04x" % get_error())
+
+    config_attributes = (I * 9)(
+        0x3033, 1,       # EGL_SURFACE_TYPE, EGL_PBUFFER_BIT
+        0x3040, 8,       # EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT
+        0x3024, 8,       # EGL_RED_SIZE
+        0x3023, 8,       # EGL_GREEN_SIZE
+        0x3038,          # EGL_NONE
+    )
+    configs = (P * 1)()
+    config_count = I()
+    if not choose_config(
+        display, config_attributes, configs, 1, c.byref(config_count)
+    ) or config_count.value < 1:
+        raise RuntimeError("eglChooseConfig failed: 0x%04x" % get_error())
+
+    surface_attributes = (I * 5)(
+        0x3057, 64,      # EGL_WIDTH
+        0x3056, 64,      # EGL_HEIGHT
+        0x3038,          # EGL_NONE
+    )
+    surface = create_surface(display, configs[0], surface_attributes)
+    context = create_context(display, configs[0], None, (I * 1)(0x3038))
+    if not surface or not context:
+        raise RuntimeError("NVIDIA EGL pbuffer/context creation failed: 0x%04x" % get_error())
+    if not make_current(display, surface, surface, context):
+        raise RuntimeError("eglMakeCurrent failed: 0x%04x" % get_error())
+
+    gl.glGetString.restype = c.c_char_p
+    gl.glGetString.argtypes = [U]
+
+    def gl_string(token):
+        value = gl.glGetString(token)
+        return value.decode(errors="replace") if value else ""
+
+    opengl_vendor = gl_string(0x1F00)
+    opengl_renderer = gl_string(0x1F01)
+    opengl_version = gl_string(0x1F02)
+    if "nvidia" not in opengl_vendor.lower():
+        raise RuntimeError("OpenGL vendor is not NVIDIA: " + (opengl_vendor or "unknown"))
+    if not opengl_renderer or "swiftshader" in opengl_renderer.lower():
+        raise RuntimeError("OpenGL renderer is not NVIDIA hardware: " + (opengl_renderer or "unavailable"))
+
+    result = {
+        "ok": True,
+        "egl_vendor": egl_vendor,
+        "egl_version": "%d.%d" % (major.value, minor.value),
+        "opengl_vendor": opengl_vendor,
+        "opengl_renderer": opengl_renderer,
+        "opengl_version": opengl_version,
+    }
+except Exception as exc:
+    result["error"] = str(exc)[:400]
+
+print(json.dumps(result, separators=(",", ":")))
+sys.exit(0 if result.get("ok") else 1)
+"""
 
 
 def _ldconfig_nvidia_egl_paths() -> list[str]:
@@ -50,7 +160,7 @@ def _ldconfig_nvidia_egl_paths() -> list[str]:
         return []
     paths = []
     for line in result.stdout.splitlines():
-        if _NVIDIA_EGL_LIBRARY in line and "=>" in line:
+        if "libEGL_nvidia.so" in line and "=>" in line:
             candidate = line.rsplit("=>", 1)[-1].strip()
             if candidate:
                 paths.append(candidate)
@@ -61,7 +171,7 @@ def find_nvidia_egl_library(environ: dict | None = None) -> str | None:
     env = os.environ if environ is None else environ
     explicit = str(env.get("NVIDIA_EGL_LIBRARY", "")).strip()
     if explicit and (os.path.isfile(explicit) or "/" not in explicit):
-        return explicit
+        return os.path.realpath(explicit) if os.path.isfile(explicit) else explicit
 
     candidates = []
     found = ctypes.util.find_library("EGL_nvidia")
@@ -69,20 +179,16 @@ def find_nvidia_egl_library(environ: dict | None = None) -> str | None:
         candidates.append(found)
     candidates.extend(_ldconfig_nvidia_egl_paths())
     for directory in _LIBRARY_DIRS:
-        for name in (_NVIDIA_EGL_LIBRARY, "libEGL_nvidia.so"):
-            candidates.extend(glob.glob(os.path.join(directory, name)))
+        candidates.extend(glob.glob(os.path.join(directory, "libEGL_nvidia.so*")))
     for pattern in (
         "/usr/lib/nvidia-*/libEGL_nvidia.so*",
         "/usr/local/nvidia/lib*/libEGL_nvidia.so*",
     ):
         candidates.extend(glob.glob(pattern))
     for candidate in candidates:
-        if os.path.isabs(candidate):
-            if os.path.isfile(candidate):
-                return os.path.realpath(candidate)
-        elif candidate == _NVIDIA_EGL_LIBRARY:
-            # find_library() only returns a SONAME when the dynamic linker can
-            # resolve it; GLVND accepts that SONAME in its vendor manifest.
+        if os.path.isabs(candidate) and os.path.isfile(candidate):
+            return os.path.realpath(candidate)
+        if candidate == _NVIDIA_EGL_LIBRARY:
             return candidate
     return None
 
@@ -118,8 +224,59 @@ def _write_vendor_manifest(library: str, directory: str | None = None) -> str:
     return target
 
 
+def build_nvidia_environment(probe: dict, environ: dict | None = None) -> dict:
+    """Build a child-process environment for the NVIDIA surfaceless EGL path."""
+    env = dict(os.environ if environ is None else environ)
+    library = str(probe.get("library") or "").strip()
+    if library and os.path.isabs(library):
+        library_dir = os.path.dirname(library)
+        current = [item for item in env.get("LD_LIBRARY_PATH", "").split(":") if item]
+        if library_dir not in current:
+            env["LD_LIBRARY_PATH"] = ":".join([library_dir] + current)
+    vendor_file = str(probe.get("vendor_file") or "").strip()
+    if vendor_file:
+        env["__EGL_VENDOR_LIBRARY_FILENAMES"] = vendor_file
+    env["__GLX_VENDOR_LIBRARY_NAME"] = "nvidia"
+    # This is the platform that successfully creates a real T4 OpenGL context
+    # in Colab; Xvfb remains the visible X11 capture/display server.
+    env["EGL_PLATFORM"] = "surfaceless"
+    env.pop("LIBGL_ALWAYS_SOFTWARE", None)
+    return env
+
+
+def probe_nvidia_opengl(environ: dict | None = None) -> dict:
+    """Create a real NVIDIA EGL pbuffer/OpenGL context in a child process."""
+    env = dict(os.environ if environ is None else environ)
+    try:
+        result = subprocess.run(
+            [sys.executable, "-c", _EGL_OPENGL_PROBE],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+            env=env,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"ok": False, "error": "NVIDIA EGL/OpenGL probe could not run: " + str(exc)[:240]}
+    output = (result.stdout or "").strip()
+    if output:
+        try:
+            details = json.loads(output.splitlines()[-1])
+            if isinstance(details, dict):
+                if result.returncode != 0 and details.get("ok"):
+                    details["ok"] = False
+                return details
+        except (ValueError, TypeError):
+            pass
+    detail = (result.stderr or output or "no diagnostic output").strip()
+    return {
+        "ok": False,
+        "error": "NVIDIA EGL/OpenGL probe failed: " + detail[-400:],
+    }
+
+
 def probe_nvidia_egl(environ: dict | None = None) -> dict:
-    """Return actionable NVIDIA/EGL availability details without assuming DRM."""
+    """Require device access, a usable GLVND manifest and a real NVIDIA GL context."""
     env = os.environ if environ is None else environ
     device_nodes = {
         path: {
@@ -169,7 +326,7 @@ def probe_nvidia_egl(environ: dict | None = None) -> dict:
         if details["present"] and not details["writable"]:
             reasons.append(path + " is not writable by the notebook process")
     if not library:
-        reasons.append("libEGL_nvidia.so.0 was not found by the dynamic linker or in standard NVIDIA library paths")
+        reasons.append("NVIDIA libEGL driver was not found (including /usr/lib64-nvidia)")
     if not vendor_file:
         reasons.append("no usable NVIDIA GLVND EGL vendor manifest could be found or generated")
 
@@ -177,7 +334,17 @@ def probe_nvidia_egl(environ: dict | None = None) -> dict:
         details["present"] and details["readable"] and details["writable"]
         for details in device_nodes.values()
     )
-    available = bool(device_accessible and library and vendor_file)
+    prerequisites = bool(device_accessible and library and vendor_file)
+    opengl = {"ok": False, "error": "NVIDIA EGL prerequisites are incomplete"}
+    if prerequisites:
+        driver_env = build_nvidia_environment(
+            {"library": library, "vendor_file": vendor_file}, env
+        )
+        opengl = probe_nvidia_opengl(driver_env)
+        if not opengl.get("ok"):
+            reasons.append(str(opengl.get("error") or "NVIDIA OpenGL context test failed"))
+
+    available = bool(prerequisites and opengl.get("ok"))
     return {
         "available": available,
         "nvidia_device_present": gpu_device,
@@ -186,33 +353,34 @@ def probe_nvidia_egl(environ: dict | None = None) -> dict:
         "library": library,
         "vendor_file": vendor_file,
         "manifest_generated": manifest_generated,
-        "reason": "NVIDIA EGL prerequisites are present" if available else "; ".join(reasons),
+        "opengl": opengl,
+        "reason": "NVIDIA EGL/OpenGL hardware context verified" if available else "; ".join(reasons),
     }
 
 
-def chromium_gpu_args(probe: dict, allow_unsafe_swiftshader: bool = False) -> list[str]:
-    """Build GPU flags; never force SwiftShader over an available NVIDIA EGL stack."""
-    if probe.get("available"):
-        return [
-            "--use-gl=egl",
-            "--use-angle=gl",
-            "--ignore-gpu-blocklist",
-            "--enable-gpu-rasterization",
-            "--enable-gpu-compositing",
-            "--enable-accelerated-2d-canvas",
-            "--enable-zero-copy",
-            "--disable-software-rasterizer",
-        ]
-    if allow_unsafe_swiftshader:
-        return [
-            "--use-gl=angle",
-            "--use-angle=swiftshader-webgl",
-            "--enable-unsafe-swiftshader",
-        ]
-    # Leave GL backend selection to Chromium. The old forced SwiftShader flags
-    # prevented it from discovering a usable NVIDIA driver in some runtimes.
-    return []
+def chromium_gpu_args(probe: dict) -> list[str]:
+    """Return NVIDIA-only Chromium flags; never permit a SwiftShader fallback."""
+    if not probe.get("available"):
+        raise RuntimeError(
+            "NVIDIA-only rendering is required, but the NVIDIA EGL/OpenGL hardware probe failed: "
+            + str(probe.get("reason") or "unknown NVIDIA GPU probe failure")
+        )
+    return [
+        "--enable-gpu",
+        "--use-gl=egl",
+        "--use-angle=gl",
+        "--ignore-gpu-blocklist",
+        "--enable-webgl",
+        "--enable-gpu-rasterization",
+        "--enable-gpu-compositing",
+        "--enable-accelerated-2d-canvas",
+        "--enable-zero-copy",
+        "--disable-vulkan",
+        "--disable-features=Vulkan",
+        "--disable-software-rasterizer",
+    ]
 
 
 def is_nvidia_renderer(renderer: object) -> bool:
-    return isinstance(renderer, str) and "nvidia" in renderer.lower()
+    value = str(renderer or "").lower()
+    return "nvidia" in value and "swiftshader" not in value

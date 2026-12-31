@@ -6,6 +6,23 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 class ConnectionContractTests(unittest.TestCase):
+    def test_browser_and_encoder_are_nvidia_only(self):
+        gpu = (ROOT / "gpu_runtime.py").read_text(encoding="utf-8")
+        server = (ROOT / "server.py").read_text(encoding="utf-8")
+        agent = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
+        self.assertIn("probe_nvidia_egl()", server)
+        self.assertIn("NVIDIA-only rendering is required", gpu)
+        self.assertIn('"EGL_PLATFORM"] = "surfaceless"', gpu)
+        self.assertIn('"--enable-gpu"', gpu)
+        self.assertIn('"--disable-software-rasterizer"', gpu)
+        self.assertIn('SystemInfo.getInfo', server)
+        self.assertNotIn("ALLOW_SOFTWARE_GPU_FALLBACK", gpu + server)
+        self.assertNotIn("ALLOW_UNSAFE_SWIFTSHADER", gpu + server)
+        self.assertLess(
+            agent.index("if not await nvenc_available():"),
+            agent.index("await session.start()"),
+        )
+
     def test_python_sources_compile(self):
         for path in ROOT.glob("*.py"):
             source = path.read_text(encoding="utf-8")

@@ -327,15 +327,13 @@ docker run --rm -p 10000:10000 \
 | `RELAY_SECRET` | Render + notebook | Authenticates the agent connection |
 | `RENDER_URL` | Notebook agent | Base URL of the Render relay |
 | `CAPTURE_MODE` | Notebook browser | Must be `x11grab`; direct Xvfb display capture is the only stream capture path |
-| `NVIDIA_EGL_LIBRARY` | Notebook browser | Optional explicit path or SONAME for `libEGL_nvidia.so.0` when it is outside standard driver-library paths |
+| `NVIDIA_EGL_LIBRARY` | Notebook browser | Optional explicit NVIDIA EGL driver-library path; the agent also searches standard paths including `/usr/lib64-nvidia` |
 | `NVIDIA_EGL_VENDOR_FILE` | Notebook browser | Optional explicit GLVND NVIDIA EGL vendor JSON path; a temporary manifest is generated automatically when the driver library is found |
-| `ALLOW_SOFTWARE_GPU_FALLBACK` | Notebook browser | Defaults to `0`; set to `1` only to allow a software renderer when NVIDIA EGL prerequisites exist but Chromium fails renderer verification |
-| `ALLOW_UNSAFE_SWIFTSHADER` | Notebook browser | Explicitly opts into Chromium's unsafe SwiftShader WebGL fallback when NVIDIA EGL prerequisites are unavailable |
 | `ENABLE_AUDIO` | Notebook browser | Enables optional PulseAudio capture when available |
 | `BROWSER_WIDTH` / `BROWSER_HEIGHT` | Notebook browser | Capture viewport dimensions |
 | `STREAM_FPS` | Notebook browser | Capture target used by configured profiles |
 
-On Colab T4, the agent independently probes `/dev/nvidia0`, `/dev/nvidiactl`, the NVIDIA EGL driver library and GLVND vendor manifests; it does not require `/dev/dri/renderD128` when the NVIDIA EGL path is available. If the driver library exists but the NVIDIA GLVND JSON is missing, the agent creates a temporary vendor manifest and selects EGL/ANGLE OpenGL. It no longer forces Chromium into SwiftShader when EGL discovery fails; Chromium's actual WebGL renderer is logged and verified. When NVIDIA EGL prerequisites are present but Chromium still reports a non-NVIDIA renderer, the agent fails the browser startup instead of silently claiming hardware acceleration. `ALLOW_SOFTWARE_GPU_FALLBACK=1` is an explicit opt-out. NVENC encoding and Chromium rendering remain separate GPU capabilities.
+In NVIDIA-only mode, the agent searches the NVIDIA driver libraries (including Colab's `/usr/lib64-nvidia`), creates a private GLVND manifest when needed, and runs a real EGL surfaceless OpenGL context probe before Chromium starts. The probe must report an NVIDIA EGL vendor and NVIDIA OpenGL vendor/renderer. The child Chromium environment then selects the verified NVIDIA EGL platform, enables GPU rendering, and disables software rasterization and Vulkan fallback. Chromium's own WebGL renderer is checked again after launch; if it is missing, SwiftShader, or anything other than NVIDIA, browser startup fails closed. There is no software-renderer override. The separate FFmpeg probe must also complete a real `h264_nvenc` encode before browser startup, so both Chromium rendering and stream encoding are independently verified on the NVIDIA GPU. A missing `/dev/dri/renderD128` is not by itself a failure when the NVIDIA EGL surfaceless context works.
 
 ## 🔍 Health checks and troubleshooting
 
