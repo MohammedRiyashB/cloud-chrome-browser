@@ -428,6 +428,40 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn('self._x11_mouse("click",x,y,x11_button)', source)
         self.assertIn('if not self._x11_mouse(action,x,y,x11_button):', source)
 
+    def test_dual_virtual_gamepad_lab_matches_apk_reference_and_render_logs(self):
+        page = (ROOT / "gamepad-test.html").read_text(encoding="utf-8")
+        relay = (ROOT / "relay_server.py").read_text(encoding="utf-8")
+        audit = (ROOT / "docs" / "GFN_GAMEPAD_AUDIT.md").read_text(encoding="utf-8")
+        for marker in (
+            'data-mode="our"',
+            'data-mode="gfn"',
+            'data-mode="compare"',
+            'id="gamepadMenu"',
+            'id="select" data-control="SELECT"',
+            'id="start" data-control="START"',
+            'id="native-menu" data-control="MENU"',
+            'id="left-stick" data-axis="0"',
+            'id="right-stick" data-axis="2"',
+            'A:{index:0,code:96}',
+            'MENU:{index:16,code:82}',
+            'GUIDE:{index:16,code:600}',
+            'deadzoneStick(raw[0],raw[1],.10,axis===0?1:.90)',
+            '/gamepad-test/ws',
+            'GFN_KEY_EVENT',
+            'GFN_MOTION_EVENT',
+            'GFN_START_LONG_HOLD',
+            'androidAction',
+        ):
+            self.assertIn(marker, page)
+        self.assertIn('@app.websocket("/gamepad-test/ws")', relay)
+        self.assertIn('[gamepad-lab] ', relay)
+        self.assertIn('gamepad_lab_bounded_int', relay)
+        self.assertIn('message.get("type") != "batch"', relay)
+        self.assertIn('res/layout/controller_flex_layout.xml', audit)
+        self.assertIn('A | 96 | 0', audit)
+        self.assertIn('sendGamepadEvent(GamepadEvent)', audit)
+        self.assertIn('does not inject proprietary NVIDIA JNI events', audit)
+
 if __name__ == "__main__":
     unittest.main()
 
