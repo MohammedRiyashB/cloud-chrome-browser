@@ -74,6 +74,22 @@ class SessionRegistry:
         state.token_hashes["phone"] = token_hash(token)
         return token
 
+    def find_by_phone_pin(self, pin: str) -> SessionState | None:
+        """Find the active session matching a six-digit pairing PIN."""
+        if not isinstance(pin, str) or len(pin) != 6 or not pin.isascii() or not pin.isdigit():
+            return None
+        for session_id in list(self.sessions):
+            state = self.get(session_id)
+            if state and self.authenticate_phone_pin(state, pin):
+                return state
+        return None
+
+    def rotate_phone_pin(self, state: SessionState) -> str:
+        """Replace the current pairing PIN and return the new value once."""
+        pin = f"{secrets.randbelow(1_000_000):06d}"
+        state.phone_pin_hash = token_hash(pin)
+        return pin
+
     def authenticate(self, state: SessionState, role: str, token: str) -> bool:
         stored = state.token_hashes.get(role)
         return bool(stored and isinstance(token, str) and secrets.compare_digest(stored, token_hash(token)))

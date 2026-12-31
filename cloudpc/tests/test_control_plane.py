@@ -17,7 +17,8 @@ class ControlPlaneTests(unittest.TestCase):
         paths={route.path for route in app.routes}
         self.assertTrue({
             "/healthz","/api/status","/api/sessions","/api/ice",
-            "/api/sessions/{session_id}/phone-auth","/ws/{session_id}/{role}",
+            "/api/sessions/{session_id}/phone-auth","/api/phone-auth",
+            "/api/sessions/{session_id}/phone-pin","/ws/{session_id}/{role}",
             "/tv","/phone"
         }.issubset(paths))
 

@@ -15,6 +15,7 @@ app=FastAPI(title="Windows 11 Cloud PC",version="3.1.0",docs_url=None,redoc_url=
 registry=SessionRegistry()
 rates:dict[str,deque[float]]=defaultdict(deque)
 pin_failures:dict[str,deque[float]]=defaultdict(deque)
+phone_ip_failures:dict[str,deque[float]]=defaultdict(deque)
 
 @app.get("/healthz")
 def health():
@@ -51,7 +52,7 @@ async def create_session(request:Request,x_api_key:str|None=Header(default=None)
         "expires_at":state.expires_at,
         "tokens":tokens,
         "phone_pin":phone_pin,
-        "clients":{"tv":"/tv","phone":"/phone?session="+state.session_id},
+        "clients":{"tv":"/tv","phone":"/phone"},
     }
 
 @app.post("/api/sessions/{session_id}/phone-auth")
@@ -75,6 +76,40 @@ async def authenticate_phone(session_id:str,request:Request):
         raise HTTPException(401,"Incorrect six-digit phone PIN")
     failures.clear()
     return {"phone_token":registry.issue_phone_token(state)}
+
+@app.post("/api/phone-auth")
+async def authenticate_phone_by_pin(request:Request):
+    """Pair a phone using only the six-digit PIN displayed by the Cloud PC host."""
+    client_ip=(request.headers.get("x-forwarded-for","").split(",")[0].strip()
+               or (request.client.host if request.client else "unknown"))
+    now=time.monotonic()
+    failures=phone_ip_failures[client_ip]
+    while failures and now-failures[0]>60:
+        failures.popleft()
+    if len(failures)>=8:
+        raise HTTPException(429,"Too many PIN attempts. Wait one minute and retry.")
+    try:
+        body=await request.json()
+    except Exception:
+        body={}
+    pin=body.get("pin","") if isinstance(body,dict) else ""
+    state=registry.find_by_phone_pin(pin)
+    if not state:
+        failures.append(now)
+        raise HTTPException(401,"Invalid or expired PIN")
+    failures.clear()
+    return {"session_id":state.session_id,"phone_token":registry.issue_phone_token(state)}
+
+@app.post("/api/sessions/{session_id}/phone-pin")
+def regenerate_phone_pin(session_id:str,authorization:str|None=Header(default=None)):
+    """Rotate a pairing PIN from an already authenticated TV or phone."""
+    state=registry.get(session_id)
+    if not state:
+        raise HTTPException(404,"Session not found or expired")
+    token=bearer(authorization)
+    if not (registry.authenticate(state,"tv",token) or registry.authenticate(state,"phone",token)):
+        raise HTTPException(401,"Authenticated TV or phone session required")
+    return {"phone_pin":registry.rotate_phone_pin(state),"expires_at":state.expires_at}
 
 @app.delete("/api/sessions/{session_id}")
 async def revoke_session(session_id:str,x_api_key:str|None=Header(default=None)):
