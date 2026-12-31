@@ -36,6 +36,38 @@ async def disconnect_phone_clients(state,reason:str):
             if state.client_roles.get(peer)=="tv":
                 await safe_send(ws,{"type":"controller_status","connected":False})
 
+async def disconnect_tv_clients(state,reason:str):
+    """Replace old TV viewers without stopping the Windows VM host."""
+    peers=[(peer,ws) for peer,ws in tuple(state.clients.items())
+           if state.client_roles.get(peer)=="tv"]
+    for peer,ws in peers:
+        await safe_send(state.host,{"type":"client_left","peer_id":peer,"role":"tv"})
+        if state.clients.get(peer) is ws:
+            state.clients.pop(peer,None)
+            state.client_roles.pop(peer,None)
+        try:
+            await ws.close(code=1008,reason=reason)
+        except Exception:
+            pass
+
+async def disconnect_phone_clients(state,reason:str):
+    """Close existing phone peers and release their host-side input sessions."""
+    peers=[(peer,ws) for peer,ws in tuple(state.clients.items())
+           if state.client_roles.get(peer)=="phone"]
+    for peer,ws in peers:
+        await safe_send(state.host,{"type":"client_left","peer_id":peer,"role":"phone"})
+        if state.clients.get(peer) is ws:
+            state.clients.pop(peer,None)
+            state.client_roles.pop(peer,None)
+        try:
+            await ws.close(code=1008,reason=reason)
+        except Exception:
+            pass
+    if peers:
+        for peer,ws in tuple(state.clients.items()):
+            if state.client_roles.get(peer)=="tv":
+                await safe_send(ws,{"type":"controller_status","connected":False})
+
 
 @app.get("/healthz")
 def health():
@@ -71,7 +103,6 @@ async def create_session(request:Request,x_api_key:str|None=Header(default=None)
         "session_id":state.session_id,
         "expires_at":state.expires_at,
         "tokens":tokens,
-        "phone_pin":phone_pin,
         "clients":{"tv":"/tv","phone":"/controller"},
     }
 
@@ -132,6 +163,7 @@ async def authenticate_tv_by_access_code(request:Request):
         "tv_token":access_code,
         "phone_pin":fresh_pin,
         "phone_url":"/controller",
+        "pin_expires_at":state.phone_pin_expires_at,
         "expires_at":state.expires_at,
     }
 
@@ -172,8 +204,8 @@ async def regenerate_phone_pin(session_id:str,authorization:str|None=Header(defa
     await disconnect_phone_clients(state,"A new TV pairing PIN was generated")
     for peer,ws in tuple(state.clients.items()):
         if state.client_roles.get(peer)=="tv":
-            await safe_send(ws,{"type":"pairing","pin":pin,"phone_url":"/controller"})
-    return {"phone_pin":pin,"expires_at":state.expires_at}
+            await safe_send(ws,{"type":"pairing","pin":pin,"phone_url":"/controller","pin_expires_at":state.phone_pin_expires_at})
+    return {"phone_pin":pin,"pin_expires_at":state.phone_pin_expires_at,"expires_at":state.expires_at}
 
 @app.delete("/api/sessions/{session_id}")
 async def revoke_session(session_id:str,x_api_key:str|None=Header(default=None)):

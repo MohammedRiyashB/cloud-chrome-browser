@@ -18,6 +18,7 @@ class SessionState:
     expires_at: int
     token_hashes: dict[str, str]
     phone_pin_hash: str
+    phone_pin_expires_at: int = field(default_factory=lambda: int(time.time()) + 21600)
     host: Any = None
     clients: dict[str, Any] = field(default_factory=dict)
     client_roles: dict[str, str] = field(default_factory=dict)
@@ -66,6 +67,7 @@ class SessionRegistry:
             and len(pin) == 6
             and pin.isascii()
             and pin.isdigit()
+            and state.phone_pin_expires_at > int(time.time())
             and secrets.compare_digest(state.phone_pin_hash, token_hash(pin))
         )
 
@@ -117,6 +119,7 @@ class SessionRegistry:
         else:
             raise RuntimeError("could not rotate phone pairing PIN")
         state.phone_pin_hash = token_hash(pin)
+        state.phone_pin_expires_at = int(time.time()) + 21600
         # A newly displayed PIN invalidates the previously paired phone token.
         state.token_hashes.pop("phone", None)
         return pin

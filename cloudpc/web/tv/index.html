@@ -104,7 +104,7 @@ const $=id=>document.getElementById(id);
 const video=$("screen");
 let ws=null,pc=null,reliable=null,pointer=null;
 let session="",token="",pin="",peerId="",retryTimer=null,retryDelay=1000;
-let closing=false,connected=false,controllerConnected=false,hostOnline=false;
+let closing=false,connected=false,controllerConnected=false,hostOnline=false,connectionStateKnown=false;
 let pendingPointer=null,raf=0,hostMetrics={};
 let clientStats={fps:0,mbps:0,rtt:0,loss:0,jitter:0};
 let last={bytes:0,frames:0,time:0};
@@ -121,13 +121,13 @@ function showPin(value){
  if(pin)sessionStorage.setItem("cloudpc_tv_pin",pin);
 }
 function setControllerConnected(value){
- controllerConnected=!!value;
+ controllerConnected=!!value;connectionStateKnown=true;
  $("pair-pin").style.display=pin&&!controllerConnected?"block":"none";
  if(controllerConnected)setStatus("PHONE KEYBOARD · CONNECTED");
  else if(pin)setStatus(hostOnline?"TV CONNECTED · PHONE NOT PAIRED":"WAITING FOR CLOUD PC HOST");
 }
 function setHostOnline(value){
- hostOnline=!!value;
+ hostOnline=!!value;connectionStateKnown=true;
  if(!hostOnline){setStatus("CLOUD PC HOST OFFLINE");$("stats").textContent="Host disconnected · waiting for automatic reconnect";}
  else if(!connected)setStatus("HOST ONLINE · CONNECTING DESKTOP");
 }

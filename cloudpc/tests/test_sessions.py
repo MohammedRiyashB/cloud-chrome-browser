@@ -1,4 +1,5 @@
 import unittest
+import time
 from cloudpc.security.sessions import SessionRegistry
 
 
@@ -45,6 +46,17 @@ class SessionTests(unittest.TestCase):
         self.assertFalse(registry.authenticate(state, "phone", old_phone_token))
         self.assertIsNone(registry.find_by_phone_pin(old_pin))
         self.assertIs(registry.find_by_phone_pin(new_pin), state)
+
+    def test_pairing_pin_expires_separately_and_rotation_refreshes_it(self):
+        registry = SessionRegistry()
+        state, _, pin = registry.create()
+        self.assertTrue(registry.authenticate_phone_pin(state, pin))
+        state.phone_pin_expires_at = 0
+        self.assertFalse(registry.authenticate_phone_pin(state, pin))
+        self.assertIsNone(registry.find_by_phone_pin(pin))
+        fresh_pin = registry.rotate_phone_pin(state)
+        self.assertTrue(registry.authenticate_phone_pin(state, fresh_pin))
+        self.assertGreater(state.phone_pin_expires_at, int(time.time()))
 
     def test_expired_session_removed(self):
         registry = SessionRegistry()
