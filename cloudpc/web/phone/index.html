@@ -27,7 +27,7 @@ body{overscroll-behavior:none;touch-action:manipulation}button,input{font:inheri
 .top-action{height:25px;border:1px solid #424c5a;border-radius:7px;background:#1a202a;color:#cbd5e3;font-size:9px;padding:0 8px}
 #keyboard-deck{min-height:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) 13.5% 16%;gap:5px;align-items:stretch}
 .keyboard-case{min-width:0;min-height:0;padding:5px;border:1px solid #555c65;border-radius:11px;background:linear-gradient(155deg,#353a42 0%,#1d222a 23%,#14181f 100%);box-shadow:0 7px 22px #0009,inset 0 1px #ffffff1e,inset 0 -2px #0008;display:flex;flex-direction:column;gap:4px}
-.main-case{display:grid;grid-template-rows:.75fr 1.05fr 1.05fr 1.05fr 1.05fr .92fr;gap:4px}
+.main-case{position:relative;display:grid;grid-template-rows:.75fr 1.05fr 1.05fr 1.05fr 1.05fr .92fr;gap:4px}
 .function-row{display:flex;gap:3px;min-width:0;min-height:0;align-items:stretch}.fn-gap{width:1.2%;min-width:2px;flex:none}
 .lights{display:flex;align-items:center;justify-content:space-around;min-width:35px;flex:1}.light{width:4px;height:4px;border-radius:50%;background:#66705f;box-shadow:0 0 5px #b1db7777}
 .key-row{display:grid;gap:3px;min-width:0;min-height:0}
@@ -36,11 +36,11 @@ body{overscroll-behavior:none;touch-action:manipulation}button,input{font:inheri
 .key .upper{font-size:clamp(5px,.72vw,9px);font-weight:500;color:#bdc5d0;line-height:1}.key .main{font-size:clamp(7px,1vw,12px);white-space:nowrap;line-height:1}
 .key.function{font-size:clamp(6px,.78vw,9px)}.key.function .main{font-size:clamp(6px,.78vw,9px)}.key.special .main{font-size:clamp(6px,.8vw,10px)}
 .key.modifier{align-items:flex-start;padding-left:5px}.key.modifier .main{font-size:clamp(6px,.83vw,10px)}.key.space{padding:0}
-.nav-case{display:grid;grid-template-rows:1fr .95fr;gap:6px}.nav-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:3px;min-height:0}
+.nav-case{display:grid;grid-template-rows:1fr .95fr;gap:6px}.nav-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:3px;min-height:0}
 .arrow-wrap{display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 1fr;gap:3px;min-height:0;padding:0 4px}.arrow-wrap .key{font-size:clamp(9px,1.3vw,16px)}
 .arrow-wrap .up{grid-column:2;grid-row:1}.arrow-wrap .left{grid-column:1;grid-row:2}.arrow-wrap .down{grid-column:2;grid-row:2}.arrow-wrap .right{grid-column:3;grid-row:2}
 .numpad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(5,minmax(0,1fr));gap:3px;min-height:0;flex:1}
-.numpad .key .main{font-size:clamp(7px,1vw,12px)}.numpad .tall{grid-row:span 2}.numpad .double{grid-column:span 2}
+.numpad .key .main{font-size:clamp(7px,1vw,12px)}.enter-tall{position:absolute;z-index:4;right:5px;top:calc(5px + 12.8% + 4px + 17.9% + 4px);width:9.5%;height:calc(35.8% + 4px);font-size:clamp(7px,1vw,12px)}.numpad .tall{grid-row:span 2}.numpad .double{grid-column:span 2}
 .key:focus-visible,button:focus-visible{outline:2px solid #8bb6ff;outline-offset:1px}
 #toast{position:fixed;z-index:30;left:50%;bottom:max(15px,env(safe-area-inset-bottom));transform:translateX(-50%);border:1px solid #465265;border-radius:9px;background:#131923ee;padding:8px 13px;color:#e3eaf4;font-size:10px;max-width:90vw;text-align:center;pointer-events:none}
 #keyboard-deck.locked{opacity:.42;filter:grayscale(.5);pointer-events:none}
@@ -78,7 +78,7 @@ body{overscroll-behavior:none;touch-action:manipulation}button,input{font:inheri
   <div class="actions"><div class="status" id="status">Connecting</div><button class="top-action" id="sound-toggle">SOUND ON</button><button class="top-action" id="exit-fullscreen">EXIT</button></div>
  </header>
  <section id="keyboard-deck" class="locked">
-  <div class="keyboard-case main-case"><div class="function-row" id="function-row"></div>
+  <div class="keyboard-case main-case" id="main-case"><div class="function-row" id="function-row"></div>
    <div class="key-row" id="number-row"></div><div class="key-row" id="top-row"></div><div class="key-row" id="home-row"></div><div class="key-row" id="bottom-row"></div><div class="key-row" id="modifier-row"></div>
   </div>
   <div class="keyboard-case nav-case"><div class="nav-grid" id="nav-grid"></div><div class="arrow-wrap" id="arrow-grid"></div></div>
@@ -148,13 +148,13 @@ function renderKeyboard(){
  ['Caps','Num','Scroll'].forEach(()=>{const light=document.createElement('i');light.className='light';lights.appendChild(light)});
  functionRow.appendChild(lights);
  renderRow('number-row','1fr repeat(10,1fr) 1fr 1fr 1.7fr',[
-  ['Backquote','¬','', '~'],['Digit1','1','','!'],['Digit2','2','','"'],['Digit3','3','','£'],['Digit4','4','','$'],['Digit5','5','','%'],['Digit6','6','','^'],['Digit7','7','','&'],['Digit8','8','','*'],['Digit9','9','','('],['Digit0','0','',')'],['Minus','-','_'],['Equal','=','+'],['Backspace','Backspace','special']
+  ['Backquote',String.fromCharCode(96),'','¬'],['Digit1','1','','!'],['Digit2','2','','"'],['Digit3','3','','£'],['Digit4','4','','$'],['Digit5','5','','%'],['Digit6','6','','^'],['Digit7','7','','&'],['Digit8','8','','*'],['Digit9','9','','('],['Digit0','0','',')'],['Minus','-','_'],['Equal','=','+'],['Backspace','Backspace','special']
  ]);
- renderRow('top-row','1.35fr repeat(10,1fr) 1fr 1fr 1fr 1.5fr',[
-  ['Tab','Tab','special'],['KeyQ','Q'],['KeyW','W'],['KeyE','E'],['KeyR','R'],['KeyT','T'],['KeyY','Y'],['KeyU','U'],['KeyI','I'],['KeyO','O'],['KeyP','P'],['BracketLeft','[','', '{'],['BracketRight',']','', '}'],['Backslash','\\','', '|'],['Enter','Enter','special']
+ renderRow('top-row','1.35fr repeat(10,1fr) 1fr 1fr 1fr',[
+  ['Tab','Tab','special'],['KeyQ','Q'],['KeyW','W'],['KeyE','E'],['KeyR','R'],['KeyT','T'],['KeyY','Y'],['KeyU','U'],['KeyI','I'],['KeyO','O'],['KeyP','P'],['BracketLeft','[','', '{'],['BracketRight',']','', '}'],['Backslash','\\','', '|']
  ]);
- renderRow('home-row','1.75fr repeat(9,1fr) 1fr 1fr 1fr 1.55fr',[
-  ['CapsLock','Caps Lock','special'],['KeyA','A'],['KeyS','S'],['KeyD','D'],['KeyF','F'],['KeyG','G'],['KeyH','H'],['KeyJ','J'],['KeyK','K'],['KeyL','L'],['Semicolon',';','',':'],['Quote',"'",'','@'],['Backslash','#','', '~'],['Enter','Enter','special']
+ renderRow('home-row','1.75fr repeat(9,1fr) 1fr 1fr 1.5fr',[
+  ['CapsLock','Caps Lock','special'],['KeyA','A'],['KeyS','S'],['KeyD','D'],['KeyF','F'],['KeyG','G'],['KeyH','H'],['KeyJ','J'],['KeyK','K'],['KeyL','L'],['Semicolon',';','',':'],['Quote',"'",'','@'],['Backslash','#','', '~']
  ]);
  renderRow('bottom-row','2fr repeat(7,1fr) 1fr 1fr 1fr 2fr',[
   ['ShiftLeft','Shift','modifier'],['KeyZ','Z'],['KeyX','X'],['KeyC','C'],['KeyV','V'],['KeyB','B'],['KeyN','N'],['KeyM','M'],['Comma',',','', '<'],['Period','.','', '>'],['Slash','/','', '?'],['ShiftRight','Shift','modifier']
@@ -162,6 +162,7 @@ function renderKeyboard(){
  renderRow('modifier-row','1.1fr 1.1fr 1.1fr 5fr 1.1fr 1.1fr 1.1fr 1.1fr',[
   ['ControlLeft','Ctrl','modifier'],['MetaLeft','Win','modifier'],['AltLeft','Alt','modifier'],['Space',' ','space'],['AltRight','Alt Gr','modifier'],['MetaRight','Win','modifier'],['ContextMenu','Menu','modifier'],['ControlRight','Ctrl','modifier']
  ]);
+ const tallEnter=makeKey('Enter','Enter',{className:'enter-tall special'});$('main-case').appendChild(tallEnter);
  [['Insert','Ins'],['Home','Home'],['PageUp','Page Up'],['Delete','Del'],['End','End'],['PageDown','Page Down']].forEach(def=>$('nav-grid').appendChild(makeKey(def[1],def[0],{className:'special'})));
  [['ArrowUp','▲','up'],['ArrowLeft','◀','left'],['ArrowDown','▼','down'],['ArrowRight','▶','right']].forEach(def=>$('arrow-grid').appendChild(makeKey(def[1],def[0],{className:def[2]})));
  [
