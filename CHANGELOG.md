@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Added Firebase Hosting as the static frontend deployment for the TV viewer, phone controller, and gamepad test page.
+- Added a generated Firebase client build and HTTPS-to-WSS adapter so all frontend WebSocket routes target the current Colab Cloudflare Tunnel origin.
+- Documented Firebase Hosting + Colab T4 deployment, runtime URL refresh, static-hosting boundaries, and secret handling.
+- Added Firebase frontend configuration tests and CI checks for generated-page drift and adapter JavaScript syntax.
+- Kept the existing Colab relay, bootstrap, agent, GPU, audio, and streaming backend source unchanged.
+
 - Enforced NVIDIA-only Chromium rendering: probe a real NVIDIA EGL/OpenGL context, select the NVIDIA surfaceless EGL environment, enable GPU rendering, and fail closed if Chromium WebGL reports SwiftShader or any non-NVIDIA renderer.
 - Added Chromium GPU-process adapter diagnostics and automatic discovery of the Colab `/usr/lib64-nvidia` driver-library directory.
 - Require a successful real NVIDIA H.264 NVENC encode probe before starting Chromium; removed all software-renderer fallback opt-ins.
