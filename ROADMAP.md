@@ -1,63 +1,46 @@
-# Cloud Chrome Roadmap
+# Cloud Chrome roadmap
 
-This roadmap describes direction, not guaranteed delivery dates. Priorities may change as testing, reliability, security, and maintainer capacity become clearer.
+Cloud Chrome is an experimental remote Chromium system with a split deployment: Firebase Hosting publishes the static TV/phone clients, while a Google Colab T4 runtime runs the existing relay and browser agent. A Cloudflare Quick Tunnel provides the public HTTPS/WSS path between them.
 
-## Project status
+## Current baseline
 
-Cloud Chrome is an experimental remote Chromium prototype. It separates a notebook-hosted browser agent, a lightweight Render relay, a TV viewer, and a paired phone controller.
-
-## Completed foundation
-
-- [x] FastAPI/WebSocket relay with TV, controller, and authenticated agent paths.
-- [x] Playwright Chromium agent for Colab/Kaggle notebook runtimes.
-- [x] TV-oriented viewer with pointer, keyboard, touch, wheel, and remote-key forwarding.
-- [x] Phone touch controller with native Linux uinput virtual Xbox gamepad and browser Gamepad API fallback.
-- [x] Direct Xvfb `x11grab` → NVIDIA NVENC → H.264/MSE-only transport; failures close/reconnect without image fallback.
-- [x] Connection and frontend validation workflows.
-- [x] Project governance documents, issue templates, CODEOWNERS, and Dependabot configuration.
-
-## Current hardening work
-
-- [x] Add a Gitleaks workflow for repository-history and incoming-change secret checks.
-- [x] Generate SPDX JSON SBOMs for release source archives.
-- [x] Publish SHA-256 checksums for release assets.
-- [x] Create GitHub artifact attestations for release files and GHCR images.
-- [x] Automate versioned source archive and SBOM release uploads.
-- [x] Review the latest secret-scan, release, and image-attestation workflow definitions.
-- [ ] Verify fresh successful secret-scan, release, and image-attestation runs after the hardened workflows land.
-- [ ] Enable and verify GitHub-native secret scanning and push protection in repository security settings where available.
-- [ ] Configure an appropriate main-branch ruleset after required checks have stable names and are verified.
-- [x] Pin third-party GitHub Actions to verified full commit SHAs, with version comments for Dependabot updates.
-- [x] Validate release source manifests against the exact target commit and refuse to move an existing tag.
-- [x] Keep current relay architecture and retained legacy components explicitly separated in project documentation.
-- [ ] Review the first full release + GHCR dispatch after this workflow hardening change lands.
-
-The checked items describe files and workflow definitions committed to the repository; they do not mean the new workflows have already completed successfully.
+- [x] Playwright Chromium agent for Colab notebook runtimes.
+- [x] NVIDIA EGL/OpenGL verification and NVIDIA-only Chromium rendering.
+- [x] NVIDIA H.264 NVENC startup probe and H.264/MSE viewer transport.
+- [x] PulseAudio capture and browser Gamepad API fallback.
+- [x] TV password authentication, short-lived phone pairing PIN, and agent-secret authentication.
+- [x] Firebase Hosting configuration for static TV, phone controller, and gamepad test pages.
+- [x] Frontend build adapter that directs Firebase-hosted clients to the current Colab tunnel over WSS.
+- [x] CI checks for generated Firebase pages, browser JavaScript, Python modules, and relay/input contracts.
 
 ## Next priorities
 
-1. **Real-device validation** — test video, audio, keyboard, remote keys, pointer movement, and controller behavior on the intended Samsung TV and browser versions.
-2. **Controller compatibility evidence** — verify that the notebook kernel exposes `/dev/uinput`, Chromium discovers the virtual evdev gamepad, and GeForce NOW/game recognition succeeds on actual hardware. Do not describe a virtual uinput device as a physical Bluetooth/USB controller.
-3. **Release confidence** — verify the first downloadable archives, SHA-256 checksums, SPDX SBOM, and provenance attestations from a fresh release.
-4. **Operational reliability** — improve reconnect diagnostics, service health reporting, stale-agent handling, and bounded-buffer observability.
-5. **Configuration safety** — document required environment variables, safe secret rotation, and supported deployment combinations.
+### 1. Stable backend endpoint
+- [ ] Replace the temporary Quick Tunnel hostname with a named Cloudflare Tunnel and an operator-owned domain.
+- [ ] Automate endpoint publication/config refresh without putting backend secrets in the frontend.
+- [ ] Add a deployment smoke test covering Firebase page load, WSS upgrade, TV authentication, and controller PIN pairing.
 
-## Longer-term exploration
+### 2. Streaming and input validation
+- [ ] Test H.264/MSE playback on representative Android TV, Google TV, and desktop browsers.
+- [ ] Measure capture-to-display latency and sustained bitrate on real network paths.
+- [ ] Validate WebRTC DataChannel behavior with and without TURN; retain WebSocket fallback.
+- [ ] Add reconnect tests for Colab runtime interruption and Quick Tunnel replacement.
 
-- Explicit session lifecycle and clean shutdown/restart behavior.
-- A designed multi-session architecture, with isolation and resource limits before any multi-user scaling claim.
-- More systematic stream adaptation and measured end-to-end latency telemetry.
-- Reproducible test coverage for TV-browser differences and failure recovery.
-- A native controller path only if the hosting platform and browser security model support it reliably.
+### 3. Security and reliability
+- [ ] Add explicit WebSocket Origin allowlisting for configured Firebase Hosting domains.
+- [ ] Review public diagnostic endpoint exposure and rate limits.
+- [ ] Add session-scoped authentication and stronger isolation before supporting multiple users.
+- [ ] Document a practical secret rotation procedure for TV passwords and agent tokens.
 
-## Non-goals and constraints
+### 4. Operations
+- [ ] Add structured Colab logs for tunnel lifecycle, relay connection, agent readiness, and viewer backpressure.
+- [ ] Add clear operator-facing states for frontend configured / backend offline / agent not ready.
+- [ ] Test recovery after browser-agent restart without changing the backend session contract.
 
-- No promise of zero-millisecond internet latency.
-- No claim of certified Samsung TV, DRM, or GeForce NOW compatibility.
-- No claim that the phone controller is a native HID or XInput device.
-- No promise of million-user or multi-tenant capacity from the current single-session prototype.
-- No 24/7 uptime guarantee from a free-tier Render deployment or an on-demand notebook runtime.
+## Known constraints
 
-## How to influence the roadmap
-
-Open a feature request with the user problem, target device/runtime, expected behavior, and a way to verify the result. See [SUPPORT.md](SUPPORT.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+- Colab runtimes can be reclaimed or disconnected; Firebase Hosting being online does not keep the browser backend alive.
+- Quick Tunnel hostnames are temporary. A hostname change requires updating \`firebase/public/backend-config.js\` and redeploying Hosting.
+- The current backend is a single active relay/agent session with in-memory state. Multiple workers or replicas require shared coordination and session routing.
+- The current phone WebRTC path is optional; direct P2P connectivity and low latency are not guaranteed.
+- The project is experimental, not a production multi-tenant or 24/7 cloud-browser service.
