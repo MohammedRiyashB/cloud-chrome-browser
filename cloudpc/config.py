@@ -9,7 +9,7 @@ class HostConfig:
  width:int;height:int;fps:int;bitrate_kbps:int;memory_mb:int;cpus:int;disk_size_gb:int
  @classmethod
  def from_env(cls):
-  data=Path(os.getenv("CLOUDPC_DATA_DIR","/kaggle/working/cloudpc-work")).expanduser()
+  data=Path(os.getenv("CLOUDPC_DATA_DIR","/var/lib/cloudpc-work")).expanduser()
   persist=os.getenv("CLOUDPC_PERSIST_DIR","").strip()
   width=max(640,min(3840,int(os.getenv("CLOUDPC_WIDTH","1920"))))//2*2
   height=max(480,min(2160,int(os.getenv("CLOUDPC_HEIGHT","1080"))))//2*2
