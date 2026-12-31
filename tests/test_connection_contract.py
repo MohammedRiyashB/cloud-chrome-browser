@@ -131,7 +131,7 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn("function monitorNetworkQuality()", login)
         self.assertIn("syncMseToLiveEdge()", login)
         self.assertIn("event.code === 1013", login)
-        self.assertIn('$("#profile").value = "720p30";', login)
+        self.assertIn('$("profile").value = "720p30";', login)
         self.assertIn('message.get("type") == "stream-mode"', relay)
         self.assertIn('elif kind == "stream-mode" and started:', agent)
         self.assertIn("H.264-only mode enforced", agent)
@@ -313,7 +313,8 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn('video_mode = "mse"', agent)
         self.assertIn('video_mode = msg.get("videoMode","mse")', agent)
         self.assertIn('stream_mode = "mse"', relay)
-        self.assertIn('video_mode = "jpeg" if auth.get("videoMode") == "jpeg" else "mse"', relay)
+        self.assertIn('video_mode = "mse"', relay)
+        self.assertNotIn('video_mode = "jpeg"', relay)
         self.assertIn('videoMode:"mse"', login)
         self.assertNotIn('videoMode:"jpeg"', login)
 
