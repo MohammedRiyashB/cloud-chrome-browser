@@ -1,32 +1,28 @@
-# PadShim-compatible GeForce NOW gamepad bridge
+# PadShim integration
 
-Cloud Chrome uses the PadShim approach at the Gamepad API boundary, adapted for this project's phone-to-agent WebRTC input pipeline.
+Cloud Chrome now vendors the PadShim upstream project and loads a Cloud Chrome-adapted PadShim runtime inside Playwright Chromium.
 
 ## Upstream project
 
-- Project: https://github.com/ryoxffxi/padshim
-- Upstream source reviewed: `extension/shim.js`, `extension/manifest.json`, `extension/bridge.js`, and `extension/sw.js`
-- Upstream license: GPL-3.0 (see the upstream repository's LICENSE).
+- Source repository: https://github.com/ryoxffxi/padshim
+- Vendored snapshot: [third_party/padshim](../third_party/padshim)
+- Upstream license: GPL-3.0; the original license and notices are retained in `third_party/padshim/LICENSE`.
+- The original extension sources, settings UI, documentation, changelog and privacy information are retained under `third_party/padshim`.
 
-## Why the Chrome extension is not loaded directly
+## Runtime integration
 
-PadShim is a Manifest V3 desktop-browser extension. Its service worker, extension storage bridge, toolbar popup, and options page require the Chrome extension runtime. Cloud Chrome runs Playwright-managed Chromium in a remote notebook and launches it with extensions disabled; the phone controller already supplies normalized input over WebRTC. Installing the complete extension would therefore not make its extension UI or service worker work in this runtime.
+The production notebook agent does not install a desktop Chrome extension. Playwright launches a managed Chromium app window, with extension loading disabled. PadShim's Manifest V3 service worker, toolbar popup and `chrome.storage` bridge therefore cannot run as a normal installed extension in this environment.
 
-Instead, Cloud Chrome independently implements the relevant browser-facing contract in `server.py`. No PadShim source files are copied into this repository.
+Instead, `server.py` loads `third_party/padshim/cloud-chrome-shim.js` as a Playwright init script. This is the Cloud Chrome-adapted PadShim runtime: it retains PadShim's Gamepad API implementation and keyboard/mouse profiles while exposing `window.__cloudSetGamepad(packet)` for the existing phone-to-agent WebRTC input path. Its local settings fallback is used because the extension storage API is not present.
 
-## Integrated compatibility behavior
+## Controller data path
 
-- Standard-mapped virtual Xbox 360-style Gamepad API object.
-- Xbox 360 vendor/product identifiers in the exposed controller ID.
-- Stable controller and button object identities between polls.
-- Four axes and 17 buttons; analog LT/RT retain pressure values and use analog pressed/touched thresholds.
-- Gamepad connected/disconnected events on connection transitions.
-- Timestamp changes only when the received controller state changes.
-- Physical controllers are retained in subsequent Gamepad API slots instead of being overwritten by the virtual pad.
-- Existing native Linux uinput backend remains preferred when the host really exposes a writable `/dev/uinput`; otherwise the in-Chromium bridge is used.
+`Phone touch controls → WebRTC DataChannel → Render relay → notebook agent → Playwright frame bridge → PadShim Gamepad API → GeForce NOW`
 
-## Data path
+The adapted runtime exposes a standard-mapped Xbox 360-style controller with the Xbox vendor/product ID, four axes, 17 buttons, analog LT/RT pressure, change-based timestamps, and preserved physical-controller slots. The phone's normalized state is merged into the same PadShim Gamepad API surface.
 
-`Phone touch controls → WebRTC DataChannel → Render relay → notebook agent → Playwright frame bridge → GeForce NOW Gamepad API`
+The native Linux uinput backend remains preferred when the notebook host exposes a real writable `/dev/uinput`. Otherwise, the browser Gamepad API path is used; it is not a kernel-level Xbox device.
 
-This is a browser Gamepad API compatibility layer, not a kernel-level Xbox device. It cannot force GeForce NOW or every game to accept an emulated browser controller. Live GeForce NOW detection and actual in-game response still require an end-to-end session test.
+## Verification boundary
+
+Repository tests validate source contracts and input routing. They do not prove that the live GeForce NOW client detects the controller or that a specific game responds. That final result requires a running Colab/Kaggle agent, an active Render relay, a paired phone, and an actual GeForce NOW game session.
