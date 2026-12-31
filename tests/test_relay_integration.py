@@ -13,6 +13,16 @@ import relay_server
 
 
 class RelayWebSocketIntegrationTests(unittest.TestCase):
+    def test_gamepad_sanitizers_return_finite_standard_layout(self):
+        axes = relay_server.clean_axis_values([0.5, -0.5, float("nan"), float("inf"), 0.9])
+        self.assertEqual(axes, [0.5, -0.5, 0.0, 0.0])
+        self.assertEqual(relay_server.clean_axis_values([0.25]), [0.25, 0.0, 0.0, 0.0])
+
+        buttons = relay_server.clean_button_values([1.5, -0.5, 0.25, float("nan"), float("-inf")])
+        self.assertEqual(buttons[:5], [1.0, 0.0, 0.25, 0.0, 0.0])
+        self.assertEqual(len(buttons), 17)
+        self.assertEqual(len(axes), 4)
+
     def test_pin_rate_limiter_counts_only_failed_attempts(self):
         ip = "pin-limit-unit-test"
         relay_server.pin_attempts.pop(ip, None)
@@ -87,6 +97,31 @@ class RelayWebSocketIntegrationTests(unittest.TestCase):
                     self.assertEqual(pairing["type"], "pairing")
                     self.assertEqual(len(pairing["pin"]), 6)
                     self.assertEqual(progress["type"], "progress")
+
+                    # Exercise the TV-connected physical Gamepad API -> relay -> agent path.
+                    tv.send_json({
+                        "type": "command",
+                        "command": "gamepad",
+                        "connected": True,
+                        "axes": [0.75, -0.5, 0.25, -1.0, 0.9],
+                        "buttons": [1.5, -0.5, 0.25],
+                    })
+                    tv_gamepad = agent.receive_json()
+                    self.assertEqual(tv_gamepad["command"], "gamepad")
+                    self.assertTrue(tv_gamepad["connected"])
+                    self.assertEqual(tv_gamepad["axes"], [0.75, -0.5, 0.25, -1.0])
+                    self.assertEqual(tv_gamepad["buttons"][:3], [1.0, 0.0, 0.25])
+                    self.assertEqual(len(tv_gamepad["buttons"]), 17)
+
+                    # Disconnecting the TV pad must release all controls.
+                    tv.send_json({
+                        "type": "command", "command": "gamepad", "connected": False,
+                        "axes": [1.0] * 4, "buttons": [1.0] * 17,
+                    })
+                    tv_release = agent.receive_json()
+                    self.assertFalse(tv_release["connected"])
+                    self.assertEqual(tv_release["axes"], [0.0] * 4)
+                    self.assertEqual(tv_release["buttons"], [0.0] * 17)
 
                     # Exercise the complete phone PIN -> relay -> agent gamepad path.
                     relay_server.pin_attempts.clear()
