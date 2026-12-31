@@ -18,6 +18,25 @@ pin_failures:dict[str,deque[float]]=defaultdict(deque)
 phone_ip_failures:dict[str,deque[float]]=defaultdict(deque)
 tv_ip_failures:dict[str,deque[float]]=defaultdict(deque)
 
+async def disconnect_phone_clients(state,reason:str):
+    """Close existing phone peers and release their host-side input sessions."""
+    peers=[(peer,ws) for peer,ws in tuple(state.clients.items())
+           if state.client_roles.get(peer)=="phone"]
+    for peer,ws in peers:
+        await safe_send(state.host,{"type":"client_left","peer_id":peer,"role":"phone"})
+        if state.clients.get(peer) is ws:
+            state.clients.pop(peer,None)
+            state.client_roles.pop(peer,None)
+        try:
+            await ws.close(code=1008,reason=reason)
+        except Exception:
+            pass
+    if peers:
+        for peer,ws in tuple(state.clients.items()):
+            if state.client_roles.get(peer)=="tv":
+                await safe_send(ws,{"type":"controller_status","connected":False})
+
+
 @app.get("/healthz")
 def health():
     return {"ok":True,"service":"windows-11-cloud-pc","control_plane":"available","signaling":"available","video_relay":False}
@@ -102,17 +121,9 @@ async def authenticate_tv_by_access_code(request:Request):
     failures.clear()
     fresh_pin=registry.rotate_phone_pin(state)
     # A new TV login resets the prior phone pairing, matching the original flow.
-    for peer,ws in tuple(state.clients.items()):
-        if state.client_roles.get(peer)=="phone":
-            state.clients.pop(peer,None)
-            state.client_roles.pop(peer,None)
-            try:
-                await ws.close(code=1008,reason="New TV pairing PIN generated")
-            except Exception:
-                pass
+    await disconnect_phone_clients(state,"New TV pairing PIN generated")
     for peer,ws in tuple(state.clients.items()):
         if state.client_roles.get(peer)=="tv":
-            await safe_send(ws,{"type":"controller_status","connected":False})
             await safe_send(ws,{"type":"pairing","pin":fresh_pin,"phone_url":"/controller"})
     state.last_seen=int(time.time())
     return {
@@ -144,6 +155,7 @@ async def authenticate_phone_by_pin(request:Request):
         failures.append(now)
         raise HTTPException(401,"Invalid or expired PIN")
     failures.clear()
+    await disconnect_phone_clients(state,"A different phone paired with this PIN")
     return {"session_id":state.session_id,"phone_token":registry.issue_phone_token(state)}
 
 @app.post("/api/sessions/{session_id}/phone-pin")
@@ -156,17 +168,9 @@ async def regenerate_phone_pin(session_id:str,authorization:str|None=Header(defa
     if not registry.authenticate(state,"tv",token):
         raise HTTPException(401,"Authenticated TV session required")
     pin=registry.rotate_phone_pin(state)
-    for peer,ws in tuple(state.clients.items()):
-        if state.client_roles.get(peer)=="phone":
-            state.clients.pop(peer,None)
-            state.client_roles.pop(peer,None)
-            try:
-                await ws.close(code=1008,reason="A new TV pairing PIN was generated")
-            except Exception:
-                pass
+    await disconnect_phone_clients(state,"A new TV pairing PIN was generated")
     for peer,ws in tuple(state.clients.items()):
         if state.client_roles.get(peer)=="tv":
-            await safe_send(ws,{"type":"controller_status","connected":False})
             await safe_send(ws,{"type":"pairing","pin":pin,"phone_url":"/controller"})
     return {"phone_pin":pin,"expires_at":state.expires_at}
 

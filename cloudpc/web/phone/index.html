@@ -321,7 +321,14 @@ async function connectPhone(){
   await new Promise((resolve,reject)=>{
    const timeout=setTimeout(()=>reject(new Error('Session authentication timeout')),8000);
    const handler=event=>{const data=JSON.parse(event.data);if(data.type==='connected'){clearTimeout(timeout);ws.removeEventListener('message',handler);resolve()}};
-   ws.addEventListener('message',handler);ws.addEventListener('close',()=>{clearTimeout(timeout);reject(new Error('Session rejected or expired'))},{once:true});
+   const closeHandler=event=>{
+    clearTimeout(timeout);ws.removeEventListener('message',handler);
+    if(event.code===1008){
+     forgetPhoneSession('This pairing PIN has been replaced. Enter the fresh PIN shown on the TV.');
+     reject(new Error('Pairing PIN expired'));
+    }else reject(new Error('Session connection interrupted'));
+   };
+   ws.addEventListener('message',handler);ws.addEventListener('close',closeHandler,{once:true});
   });
   pc=new RTCPeerConnection({iceServers:ice.iceServers||[]});channel=pc.createDataChannel('phone-keyboard',{ordered:true});
   channel.onopen=()=>{connected=true;retryDelay=1000;$('keyboard-deck').classList.remove('locked');setStatus('CONNECTED',true);showToast('Keyboard connected to Windows')};
@@ -335,6 +342,11 @@ async function connectPhone(){
   ws.addEventListener('message',async event=>{
    const data=JSON.parse(event.data);
    if(data.type==='signal'&&data.message&&data.message.type==='answer'&&pc&&!pc.remoteDescription)await pc.setRemoteDescription({type:'answer',sdp:data.message.sdp});
+   if(data.type==='host_status'){
+    setStatus(data.connected?'HOST ONLINE · PAIRING':'HOST OFFLINE · RETRYING',!!data.connected);
+    if(!data.connected){connected=false;$('keyboard-deck').classList.add('locked');reconnect('Host offline')}
+   }
+   if(data.type==='controller_status')showToast(data.connected?'Phone link active':'Phone link disconnected');
    if(data.type==='error'&&data.code==='host_offline'){connected=false;$('keyboard-deck').classList.add('locked');setStatus('HOST OFFLINE',false);showToast('Cloud Chrome host is offline · retrying');cleanup();reconnect('Host offline')}
   });
   const offer=await pc.createOffer();await pc.setLocalDescription(offer);await waitIce(pc);
