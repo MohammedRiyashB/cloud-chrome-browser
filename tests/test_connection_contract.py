@@ -91,11 +91,54 @@ class ConnectionContractTests(unittest.TestCase):
         )[0]
         self.assertNotIn("await session.close()", stop_stream)
         self.assertIn(
-            'grant_permissions(\n                        ["clipboard-read"],\n                        origin="https://play.geforcenow.com"',
+            'grant_permissions(\n                        ["clipboard-read", "clipboard-write"],\n                        origin="https://play.geforcenow.com"',
             server,
         )
         self.assertIn("_schedule_latest_gamepad_sync", server)
         self.assertIn('"queued": True', server)
+
+    def test_web_rtc_gamepad_uses_latest_state_and_turn_fallback(self):
+        controller = (ROOT / "controller.html").read_text(encoding="utf-8")
+        relay = (ROOT / "relay_server.py").read_text(encoding="utf-8")
+        agent = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
+        for marker in (
+            "ordered:false,maxRetransmits:0",
+            "const RTC_BUFFER_LIMIT = 16384",
+            "rtcConnected",
+            "channel.bufferedAmountLowThreshold = 4096",
+            "startWebRTC(socket,m.ice_servers)",
+        ):
+            self.assertIn(marker, controller)
+        self.assertIn('"ice_servers": public_ice_servers()', relay)
+        self.assertIn("def public_ice_servers():", relay)
+        self.assertIn("def turn_is_configured():", relay)
+        self.assertIn("def build_rtc_ice_servers(config):", agent)
+        self.assertIn("pending_webrtc_packet", agent)
+        self.assertIn("flush_latest_webrtc_gamepad", agent)
+
+    def test_adaptive_hd_profiles_keep_full_hd_render_and_nvenc_scaling(self):
+        server = (ROOT / "server.py").read_text(encoding="utf-8")
+        encoder = (ROOT / "nvenc_stream.py").read_text(encoding="utf-8")
+        relay = (ROOT / "relay_server.py").read_text(encoding="utf-8")
+        agent = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
+        viewer = (ROOT / "login.html").read_text(encoding="utf-8")
+        for marker in (
+            '"720p30":  (1280, 720, 30)',
+            '"720p60":  (1280, 720, 60)',
+            '"1080p30": (1920, 1080, 30)',
+            '"1080p60": (1920, 1080, 60)',
+            "RENDER_WIDTH = 1920",
+            "RENDER_HEIGHT = 1080",
+            "str(RENDER_WIDTH)+\"x\"+str(RENDER_HEIGHT)+\"x24\"",
+        ):
+            self.assertIn(marker, server)
+        self.assertIn("CAPTURE_WIDTH = max(1280, min(1920", encoder)
+        self.assertIn("scale={width}:{height}:flags=fast_bilinear,format=yuv420p", encoder)
+        self.assertIn('requested in ("720p30","720p60","1080p60")', agent)
+        self.assertIn('if requested in ("720p30", "720p60", "1080p60")', relay)
+        self.assertIn('const AUTO_PROFILES = ["720p30", "720p60", "1080p60"]', viewer)
+        self.assertIn("getVideoPlaybackQuality", viewer)
+        self.assertIn('value="1080p60"', viewer)
 
     def test_browser_start_failure_runs_partial_resource_cleanup(self):
         source = (ROOT / "server.py").read_text(encoding="utf-8")
