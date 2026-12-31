@@ -451,6 +451,10 @@ class ConnectionContractTests(unittest.TestCase):
             'GFN_MOTION_EVENT',
             'GFN_START_LONG_HOLD',
             'androidAction',
+            'touchAreaExtra:.1',
+            'profileStickThreshold:.15',
+            'triggerThreshold:.9',
+            'wireEvents:sources.gfn.wireEvents',
         ):
             self.assertIn(marker, page)
         self.assertIn('@app.websocket("/gamepad-test/ws")', relay)
