@@ -238,16 +238,16 @@ class BrowserSession:
             pass
 
     async def _apply_gamepad_page(self, page):
-        # Update the top page and every embedded player frame concurrently.
-        # Serial Playwright evaluations across several cross-origin frames can
-        # queue controller packets for seconds and make the sticks feel frozen.
-        frames = list(page.frames)
-        if not frames:
+        if self.native_gamepad is not None:
             return
-        await asyncio.gather(
-            *(self._apply_gamepad_frame(frame) for frame in frames),
-            return_exceptions=True,
-        )
+        # Browser compatibility mode only. Update embedded player frames in
+        # parallel so a slow cross-origin frame cannot queue each stick packet.
+        frames = list(page.frames)
+        if frames:
+            await asyncio.gather(
+                *(self._apply_gamepad_frame(frame) for frame in frames),
+                return_exceptions=True,
+            )
 
     async def _cleanup_unlocked(self):
         if self.navigation_task and not self.navigation_task.done():
@@ -631,10 +631,11 @@ class BrowserSession:
         self._attach_page_diagnostics(page)
         # GeForce NOW may create or navigate nested frames for its web player.
         # Restore the latest virtual controller state whenever a frame reloads.
-        page.on("framenavigated", self._schedule_gamepad_sync)
-        page.on("domcontentloaded", lambda: self._schedule_gamepad_sync(page.main_frame))
-        for frame in list(page.frames):
-            self._schedule_gamepad_sync(frame)
+        if self.native_gamepad is None:
+            page.on("framenavigated", self._schedule_gamepad_sync)
+            page.on("domcontentloaded", lambda: self._schedule_gamepad_sync(page.main_frame))
+            for frame in list(page.frames):
+                self._schedule_gamepad_sync(frame)
 
     @property
     def page(self):
@@ -644,81 +645,6 @@ class BrowserSession:
             self.current = self.context.pages[-1]
             return self.current
         return None
-
-    async def start_screencast(self):
-        page = self.page
-        if not page or page.is_closed() or not self.context:
-            return False
-        if self.stream_cdp is not None and self.stream_page is page:
-            return True
-        await self.stop_screencast()
-        cdp = await self.context.new_cdp_session(page)
-        queue = asyncio.Queue(maxsize=1)
-        loop = asyncio.get_running_loop()
-
-        def on_frame(event):
-            # Keep only the newest frame; never build a seconds-long backlog.
-            self.diag_frame_count += 1
-            if self.diag_frame_count <= 3:
-                print(
-                    "[capture] CDP frame", self.diag_frame_count,
-                    "base64_chars=", len(event.get("data", "")),
-                    "metadata=", json.dumps(event.get("metadata", {})),
-                    flush=True
-                )
-            if queue.full():
-                try:
-                    queue.get_nowait()
-                except asyncio.QueueEmpty:
-                    pass
-            try:
-                queue.put_nowait(event.get("data", ""))
-            except asyncio.QueueFull:
-                pass
-
-            async def acknowledge():
-                try:
-                    await cdp.send("Page.screencastFrameAck", {"sessionId": event["sessionId"]})
-                except Exception:
-                    pass
-
-            loop.create_task(acknowledge())
-
-        cdp.on("Page.screencastFrame", on_frame)
-        self.stream_cdp = cdp
-        self.stream_page = page
-        self.stream_queue = queue
-        await cdp.send("Page.enable")
-        # A 120 FPS target is experimental; virtual displays may top out near 60.
-        every_nth = max(1, round(60 / max(1, FPS)))
-        await cdp.send("Page.startScreencast", {
-            "format": "jpeg",
-            "quality": QUALITY,
-            "maxWidth": WIDTH,
-            "maxHeight": HEIGHT,
-            "everyNthFrame": every_nth,
-        })
-        return True
-
-    async def next_screencast_frame(self):
-        if self.stream_queue is None:
-            return None
-        return await self.stream_queue.get()
-
-    async def stop_screencast(self):
-        cdp = self.stream_cdp
-        self.stream_cdp = None
-        self.stream_page = None
-        self.stream_queue = None
-        if cdp is not None:
-            try:
-                await cdp.send("Page.stopScreencast")
-            except Exception:
-                pass
-            try:
-                await cdp.detach()
-            except Exception:
-                pass
 
     async def tabs(self):
         result = []
@@ -739,19 +665,22 @@ class BrowserSession:
         kind = message.get("command","")
         if kind == "gamepad":
             try:
-                packet = {
-                    "connected":bool(message.get("connected")),
-                    "axes":[max(-1,min(1,float(v))) for v in message.get("axes",[])[:8]],
-                    "buttons":[max(0,min(1,float(v))) for v in message.get("buttons",[])[:32]]
-                }
+                axes = [max(-1.0, min(1.0, float(v))) for v in message.get("axes", [])[:4]]
+                buttons = [max(0.0, min(1.0, float(v))) for v in message.get("buttons", [])[:17]]
+                axes += [0.0] * (4 - len(axes))
+                buttons += [0.0] * (17 - len(buttons))
+                packet = {"connected": bool(message.get("connected")), "axes": axes, "buttons": buttons}
                 self.gamepad_packet = packet
+                if self.native_gamepad is not None:
+                    self.native_gamepad.update(packet)
+                    return {"ok": True, "pending": not self.started, "input": "native-uinput"}
                 page = self.page
                 if not self.started or not page:
-                    return {"ok":True,"pending":True,"input":"gamepad"}
+                    return {"ok": True, "pending": True, "input": "browser-gamepad"}
                 await self._apply_gamepad_page(page)
-                return {"ok":True,"input":"gamepad"}
+                return {"ok": True, "input": "browser-gamepad"}
             except Exception as exc:
-                return {"ok":False,"error":str(exc)[:180]}
+                return {"ok": False, "error": str(exc)[:180]}
 
         if not self.started or not self.page:
             return {"ok":False,"error":"Browser is not ready."}
@@ -888,8 +817,6 @@ class BrowserSession:
                 return {"ok":False,"error":"Unknown browser command."}
         except Exception as exc:
             return {"ok":False,"error":str(exc)[:180]}
-        if self.stream_cdp is not None and self.stream_page is not self.page:
-            await self.start_screencast()
         return {"ok":True,"tabs":await self.tabs(),"url":self.page.url if self.page else ""}
 
     async def close(self):
