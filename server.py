@@ -184,6 +184,32 @@ async def start_audio():
         print("[audio] unavailable:",str(exc)[:180],flush=True)
         return False
 
+def disable_password_manager(profile_dir):
+    """Disable Chromium password saving without clearing existing profile data."""
+    preferences_path = os.path.join(profile_dir, "Default", "Preferences")
+    os.makedirs(os.path.dirname(preferences_path), exist_ok=True)
+    preferences = {}
+    try:
+        with open(preferences_path, "r", encoding="utf-8") as handle:
+            preferences = json.load(handle)
+    except (OSError, ValueError):
+        pass
+
+    preferences["credentials_enable_service"] = False
+    profile = preferences.setdefault("profile", {})
+    profile["password_manager_enabled"] = False
+    profile["password_manager_leak_detection"] = False
+    autofill = preferences.setdefault("autofill", {})
+    autofill["profile_enabled"] = False
+    autofill["credit_card_enabled"] = False
+
+    temporary_path = preferences_path + ".cloud-chrome.tmp"
+    with open(temporary_path, "w", encoding="utf-8") as handle:
+        json.dump(preferences, handle, separators=(",", ":"))
+    os.replace(temporary_path, preferences_path)
+    print("[browser] password saving and password prompts disabled", flush=True)
+
+
 class BrowserSession:
     def __init__(self):
         self.lock = asyncio.Lock()
@@ -468,7 +494,8 @@ class BrowserSession:
                     "--disable-component-update","--disable-breakpad","--disable-crash-reporter",
                     "--disable-domain-reliability",
                     "--autoplay-policy=no-user-gesture-required","--enable-webgl",
-                    "--password-store=basic","--disable-infobars","--noerrdialogs",
+                    "--password-store=basic","--disable-save-password-bubble",
+                    "--disable-infobars","--noerrdialogs",
                     # Playwright app-window mode. The persistent context below
                     # owns this chromeless window; do not create a second normal tab.
                     "--app=data:text/html,","--kiosk","--start-fullscreen",
@@ -504,6 +531,7 @@ class BrowserSession:
                     cache_dir.rstrip(os.sep) + "-profile"
                 )
                 os.makedirs(profile_dir, exist_ok=True)
+                disable_password_manager(profile_dir)
 
                 browser_version = "131.0.0.0"
                 try:
@@ -540,11 +568,11 @@ class BrowserSession:
                 )
                 try:
                     await self.context.grant_permissions(
-                        ["clipboard-read"],
+                        ["clipboard-read", "clipboard-write"],
                         origin="https://play.geforcenow.com",
                     )
                     print(
-                        "[browser] GeForce NOW clipboard-read permission pre-granted; browser prompt suppressed",
+                        "[browser] GeForce NOW clipboard read/write permissions pre-granted; browser prompts suppressed",
                         flush=True,
                     )
                 except Exception as permission_exc:
