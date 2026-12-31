@@ -126,13 +126,15 @@ def configure_backend(origin: str) -> None:
     normalized = f"https://{parsed.netloc}"
     config_path = PUBLIC / "backend-config.js"
     config = config_path.read_text(encoding="utf-8")
-    config = replace_once(
-        config,
-        'backendUrl: ""',
+    updated, count = re.subn(
+        r'backendUrl:\\s*"[^"]*"',
         f"backendUrl: {json.dumps(normalized)}",
-        "backend runtime URL",
+        config,
+        count=1,
     )
-    config_path.write_text(config, encoding="utf-8")
+    if count != 1:
+        raise RuntimeError("backend-config.js must contain exactly one backendUrl string.")
+    config_path.write_text(updated, encoding="utf-8")
     print(f"[firebase-build] configured Colab backend origin: {normalized}")
 
 
