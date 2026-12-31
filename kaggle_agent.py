@@ -403,23 +403,26 @@ async def run_session(ws):
             except Exception:
                 pass
         peer_connections.clear()
-        await session.close()
+        # A transient Render/WebSocket restart must not destroy the live
+        # Chromium/GeForce NOW session. Explicit "stop" still closes it.
+        # The next authenticated relay session can resume streaming immediately.
 
 
 async def main():
     uri = RENDER_URL.replace("https://", "wss://").replace("http://", "ws://") + "/agent"
     delay = 2
     while True:
+        connection_started = time.monotonic()
         try:
             async with websockets.connect(
                 uri,
                 max_size=32 * 1024 * 1024,
-                max_queue=1,
+                max_queue=4,
                 write_limit=256 * 1024,
                 compression=None,
-                ping_interval=15,
-                ping_timeout=20,
-                open_timeout=15,
+                ping_interval=10,
+                ping_timeout=30,
+                open_timeout=20,
                 close_timeout=5,
             ) as ws:
                 await send_json(ws, {"secret": RELAY_SECRET})
@@ -440,12 +443,32 @@ async def main():
                         return
                     raise RuntimeError(rejection)
                 print("Authenticated to Render relay; control channel ready", flush=True)
-                delay = 2
                 await run_session(ws)
+                lived = time.monotonic() - connection_started
+                if lived >= 60:
+                    delay = 2
+                else:
+                    print(
+                        "[relay] connection ended after " + str(round(lived, 1))
+                        + "s; preserving browser session and retrying",
+                        flush=True,
+                    )
         except asyncio.CancelledError:
             raise
+        except websockets.exceptions.ConnectionClosed as exc:
+            lived = time.monotonic() - connection_started
+            print(
+                "[relay] WebSocket closed; code=" + str(exc.code)
+                + "; reason=" + str(exc.reason or "none")[:120]
+                + "; uptime=" + str(round(lived, 1)) + "s",
+                flush=True,
+            )
+            if lived >= 60:
+                delay = 2
         except Exception as exc:
-            print("Relay connection failed:", str(exc)[:240], flush=True)
+            print("[relay] connection error:", type(exc).__name__ + ": " + str(exc)[:220], flush=True)
+            if time.monotonic() - connection_started >= 60:
+                delay = 2
         await asyncio.sleep(delay)
         delay = min(delay * 2, 30)
 
