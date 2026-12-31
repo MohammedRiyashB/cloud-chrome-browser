@@ -129,6 +129,36 @@ class ConnectionContractTests(unittest.TestCase):
                 f"{name} has an unclosed inline script",
             )
 
+    def test_virtual_gamepad_lab_uses_touch_controls_and_standard_relay_contract(self):
+        page = (ROOT / "gamepad-test.html").read_text(encoding="utf-8")
+        relay = (ROOT / "relay_server.py").read_text(encoding="utf-8")
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        for marker in (
+            'id="left-stick" data-axis="0"',
+            'id="right-stick" data-axis="2"',
+            'id="fa" data-button="0"',
+            'id="fb" data-button="1"',
+            'id="fx" data-button="2"',
+            'id="fy" data-button="3"',
+            'id="lt" data-button="6"',
+            'id="rt" data-button="7"',
+            'id="du" data-button="12"',
+            'id="dr" data-button="15"',
+            'id="guide" data-button="16"',
+            'type:"gamepad"',
+            '"/controller/ws"',
+            'pointerdown',
+            'pointermove',
+            'pointerup',
+            'LOCAL VIRTUAL PAD',
+        ):
+            self.assertIn(marker, page)
+        self.assertIn('message.get("type") == "gamepad"', relay)
+        self.assertIn('await send_agent(packet)', relay)
+        self.assertIn("COPY gamepad-test.html /app/gamepad-test.html", dockerfile)
+        self.assertIn('@app.get("/gamepad-test")', relay)
+        self.assertNotIn("Connect your USB controller", page)
+
     def test_agent_resets_started_state_after_stream_task_finishes(self):
         source = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
         self.assertIn("def stream_finished(task):", source)
