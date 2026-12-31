@@ -186,22 +186,12 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     clearMseFallbackTimer();
   }
   function switchToJpeg(reason) {
-    if (forceJpeg) return;
-    forceJpeg = true;
-    fallbackPending = true;
     clearMseFallbackTimer();
-    $("profile").value = "720p30";
-    activeProfile = "720p30";
-    $("error").textContent = reason + " Switching to JPEG compatibility mode without restarting the browser…";
-    status("SWITCHING VIDEO MODE · BROWSER SESSION KEPT");
+    fallbackPending = true;
+    $("error").textContent = String(reason || "H.264 playback failed.") + " H.264-only mode is enforced; JPEG fallback is disabled.";
+    status("H.264 ERROR · JPEG DISABLED");
     if (ws && ws.readyState === WebSocket.OPEN) {
-      send({
-        type:"stream-mode",
-        mode:"jpeg",
-        profile:"720p30",
-        reason:String(reason || "").slice(0,140)
-      });
-      startJpeg();
+      try { ws.close(1011, "H.264-only stream failed"); } catch (_) {}
     }
   }
   $("controller-url").textContent = location.origin + "/controller";
@@ -401,7 +391,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       qualityBadWindows = 0; qualityGoodWindows = 0; lastQualityChange = performance.now();
       socket.send(JSON.stringify({
         password, profile:activeProfile,
-        videoMode:canMse && !forceJpeg ? "mse" : "jpeg", audioMode:canMseAudio && !forceJpeg
+        videoMode:"mse", audioMode:canMseAudio
       }));
     };
     socket.onmessage = event => {
@@ -422,12 +412,11 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
             $("sound").disabled = !message.audio;
             $("sound").textContent = "◖  Sound off";
             status(message.audio ? "T4 NVENC H.264 · AUDIO READY" : "T4 NVENC H.264 · CONNECTING");
-          } else if (!forceJpeg) {
-            switchToJpeg("This TV does not support the H.264 video format.");
+          } else {
+            switchToJpeg("This TV does not support the required H.264 video format.");
           }
         } else {
-          fallbackPending = false;
-          startJpeg(); status("COMPATIBILITY MODE · JPEG");
+          switchToJpeg("Relay refused to start H.264. JPEG fallback is disabled.");
         }
       }
       if (message.type === "pairing") {
@@ -462,10 +451,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       $("pair-pin").style.display = "none";
       startJpeg();
       const retryable = [1006, 1011, 1012, 1013].includes(event.code);
-      if (retryable && wasMse && event.code === 1013 && !forceJpeg) {
-        forceJpeg = true;
-        $("profile").value = "720p30";
-        $("error").textContent = "The TV could not keep up with H.264. Switching to JPEG compatibility mode…";
+      if (retryable && wasMse && event.code === 1013) {
+        $("error").textContent = "H.264 stream stalled or TV could not keep up. Reconnecting in H.264-only mode…";
       }
       if (retryable && lastPassword) {
         status("CONNECTION LOST · RETRYING");
