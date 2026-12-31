@@ -395,7 +395,7 @@ button{font:inherit;cursor:pointer}
         const ms=Math.max(0,Math.round(performance.now()-Number(m.client_ts)));
         status("INPUT RTT · "+ms+" ms");
       }else if(m.type==="pong" && pingAt){
-        const ms=Math.max(0,Math.round(performance.now()-pingAt));status("RENDER RTT · "+ms+" ms");pingAt=0;
+        const ms=Math.max(0,Math.round(performance.now()-pingAt));status("RELAY RTT · "+ms+" ms");pingAt=0;
       }else if(m.type==="error"){
         $("pair-error").textContent=m.message||"Could not connect.";
         $("pair-connect").disabled=false;$("pair-connect").textContent="TRY AGAIN";
