@@ -1,120 +1,124 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#090e18"><title>Cloud PC · Phone Keyboard</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#090c12"><title>Cloud PC · K120 Keyboard</title>
 <style>
-*{box-sizing:border-box}body{margin:0;padding:16px;background:#090e18;color:#f5f7fb;font:16px system-ui}
-main{width:min(620px,100%);margin:auto}h1{font-size:22px;margin:4px 0}p{font-size:13px;line-height:1.5;color:#aebbd0}
-.panel{padding:15px;margin:12px 0;background:#121c2d;border:1px solid #2c3d56;border-radius:16px}
-input,textarea{width:100%;padding:13px;margin:7px 0;background:#08111f;color:white;border:1px solid #3a4c67;border-radius:10px;font:16px system-ui}
-textarea{height:30vh;min-height:130px;resize:vertical}
-button{min-height:44px;padding:11px 13px;border:0;border-radius:10px;background:#3978ff;color:white;font:600 14px system-ui}
-.secondary{background:#26364d}.row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1}
-.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
-#status{font-size:13px;color:#b4c8e3}#error{font-size:12px;color:#ff9b9b;min-height:17px}
-small{font-size:11px;color:#8599b7}
-</style></head><body><main>
-<h1>Windows Cloud PC</h1><p>Phone is your keyboard and clipboard. Windows desktop video stays on the TV.</p>
-<section class="panel" id="login"><input id="session" placeholder="Session ID" autocomplete="off"><input id="token" placeholder="Phone access token" autocomplete="off">
-<button id="connect">Connect keyboard</button><div id="error"></div></section>
-<section class="panel"><div id="status">Not connected</div>
-<textarea id="keys" placeholder="Tap here and type. Keystrokes are sent live while connected." disabled></textarea>
-<div class="row"><button id="paste" class="secondary" disabled>Paste phone clipboard</button><button id="clear" class="secondary" disabled>Clear box</button></div></section>
-<section class="panel"><strong>Special keys</strong><div class="grid">
-<button class="secondary" data-key="Tab">Tab</button><button class="secondary" data-key="Enter">Enter</button><button class="secondary" data-key="Backspace">⌫</button><button class="secondary" data-key="Escape">Esc</button>
-<button class="secondary" data-key="ArrowUp">↑</button><button class="secondary" data-key="ArrowDown">↓</button><button class="secondary" data-key="ArrowLeft">←</button><button class="secondary" data-key="ArrowRight">→</button>
-<button class="secondary" data-key="Home">Home</button><button class="secondary" data-key="End">End</button><button class="secondary" data-key="Delete">Del</button><button class="secondary" data-key="F5">F5</button>
-</div></section>
-<section class="panel"><strong>Shortcuts</strong><div class="row" style="margin-top:10px">
-<button class="secondary" data-shortcut="Alt+Tab">Alt + Tab</button><button class="secondary" data-shortcut="Ctrl+Alt+Del">Ctrl + Alt + Del</button><button class="secondary" data-shortcut="Win">Windows</button>
-</div><p><small>Clipboard permission depends on your browser. Session tokens are kept only in this page.</small></p></section>
-</main><script>
+:root{color-scheme:dark;--bg:#090c12;--line:#303b4e;--muted:#91a0b6}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:#f4f7fb;font:14px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+body{padding:max(8px,env(safe-area-inset-top)) 10px max(12px,env(safe-area-inset-bottom))}main{width:min(1100px,100%);margin:auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:3px 2px 10px}.brand{display:flex;align-items:center;gap:9px}
+.logo{width:36px;height:36px;display:grid;place-items:center;border:1px solid #465267;border-radius:10px;background:linear-gradient(145deg,#344052,#131b27);font-weight:850;font-size:11px}
+h1{font-size:18px;margin:0}.sub{font-size:11px;color:var(--muted);margin:2px 0 0}.status{border:1px solid #303b4e;border-radius:20px;padding:7px 10px;background:#121a25;color:#bcc9dc;font-size:11px;white-space:nowrap}.status:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#68768a;margin-right:6px}.status.online:before{background:#45d49a}
+.panel{padding:10px;margin:9px 0;background:linear-gradient(145deg,#172130,#101722);border:1px solid #303b4e;border-radius:14px}
+.login{display:grid;grid-template-columns:1fr 1fr auto;gap:7px;align-items:center}input,select{min-width:0;height:41px;border:1px solid #35445c;border-radius:9px;padding:0 10px;background:#090f18;color:white;font:14px system-ui}
+button{font:600 12px system-ui;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent}.primary{height:41px;border:0;border-radius:9px;padding:0 14px;background:#477ff0;color:white}.error{grid-column:1/-1;color:#ff9b9b;font-size:11px;min-height:14px}
+.ime{display:flex;align-items:end;gap:7px}.imebox{flex:1;min-width:0}.ime label{display:block;color:var(--muted);font-size:10px;margin:0 0 4px 2px}#keys{width:100%;height:41px;outline:none}#keys:focus{border-color:#75a4ff;box-shadow:0 0 0 2px #477ff033}
+.tool{height:41px;border:1px solid #35445a;border-radius:9px;padding:0 10px;background:#202c3d;color:#e3ecfa;white-space:nowrap}.tool:disabled{opacity:.4}
+.tabs{display:flex;gap:6px;margin:9px 0}.tabs button{flex:1;height:36px;border:1px solid #303b4e;border-radius:9px;background:#141d2a;color:#aab8cd}.tabs button.active{background:#29436d;border-color:#6b95d9;color:white}
+.keyboard{display:grid;grid-template-columns:minmax(0,1fr) 128px 154px;gap:8px;align-items:start}.case{min-width:0;padding:9px;background:linear-gradient(150deg,#39424e 0%,#202833 25%,#151c25 100%);border:1px solid #485363;border-radius:16px;box-shadow:0 10px 24px #0006,inset 0 1px #ffffff18}
+.heading{display:flex;align-items:center;justify-content:space-between;color:#91a0b6;font-size:9px;letter-spacing:1px;text-transform:uppercase;margin:0 2px 6px}
+.row{display:flex;gap:3px;margin:4px 0;min-width:0}.key{position:relative;display:grid;place-items:center;flex:1;min-width:0;height:40px;padding:2px;border:1px solid #080b10;border-radius:5px;background:linear-gradient(180deg,#394452,#252e3a 55%,#1b222c);box-shadow:0 2px 0 #070a0f,0 3px 4px #0007,inset 0 1px #ffffff20;color:#eff4fc;font-size:10px;font-weight:650;line-height:1;text-align:center;overflow:hidden}
+.key:active{transform:translateY(1px);background:#40516a;box-shadow:0 1px 0 #070a0f}.key.w{flex:1.55}.key.xw{flex:2.1}.key.space{flex:5}.key.active{background:linear-gradient(180deg,#527bb8,#294a7f);border-color:#9bbcff}
+.frow{overflow-x:auto;padding-bottom:5px;scrollbar-width:thin}.frow .key{height:31px;min-width:34px;font-size:9px}
+.side{display:flex;flex-direction:column;gap:8px}.navgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.navgrid .key{height:39px;font-size:9px}
+.arrows{width:105px;max-width:100%;margin:7px auto 0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,33px);gap:3px}.arrows .key{height:33px;font-size:12px}.up{grid-column:2}.left{grid-column:1;grid-row:2}.down{grid-column:2;grid-row:2}.right{grid-column:3;grid-row:2}
+.numpad{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.numpad .key{height:39px;font-size:10px}.numpad .tall{grid-row:span 2;height:82px}.numpad .double{grid-column:span 2}
+.shortcuts{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}.shortcuts button{height:32px;padding:0 9px;border:1px solid #344258;border-radius:8px;background:#172233;color:#cbd8ed;font-size:10px}
+.locked{opacity:.5;filter:saturate(.6);pointer-events:none}.foot{text-align:center;color:#718098;font-size:10px;margin:9px 0 2px}
+@media(max-width:759px),(orientation:portrait){.login{grid-template-columns:1fr 1fr}.login .primary{grid-column:1/-1}.keyboard{grid-template-columns:minmax(0,1fr)}.keyboard .side{display:none}.keyboard[data-mode="nav"] .maincase,.keyboard[data-mode="nav"] .numcase{display:none}.keyboard[data-mode="nav"] .navcase{display:flex}.keyboard[data-mode="num"] .maincase,.keyboard[data-mode="num"] .navcase{display:none}.keyboard[data-mode="num"] .numcase{display:flex}.tabs{display:flex}.case{padding:7px}.key{height:41px;font-size:9px}.row{gap:2px}.ime{gap:5px}.tool{padding:0 8px;font-size:10px}}
+@media(min-width:760px) and (orientation:landscape){.tabs{display:none}.keyboard .side{display:flex}}
+@media(max-width:410px){body{padding-left:6px;padding-right:6px}.key{height:38px;font-size:8px}.case{padding:6px}.key.w{flex:1.35}.key.xw{flex:1.8}.key.space{flex:4.5}}
+@media(orientation:landscape) and (max-height:520px){body{padding-top:4px;padding-bottom:4px}header{margin-bottom:5px}.logo{width:29px;height:29px}h1{font-size:15px}.panel{padding:6px;margin:5px 0}.key{height:29px;font-size:8px}.row{margin:3px 0}.frow .key{height:26px}.navgrid .key,.numpad .key{height:28px}.numpad .tall{height:60px}.arrows{grid-template-rows:repeat(2,24px);width:88px}.arrows .key{height:24px}.case{padding:6px}}
+</style></head>
+<body><main>
+<header><div class="brand"><div class="logo">K120</div><div><h1>Cloud PC Keyboard</h1><p class="sub">Full-size K120-style · phone as your Windows keyboard</p></div></div><div class="status" id="status">Not connected</div></header>
+<section class="panel login" id="login"><input id="session" placeholder="Session ID" autocomplete="off" aria-label="Session ID"><input id="token" type="password" placeholder="Phone access token" autocomplete="off" aria-label="Phone access token"><button class="primary" id="connect" type="button">Connect keyboard</button><div class="error" id="error" role="status"></div></section>
+<section class="panel ime"><div class="imebox"><label for="keys">PHONE KEYBOARD · LIVE GBOARD / IME TEXT</label><input id="keys" type="text" placeholder="Tap to open your phone keyboard…" autocomplete="off" autocapitalize="off" spellcheck="false" disabled></div><button class="tool" id="paste" disabled>Paste</button><button class="tool" id="clear" disabled>Clear</button></section>
+<div class="tabs" role="tablist"><button class="active" data-mode="main" role="tab" aria-selected="true">Main keys</button><button data-mode="nav" role="tab" aria-selected="false">Navigation</button><button data-mode="num" role="tab" aria-selected="false">Numpad</button></div>
+<section class="keyboard locked" id="keyboard" data-mode="main">
+ <div class="case maincase"><div class="heading"><span>Function row</span><select id="layout" aria-label="Keyboard layout" style="width:auto;height:27px;padding:0 6px;font-size:10px"><option value="qwerty">US QWERTY</option><option value="azerty">Dutch / AZERTY</option><option value="qwertz">Hungarian / QWERTZ</option></select></div><div class="row frow" id="function-row"></div><div class="heading" style="margin-top:5px"><span>Alphanumeric keys</span><span id="layout-label">QWERTY</span></div><div id="alpha-rows"></div></div>
+ <div class="side navcase"><div class="case"><div class="heading">Navigation</div><div class="navgrid" id="nav-grid"></div><div class="heading" style="margin-top:11px">Arrow keys</div><div class="arrows" id="arrow-grid"></div></div></div>
+ <div class="side numcase"><div class="case"><div class="heading">Numeric keypad</div><div class="numpad" id="numpad"></div></div></div>
+</section>
+<section class="shortcuts" id="shortcuts"><button data-chord="ControlLeft+KeyC">Ctrl + C</button><button data-chord="ControlLeft+KeyV">Ctrl + V</button><button data-chord="ControlLeft+KeyA">Ctrl + A</button><button data-chord="AltLeft+Tab">Alt + Tab</button><button data-chord="MetaLeft+KeyE">Win + E</button><button data-chord="MetaLeft+KeyD">Win + D</button><button data-chord="ControlLeft+AltLeft+Delete">Ctrl + Alt + Del</button></section>
+<p class="foot">Tap a key · Blue modifier = held · Keyboard layout follows your Windows input language</p>
+</main>
+<script>
 (()=>{
-const $=id=>document.getElementById(id);let ws=null,pc=null,channel=null,session="",token="",connected=false,closing=false,retry=1000,timer=null,scheduled=false;
-const status=s=>$("status").textContent=s,error=s=>$("error").textContent=s;
-function cleanup(){
- if(channel){channel.onopen=null;channel.onclose=null;try{channel.close()}catch(_){}}channel=null;
- if(pc){pc.onconnectionstatechange=null;try{pc.close()}catch(_){}}pc=null;
- if(ws){ws.onclose=null;try{ws.close()}catch(_){}}ws=null;
+'use strict';
+const $=id=>document.getElementById(id);
+let ws=null,pc=null,channel=null,session='',token='',connected=false,closing=false,retry=1000,timer=null,scheduled=false,composing=false;
+const modifierCodes=new Set(['ShiftLeft','ShiftRight','ControlLeft','ControlRight','AltLeft','AltRight','MetaLeft','MetaRight']);
+const activeMods=new Set();
+const status=value=>{$('status').textContent=value};
+const error=value=>{$('error').textContent=value};
+function setConnected(value){connected=value;$('status').classList.toggle('online',value);$('keys').disabled=!value;$('paste').disabled=!value;$('clear').disabled=!value;$('keyboard').classList.toggle('locked',!value);$('shortcuts').classList.toggle('locked',!value);$('login').style.display=value?'none':'grid'}
+function cleanup(){if(channel){channel.onopen=null;channel.onclose=null;try{channel.close()}catch(_){}}channel=null;if(pc){pc.onconnectionstatechange=null;try{pc.close()}catch(_){}}pc=null;if(ws){ws.onclose=null;try{ws.close()}catch(_){}}ws=null}
+function reconnect(reason){if(!connected||closing||scheduled)return;scheduled=true;const wait=retry;retry=Math.min(30000,retry*2);status(reason+' · reconnecting');timer=setTimeout(()=>{scheduled=false;cleanup();connect(true)},wait)}
+function signal(message){if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'peer_message',message}))}
+function send(event){if(channel&&channel.readyState==='open'){channel.send(JSON.stringify(event));return true}return false}
+function sendKey(code,action){return send({type:'key',action:action,code:code})}
+function updateMods(){document.querySelectorAll('.key[data-code]').forEach(button=>button.classList.toggle('active',activeMods.has(button.dataset.code)))}
+function tapKey(code){
+ if(!connected){status('Connect the phone first');return}
+ if(modifierCodes.has(code)){if(activeMods.has(code)){sendKey(code,'up');activeMods.delete(code)}else{sendKey(code,'down');activeMods.add(code)}updateMods();return}
+ sendKey(code,'down');sendKey(code,'up');for(const modifier of activeMods)sendKey(modifier,'up');activeMods.clear();updateMods();if(navigator.vibrate)navigator.vibrate(7)
 }
-function reconnect(reason){
- if(!connected||closing||scheduled)return;scheduled=true;const wait=retry;retry=Math.min(30000,retry*2);
- status(reason+" · retry in "+Math.ceil(wait/1000)+"s");
- timer=setTimeout(()=>{scheduled=false;cleanup();connect(true)},wait);
+function sendText(value){if(!value||!connected)return;const valueText=String(value);for(let i=0;i<valueText.length;i+=4000)send({type:'text',text:valueText.slice(i,i+4000)})}
+function chord(value){if(!connected){status('Connect the phone first');return}const codes=value.split('+');codes.forEach(code=>sendKey(code,'down'));[...codes].reverse().forEach(code=>sendKey(code,'up'));if(navigator.vibrate)navigator.vibrate(7)}
+function makeKey(label,code,extra){const button=document.createElement('button');button.type='button';button.className='key'+(extra?' '+extra:'');button.dataset.code=code;button.setAttribute('aria-label',label);button.textContent=label;button.addEventListener('click',()=>tapKey(code));return button}
+function addRow(parent,defs){const row=document.createElement('div');row.className='row';defs.forEach(def=>row.appendChild(makeKey(def[1],def[0],def[2])));parent.appendChild(row)}
+const layouts={qwerty:{},azerty:{KeyQ:'A',KeyW:'Z',KeyA:'Q',KeyZ:'W',Backquote:'²',Digit1:'&',Digit2:'é',Digit3:'"',Digit4:"'",Digit5:'(',Digit6:'-',Digit7:'è',Digit8:'_',Digit9:'ç',Digit0:'à',Minus:')',Equal:'='},qwertz:{KeyY:'Z',KeyZ:'Y'}};
+function renderKeyboard(){
+ const layout=$('layout').value;const alpha=$('alpha-rows');alpha.innerHTML='';$('layout-label').textContent=layout.toUpperCase();
+ const display=(code,fallback)=>layouts[layout][code]||fallback;
+ const f=[['Escape','Esc'],['F1','F1'],['F2','F2'],['F3','F3'],['F4','F4'],['F5','F5'],['F6','F6'],['F7','F7'],['F8','F8'],['F9','F9'],['F10','F10'],['F11','F11'],['F12','F12'],['PrintScreen','PrtSc'],['ScrollLock','ScrLk'],['Pause','Pause']];
+ $('function-row').innerHTML='';f.forEach(def=>$('function-row').appendChild(makeKey(def[1],def[0])));
+ const row1=[['Backquote',display('Backquote','~')],...Array.from({length:10},(_,i)=>['Digit'+((i+1)%10),display('Digit'+((i+1)%10),String((i+1)%10))]),['Minus',display('Minus','-')],['Equal',display('Equal','=')],['Backspace','Backspace','xw']];
+ const row2=[['Tab','Tab','w'],...['Q','W','E','R','T','Y','U','I','O','P'].map(c=>['Key'+c,display('Key'+c,c)]),['BracketLeft','['],['BracketRight',']'],['Backslash','\\\\','w']];
+ const row3=[['CapsLock','Caps','w'],...['A','S','D','F','G','H','J','K','L'].map(c=>['Key'+c,display('Key'+c,c)]),['Semicolon',';'],['Quote',"'"],['Enter','Enter','xw']];
+ const row4=[['ShiftLeft','Shift','xw'],...['Z','X','C','V','B','N','M'].map(c=>['Key'+c,display('Key'+c,c)]),['Comma',','],['Period','.'],['Slash','/'],['ShiftRight','Shift','xw']];
+ const row5=[['ControlLeft','Ctrl','w'],['MetaLeft','Win','w'],['AltLeft','Alt','w'],['Space','Space','space'],['AltRight','Alt','w'],['ContextMenu','Menu','w'],['ControlRight','Ctrl','w']];
+ [row1,row2,row3,row4,row5].forEach(def=>addRow(alpha,def));updateMods()
 }
-function signal(message){if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"peer_message",message}))}
-function send(event){if(channel&&channel.readyState==="open")channel.send(JSON.stringify(event))}
-function waitIce(peer){if(peer.iceGatheringState==="complete")return Promise.resolve();return new Promise(resolve=>{
- const f=()=>{if(peer.iceGatheringState==="complete"){peer.removeEventListener("icegatheringstatechange",f);resolve()}};
- peer.addEventListener("icegatheringstatechange",f);setTimeout(resolve,9000);
-})}
-async function connect(){
- session=$("session").value.trim();token=$("token").value.trim();
- if(!session||!token){error("Session ID and phone token are required");return}
- $("connect").disabled=true;error("");status("Connecting…");
+[['Insert','Ins'],['Home','Home'],['PageUp','PgUp'],['Delete','Del'],['End','End'],['PageDown','PgDn']].forEach(def=>$('nav-grid').appendChild(makeKey(def[1],def[0])));
+[['ArrowUp','↑','up'],['ArrowLeft','←','left'],['ArrowDown','↓','down'],['ArrowRight','→','right']].forEach(def=>$('arrow-grid').appendChild(makeKey(def[1],def[0],def[2])));
+[['NumLock','Num'],['NumpadDivide','/'],['NumpadMultiply','*'],['NumpadSubtract','−'],['Numpad7','7'],['Numpad8','8'],['Numpad9','9'],['NumpadAdd','+','tall'],['Numpad4','4'],['Numpad5','5'],['Numpad6','6'],['Numpad1','1'],['Numpad2','2'],['Numpad3','3'],['NumpadEnter','Enter','tall'],['Numpad0','0','double'],['NumpadDecimal','.']].forEach(def=>$('numpad').appendChild(makeKey(def[1],def[0],def[2])));
+document.querySelectorAll('[data-mode]').forEach(button=>button.addEventListener('click',()=>{$('keyboard').dataset.mode=button.dataset.mode;document.querySelectorAll('[data-mode]').forEach(other=>{const active=other===button;other.classList.toggle('active',active);other.setAttribute('aria-selected',String(active))})}));
+$('layout').addEventListener('change',renderKeyboard);
+document.querySelectorAll('[data-chord]').forEach(button=>button.addEventListener('click',()=>chord(button.dataset.chord)));
+$('keys').addEventListener('compositionstart',()=>{composing=true});
+$('keys').addEventListener('compositionend',event=>{composing=false;if(event.data)sendText(event.data);$('keys').value=''});
+$('keys').addEventListener('beforeinput',event=>{
+ if(composing||event.isComposing||event.inputType==='insertCompositionText')return;
+ if(event.inputType==='insertText'&&event.data){sendText(event.data);event.preventDefault()}
+ else if(event.inputType==='insertLineBreak'||event.inputType==='insertParagraph'){tapKey('Enter');event.preventDefault()}
+ else if(event.inputType==='deleteContentBackward'){tapKey('Backspace');event.preventDefault()}
+ else if(event.inputType==='insertFromPaste'){const value=event.data||(event.dataTransfer&&event.dataTransfer.getData('text/plain'));if(value){sendText(value);event.preventDefault()}}
+});
+$('keys').addEventListener('input',event=>{if(composing||event.isComposing)return;if($('keys').value){sendText($('keys').value);$('keys').value=''}});
+$('paste').addEventListener('click',async()=>{try{const value=await navigator.clipboard.readText();if(value)sendText(value);else error('Phone clipboard is empty')}catch(_){error('Clipboard permission denied by browser')}});
+$('clear').addEventListener('click',()=>{$('keys').value='';$('keys').blur()});
+function waitIce(peer){if(peer.iceGatheringState==='complete')return Promise.resolve();return new Promise(resolve=>{const finish=()=>{if(peer.iceGatheringState==='complete'){peer.removeEventListener('icegatheringstatechange',finish);resolve()}};peer.addEventListener('icegatheringstatechange',finish);setTimeout(resolve,9000)})}
+async function connect(isRetry){
+ if(!isRetry){session=$('session').value.trim();token=$('token').value.trim()}
+ if(!session||!token){error('Session ID and phone access token are required');return}
+ $('connect').disabled=true;error('');status('Connecting…');
  try{
-  const ice=await fetch("/api/ice").then(r=>r.json()),id=crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2);
-  const scheme=location.protocol==="https:"?"wss:":"ws:";
-  ws=new WebSocket(scheme+"//"+location.host+"/ws/"+encodeURIComponent(session)+"/phone?peer_id="+id);
-  ws.onclose=e=>{
-   if(e.code===1008&&connected){connected=false;$("login").style.display="block";$("connect").disabled=false;error("Session expired or revoked. Create a new session.");status("Session expired");return}
-   reconnect("Signaling disconnected");
-  };
-  await new Promise((ok,no)=>{ws.onopen=ok;ws.onerror=()=>no(Error("Signaling connection failed"));setTimeout(()=>no(Error("Connection timeout")),12000)});
-  ws.send(JSON.stringify({type:"auth",token}));
-  await new Promise((ok,no)=>{const t=setTimeout(()=>no(Error("Authentication timeout")),8000);const h=e=>{
-   const d=JSON.parse(e.data);if(d.type==="connected"){clearTimeout(t);ws.removeEventListener("message",h);ok()}
-  };ws.addEventListener("message",h);ws.addEventListener("close",()=>{clearTimeout(t);no(Error("Session rejected or expired"))},{once:true})});
-  connected=true;retry=1000;pc=new RTCPeerConnection({iceServers:ice.iceServers||[]});
-  channel=pc.createDataChannel("phone-keyboard",{ordered:true});
-  channel.onopen=()=>{$("keys").disabled=false;$("paste").disabled=false;$("clear").disabled=false;$("login").style.display="none";status("Connected · live typing enabled");$("keys").focus()};
-  channel.onclose=()=>reconnect("Keyboard channel closed");
-  pc.onconnectionstatechange=()=>{
-   if(!pc)return;const s=pc.connectionState;status("Connection: "+s);
-   if(s==="connected"){connected=true;retry=1000}
-   if(s==="failed"||s==="closed")reconnect("Connection lost");
-   if(s==="disconnected")setTimeout(()=>{if(pc&&pc.connectionState==="disconnected")reconnect("Connection interrupted")},4000);
-  };
-  ws.addEventListener("message",async e=>{
-   const d=JSON.parse(e.data);
-   if(d.type==="signal"&&d.message?.type==="answer"&&pc&&!pc.remoteDescription)await pc.setRemoteDescription({type:"answer",sdp:d.message.sdp});
-   if(d.type==="error"&&d.code==="host_offline")error("Linux Cloud PC host is offline. Start it, then reconnect.");
-  });
-  const offer=await pc.createOffer();await pc.setLocalDescription(offer);await waitIce(pc);
-  signal({type:"offer",sdp:pc.localDescription.sdp});status("Negotiating keyboard channel…");
- }catch(e){
-  error(e.message||"Unable to connect");
-  if(connected){cleanup();reconnect("Connection interrupted")}
-  else{status("Not connected");$("connect").disabled=false;cleanup()}
- }
+  const response=await fetch('/api/ice');if(!response.ok)throw Error('ICE configuration unavailable');const ice=await response.json();
+  const id=crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2);
+  const scheme=location.protocol==='https:'?'wss:':'ws:';
+  ws=new WebSocket(scheme+'//'+location.host+'/ws/'+encodeURIComponent(session)+'/phone?peer_id='+id);
+  await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error('Signaling timeout')),12000);ws.onopen=()=>{clearTimeout(timeout);resolve()};ws.onerror=()=>{clearTimeout(timeout);reject(Error('Signaling connection failed'))}});
+  ws.send(JSON.stringify({type:'auth',token}));
+  await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error('Session authentication timeout')),8000);const handler=event=>{const data=JSON.parse(event.data);if(data.type==='connected'){clearTimeout(timeout);ws.removeEventListener('message',handler);resolve()}};ws.addEventListener('message',handler);ws.addEventListener('close',()=>{clearTimeout(timeout);reject(Error('Session rejected or expired'))},{once:true})});
+  setConnected(true);retry=1000;pc=new RTCPeerConnection({iceServers:ice.iceServers||[]});channel=pc.createDataChannel('phone-keyboard',{ordered:true});
+  channel.onopen=()=>{setConnected(true);status('Connected · live typing ready');$('keys').focus()};channel.onclose=()=>reconnect('Keyboard channel closed');
+  pc.onconnectionstatechange=()=>{if(!pc)return;const state=pc.connectionState;if(state==='connected'){setConnected(true);retry=1000}if(state==='failed'||state==='closed')reconnect('Connection lost');if(state==='disconnected')setTimeout(()=>{if(pc&&pc.connectionState==='disconnected')reconnect('Connection interrupted')},3500)};
+  ws.addEventListener('message',async event=>{const data=JSON.parse(event.data);if(data.type==='signal'&&data.message&&data.message.type==='answer'&&pc&&!pc.remoteDescription)await pc.setRemoteDescription({type:'answer',sdp:data.message.sdp});if(data.type==='error'&&data.code==='host_offline')error('Cloud PC host is offline. Start it, then reconnect.')});
+  const offer=await pc.createOffer();await pc.setLocalDescription(offer);await waitIce(pc);signal({type:'offer',sdp:pc.localDescription.sdp});status('Negotiating secure keyboard channel…');
+ }catch(exception){error(exception.message||'Unable to connect');setConnected(false);status('Not connected');$('connect').disabled=false;cleanup()}
 }
-const codes={Tab:"Tab",Enter:"Enter",Backspace:"Backspace",Escape:"Escape",ArrowUp:"ArrowUp",ArrowDown:"ArrowDown",ArrowLeft:"ArrowLeft",ArrowRight:"ArrowRight",Home:"Home",End:"End",Delete:"Delete",F5:"F5",Control:"ControlLeft",Alt:"AltLeft",Shift:"ShiftLeft",Meta:"MetaLeft",CapsLock:"CapsLock"};
-$("keys").addEventListener("beforeinput",e=>{
- if(e.inputType==="insertText"&&e.data){send({type:"text",text:e.data});e.preventDefault()}
- else if(e.inputType==="insertLineBreak"){send({type:"key",action:"down",code:"Enter"});send({type:"key",action:"up",code:"Enter"});e.preventDefault()}
- else if(e.inputType==="deleteContentBackward"){send({type:"key",action:"down",code:"Backspace"});send({type:"key",action:"up",code:"Backspace"});e.preventDefault()}
-});
-$("keys").addEventListener("keydown",e=>{
- if(e.ctrlKey||e.altKey||e.metaKey){send({type:"key",action:"down",code:e.code});e.preventDefault();return}
- if(e.key.length!==1&&codes[e.key]){send({type:"key",action:"down",code:codes[e.key]});e.preventDefault()}
-});
-$("keys").addEventListener("keyup",e=>{
- if(codes[e.key])send({type:"key",action:"up",code:codes[e.key]});
- else if(e.ctrlKey||e.altKey||e.metaKey)send({type:"key",action:"up",code:e.code});
-});
-document.querySelectorAll("[data-key]").forEach(b=>b.addEventListener("pointerdown",e=>{
- e.preventDefault();const code=b.dataset.key;send({type:"key",action:"down",code});send({type:"key",action:"up",code});
-}));
-function shortcut(value){
- const sequence=value==="Alt+Tab"?["AltLeft","Tab"]:value==="Ctrl+Alt+Del"?["ControlLeft","AltLeft","Delete"]:["MetaLeft"];
- sequence.forEach(code=>send({type:"key",action:"down",code}));
- [...sequence].reverse().forEach(code=>send({type:"key",action:"up",code}));
-}
-document.querySelectorAll("[data-shortcut]").forEach(b=>b.addEventListener("click",()=>shortcut(b.dataset.shortcut)));
-$("paste").addEventListener("click",async()=>{
- try{const text=await navigator.clipboard.readText();if(text)send({type:"text",text:text.slice(0,4096)});else error("Clipboard is empty")}
- catch(_){error("Clipboard permission blocked by browser")}
-});
-$("clear").addEventListener("click",()=>$("keys").value="");
-$("connect").addEventListener("click",()=>connect());
-window.addEventListener("beforeunload",()=>{closing=true;clearTimeout(timer);cleanup()});
+$('connect').addEventListener('click',()=>connect(false));
+window.addEventListener('beforeunload',()=>{closing=true;clearTimeout(timer);for(const code of activeMods)sendKey(code,'up');activeMods.clear();cleanup()});
+renderKeyboard();setConnected(false)
 })();
 </script></body></html>
