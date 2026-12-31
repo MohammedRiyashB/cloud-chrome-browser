@@ -600,7 +600,7 @@ async def controller_socket(ws: WebSocket):
 async def gamepad_test_page():
     return FileResponse("/app/gamepad-test.html", headers={"Cache-Control": "no-store"})
 
-\n
+
 # The virtual gamepad lab sends bounded, non-sensitive diagnostic batches here.
 # These entries appear in Render runtime logs only; no database or PINs are stored.
 gamepad_lab_ip_windows = {}
@@ -614,6 +614,18 @@ def gamepad_lab_ip_allowed(ip):
     entries.append(now)
     gamepad_lab_ip_windows[ip] = entries
     return True
+
+
+def gamepad_lab_bounded_int(value, low, high, default=-1):
+    try:
+        return max(low, min(high, int(value)))
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
+def gamepad_lab_bounded_text(value, limit=28):
+    text = str(value or "")[:limit]
+    return "".join(c for c in text if c.isalnum() or c in "_- .:/")
 
 
 @app.websocket("/gamepad-test/ws")
@@ -653,21 +665,13 @@ async def gamepad_test_telemetry(ws: WebSocket):
             for item in events[:24]:
                 if not isinstance(item, dict):
                     continue
-                def bounded_int(value, low, high, default=-1):
-                    try:
-                        return max(low, min(high, int(value)))
-                    except (TypeError, ValueError, OverflowError):
-                        return default
-                def bounded_text(value, limit=28):
-                    text = str(value or "")[:limit]
-                    return "".join(c for c in text if c.isalnum() or c in "_- .:/")
                 record = {
-                    "event": bounded_text(item.get("event"), 24),
-                    "control": bounded_text(item.get("control"), 20),
-                    "action": bounded_text(item.get("action"), 12),
-                    "nativeCode": bounded_int(item.get("nativeCode"), -1, 1023),
-                    "buttonIndex": bounded_int(item.get("buttonIndex"), -1, 16),
-                    "durationMs": bounded_int(item.get("durationMs"), 0, 60000, 0),
+                    "event": gamepad_lab_bounded_text(item.get("event"), 24),
+                    "control": gamepad_lab_bounded_text(item.get("control"), 20),
+                    "action": gamepad_lab_bounded_text(item.get("action"), 12),
+                    "nativeCode": gamepad_lab_bounded_int(item.get("nativeCode"), -1, 1023),
+                    "buttonIndex": gamepad_lab_bounded_int(item.get("buttonIndex"), -1, 16),
+                    "durationMs": gamepad_lab_bounded_int(item.get("durationMs"), 0, 60000, 0),
                 }
                 if "value" in item:
                     record["value"] = clean_gamepad_number(item.get("value"), 0.0, 1.0)
@@ -685,7 +689,7 @@ async def gamepad_test_telemetry(ws: WebSocket):
             if not isinstance(snapshot, dict):
                 snapshot = {}
             safe_snapshot = {
-                "activeButtons": bounded_int(snapshot.get("activeButtons"), 0, 17, 0),
+                "activeButtons": gamepad_lab_bounded_int(snapshot.get("activeButtons"), 0, 17, 0),
                 "buttons": clean_button_values(snapshot.get("buttons")),
                 "axes": clean_axis_values(snapshot.get("axes")),
             }
