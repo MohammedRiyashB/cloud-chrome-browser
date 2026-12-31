@@ -131,7 +131,7 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn("function monitorNetworkQuality()", login)
         self.assertIn("syncMseToLiveEdge()", login)
         self.assertIn("event.code === 1013", login)
-        self.assertIn('$("profile").value = "720p30";', login)
+        self.assertIn('requestAutoProfile("720p30")', login)
         self.assertIn('message.get("type") == "stream-mode"', relay)
         self.assertIn('elif kind == "stream-mode" and started:', agent)
         self.assertIn("H.264-only mode enforced", agent)
