@@ -153,11 +153,11 @@ class ConnectionContractTests(unittest.TestCase):
             'window.addEventListener("keydown"',
             'window.addEventListener("keyup"',
             'window.addEventListener("beforeunload"',
-            'videoMode:canMse && !forceJpeg ? "mse" : "jpeg"',
+            'videoMode:"mse"',
         ):
             self.assertIn(marker, source)
 
-    def test_jpeg_frames_do_not_steal_focus_from_controls(self):
+    def test_first_h264_frame_does_not_steal_focus_from_controls(self):
         source = (ROOT / "login.html").read_text(encoding="utf-8")
         self.assertIn("const wasReady = ready;", source)
         self.assertIn("if (!wasReady) activeScreen().focus({preventScroll:true});", source)
@@ -207,22 +207,22 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn("Array.from({length:17},makeButton)", script)
         self.assertNotIn("state.gamepad={", script)
 
-    def test_gfn_runs_in_a_chromeless_app_window_and_streams_page_only(self):
+
+    def test_gfn_uses_direct_x11_h264_capture_only(self):
         server = (ROOT / "server.py").read_text(encoding="utf-8")
         encoder = (ROOT / "nvenc_stream.py").read_text(encoding="utf-8")
-
-        # A persistent context owns the --app window. A separate incognito
-        # browser.new_context() would open the normal Chrome tab/address UI.
+        agent = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
         self.assertIn("launch_persistent_context", server)
         self.assertIn('"--app=data:text/html,"', server)
         self.assertIn("existing_pages = self.context.pages", server)
         self.assertIn("refusing to open a normal Chrome window", server)
         self.assertNotIn("self.browser.new_context(", server)
-
-        # The video stream must capture the web page, not the complete X11
-        # desktop where Chromium's tab and address bars would be visible.
-        self.assertIn('os.getenv("CAPTURE_MODE", "page")', encoder)
-        self.assertIn('capture_preference in ("display", "x11", "x11grab")', encoder)
+        self.assertIn('os.getenv("CAPTURE_MODE", "x11grab")', encoder)
+        self.assertIn('capture_preference not in ("display", "x11", "x11grab")', encoder)
+        self.assertIn('"-f","x11grab"', encoder)
+        self.assertNotIn("Page.startScreencast", server)
+        self.assertNotIn("write_jpeg", encoder)
+        self.assertNotIn("jpeg_stream", agent)
 
     def test_gamepad_packets_are_queued_during_startup_and_replayed(self):
         source = (ROOT / "server.py").read_text(encoding="utf-8")
