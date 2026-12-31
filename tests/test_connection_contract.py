@@ -81,6 +81,24 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn('env["PULSE_SERVER"] = "unix:/tmp/cloud-chrome-pulse.sock"', encoder)
         self.assertNotIn('unix:/run/pulse/native', server + encoder)
 
+    def test_full_hd_audio_upgrade_keeps_gamepad_sources_untouched(self):
+        server = (ROOT / "server.py").read_text(encoding="utf-8")
+        encoder = (ROOT / "nvenc_stream.py").read_text(encoding="utf-8")
+        viewer = (ROOT / "login.html").read_text(encoding="utf-8")
+        controller = (ROOT / "controller.html").read_text(encoding="utf-8")
+        padshim = (ROOT / "third_party/padshim/cloud-chrome-shim.js").read_text(encoding="utf-8")
+        self.assertIn('"--daemonize=no"', server)
+        self.assertIn('"module-null-sink sink_name=cloudsink', server)
+        self.assertIn('"cloudsink.monitor" in sources_result.stdout', server)
+        self.assertIn('bitrate = 12_000_000 if fps >= 50 else 7_000_000', encoder)
+        self.assertIn('"-preset","p4","-tune","ull"', encoder)
+        self.assertIn('"-b:a","192k","-ar","48000","-ac","2"', encoder)
+        self.assertIn('activeProfile = autoQuality ? "1080p60"', viewer)
+        self.assertIn('Auto HD · 1080p60 → 720p60 fallback', viewer)
+        # The working phone controller and PadShim implementation must remain unchanged.
+        self.assertIn('ordered:false,maxRetransmits:0', controller)
+        self.assertIn('navigator.getGamepads', padshim)
+
     def test_relay_processes_control_messages_without_a_viewer(self):
         source = (ROOT / "relay_server.py").read_text(encoding="utf-8")
         marker = "# Control/status messages must be processed even before a TV viewer connects."
