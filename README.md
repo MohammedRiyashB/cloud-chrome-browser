@@ -42,7 +42,7 @@ source .venv/bin/activate
 python -m cloudpc.vm_host.cli doctor
 ```
 
-If `doctor` reports blockers, stop and use a host that actually exposes KVM and the required firmware. An NVIDIA T4 is optional for video encoding; it is not required for software H.264 fallback.
+If `doctor` reports blockers, stop and use a host that actually exposes KVM and the required firmware. An NVIDIA GPU may be detected, but the current aiortc H.264 sender uses its software encoder. The FFmpeg NVENC probe reports hardware capability only; NVENC is not yet wired into the live WebRTC sender.
 
 ## Create and start a session
 
@@ -56,8 +56,8 @@ It prints a session ID and distinct host, TV and phone tokens. Keep these privat
 
 ```bash
 export CLOUDPC_HOST_TOKEN='HOST_TOKEN_FROM_SESSION'
-export CLOUDPC_DATA_DIR=/content/cloudpc-work
-export CLOUDPC_PERSIST_DIR=/content/drive/MyDrive/cloudpc-checkpoints
+export CLOUDPC_DATA_DIR=/var/lib/cloudpc-work
+export CLOUDPC_PERSIST_DIR=/mnt/persistent/cloudpc
 export CLOUDPC_MEMORY_MB=8192
 export CLOUDPC_CPUS=4
 export CLOUDPC_WIDTH=1920
@@ -80,11 +80,11 @@ Open `/tv` on the television and `/phone` on the phone. Enter the session ID and
 
 Live qcow2 writes stay on fast local storage. After the guest confirms a clean Windows shutdown, disk, UEFI NVRAM and TPM state are copied into an immutable snapshot generation. A `CURRENT` pointer selects the completed generation. The host waits up to `CLOUDPC_CHECKPOINT_TIMEOUT` seconds (default 3600) for the copy. If Windows shutdown is not confirmed or QEMU has to be force-killed, the checkpoint is skipped. Sudden host/runtime deletion can lose changes since the last successful checkpoint.
 
-## Performance and GPU boundary
+## Performance, audio and GPU boundary
 
 Default target is 1920×1080 at 60 FPS and 16 Mbps. The host probes an actual PyAV/NVENC encode and selects H.264 NVENC only if it works; otherwise it falls back to software H.264. CPU, RAM, GPU utilization, host capture FPS, client-decoded FPS, bitrate and WebRTC RTT are shown where available.
 
-**T4 NVENC is video encoding, not Windows GPU passthrough.** The guest uses generic VGA; this repository does not configure PCI/vGPU passthrough, so Windows 3D/game rendering is not guaranteed accelerated. Stable 60 FPS is a benchmark target, not a promise. Audio forwarding is not included.
+**T4 NVENC capability is separate from Windows GPU passthrough.** The guest uses generic VGA; this repository does not configure PCI/vGPU passthrough, so Windows 3D/game rendering is not guaranteed accelerated. Stable 60 FPS is a benchmark target, not a promise. Audio forwarding is not included.
 
 ## Hosted notebook restrictions
 
