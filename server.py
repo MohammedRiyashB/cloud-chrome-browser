@@ -220,11 +220,12 @@ class BrowserSession:
             "buttons": [0] * 17,
         }
 
-    def _schedule_gamepad_sync(self, frame):
-        try:
-            asyncio.get_running_loop().create_task(self._apply_gamepad_frame(frame))
-        except RuntimeError:
-            pass
+    def _schedule_gamepad_sync(self, frame=None):
+        # GeForce NOW can navigate several nested frames in a short burst.
+        # Reuse the latest-state worker instead of starting one CDP evaluation
+        # task per frame event.
+        if self.started and self.native_gamepad is None:
+            self._schedule_latest_gamepad_sync()
 
     async def _apply_gamepad_frame(self, frame):
         packet = {

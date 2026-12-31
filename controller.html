@@ -107,16 +107,17 @@ button{font:inherit;cursor:pointer}
     if(raf){ cancelAnimationFrame(raf); raf = 0; }
   }
   const send = data => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); };
-  const RTC_BUFFER_LIMIT = 16384;
+  const RTC_BUFFER_LIMIT = 8192;
   const sendInput = data => {
-    if (rtcConnected && rtcChannel && rtcChannel.readyState === "open"
-        && rtcChannel.bufferedAmount <= RTC_BUFFER_LIMIT) {
+    if (rtcConnected && rtcChannel && rtcChannel.readyState === "open") {
+      // Do not enqueue stale stick positions. Keep the newest state dirty and
+      // send it as soon as the DataChannel drops below its low-water mark.
+      if (rtcChannel.bufferedAmount > RTC_BUFFER_LIMIT) return "deferred";
       try { rtcChannel.send(JSON.stringify(data)); return "webrtc"; } catch (_) {
         rtcConnected = false;
       }
     }
-    // Latest-state WebSocket backup avoids leaving a button/stick stuck when
-    // an ICE path fails or a mobile network temporarily blocks UDP.
+    // WebSocket remains the recovery path when ICE/DataChannel is unavailable.
     send(data);
     return "websocket";
   };
@@ -159,7 +160,7 @@ button{font:inherit;cursor:pointer}
       // Controller state is replaceable: unordered, zero-retransmit packets
       // discard stale stick positions instead of building a latency backlog.
       const channel = peer.createDataChannel("gamepad",{ordered:false,maxRetransmits:0});
-      channel.bufferedAmountLowThreshold = 4096;
+      channel.bufferedAmountLowThreshold = 2048;
       rtc = peer; rtcChannel = channel;
       channel.onopen = () => {
         if(ws !== socket || rtc !== peer) return;
@@ -224,12 +225,13 @@ button{font:inherit;cursor:pointer}
   }
   function markChanged(){ dirty = true; if(!raf) raf = requestAnimationFrame(flush); }
   function flush(){
-    raf = 0;
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
     if(!linked || !dirty) return;
     dirty = false;
     const now = performance.now();
     const seq = ++sequence;
-    sendInput({type:"gamepad",axes:axes,buttons:buttons,seq,client_ts:now,ack:seq%12===0});
+    const result = sendInput({type:"gamepad",axes:axes,buttons:buttons,seq,client_ts:now,ack:seq%12===0});
+    if (result === "deferred") dirty = true;
   }
   function setButtonValue(index,value){
     const next = Math.max(0,Math.min(1,Number(value)||0));
@@ -432,8 +434,10 @@ button{font:inherit;cursor:pointer}
   $("disconnect").addEventListener("click",()=>{manualDisconnect=true;if(retryTimer){clearTimeout(retryTimer);retryTimer=0;}send({type:"disconnect"});if(ws)ws.close();});
   // Periodic full-state snapshots recover cleanly after a lost touch event or late browser startup.
   setInterval(()=>{
-    if(linked && !dirty){
-      dirty = true;
+    if(!linked) return;
+    if(!dirty) dirty = true;
+    const channelReady = rtcConnected && rtcChannel && rtcChannel.readyState === "open";
+    if(!channelReady || rtcChannel.bufferedAmount <= RTC_BUFFER_LIMIT){
       if(!raf) raf = requestAnimationFrame(flush);
     }
   },250);
