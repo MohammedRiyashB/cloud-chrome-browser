@@ -95,6 +95,7 @@ async def authenticate_phone(session_id:str,request:Request):
         failures.append(now)
         raise HTTPException(401,"Incorrect six-digit phone PIN")
     failures.clear()
+    await disconnect_phone_clients(state,"A different phone paired with this PIN")
     return {"phone_token":registry.issue_phone_token(state)}
 
 

@@ -109,7 +109,13 @@ class SessionRegistry:
 
     def rotate_phone_pin(self, state: SessionState) -> str:
         """Replace the current pairing PIN and return the new value once."""
-        pin = self._new_phone_pin(excluding_session_id=state.session_id)
+        old_hash = state.phone_pin_hash
+        for _ in range(256):
+            pin = self._new_phone_pin(excluding_session_id=state.session_id)
+            if token_hash(pin) != old_hash:
+                break
+        else:
+            raise RuntimeError("could not rotate phone pairing PIN")
         state.phone_pin_hash = token_hash(pin)
         # A newly displayed PIN invalidates the previously paired phone token.
         state.token_hashes.pop("phone", None)
