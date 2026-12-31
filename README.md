@@ -478,3 +478,16 @@ gh attestation verify cloud-chrome-browser-vX.Y.Z-source.tar.gz --repo MohammedR
 ```
 
 Replace `vX.Y.Z` with the release tag. Checksums detect accidental or malicious file changes only when the checksum file itself is trusted; artifact attestations provide separate build-origin evidence.
+
+
+## Adaptive HD streaming and low-latency phone input
+
+- Chromium and Xvfb render on a fixed 1920×1080 surface. The NVENC output can switch between 720p30, 720p60, 1080p30 and 1080p60 without restarting the browser.
+- Auto mode starts at 720p60, steps down to 720p30 when TV playback is struggling, and promotes to 1080p60 after sustained healthy playback.
+- FFmpeg captures the Full HD X11 surface and scales the encoded output to the selected profile. NVENC remains mandatory; there is no software encoder or image/JPEG fallback.
+- The phone Gamepad DataChannel is unordered with zero retransmits because controller state is replaceable. A 50 ms full-state snapshot and WebSocket backup recover lost updates without building a queue of stale stick positions.
+- Relay signaling supports optional TURN servers as well as STUN. To enable TURN, set these variables on the Render web service:
+  - `TURN_URLS`: comma-separated `turn:` or `turns:` URLs (or use `TURN_URL` for one/multiple URLs).
+  - `TURN_USERNAME`: provider username.
+  - `TURN_CREDENTIAL`: provider credential.
+- Without those TURN values the phone still attempts direct STUN connectivity and retains the WebSocket input fallback. For restrictive mobile/carrier NATs, configure provider-issued short-lived/ephemeral TURN credentials; the relay passes the authenticated controller's ICE configuration to both WebRTC peers.
