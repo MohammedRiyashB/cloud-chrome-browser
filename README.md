@@ -232,49 +232,56 @@ The existing project endpoint is:
 
 Render references: [Docker on Render](https://render.com/docs/docker) · [Deploy a prebuilt image](https://render.com/docs/deploying-an-image).
 
-### 2. Prepare the notebook agent
+### 2. Prepare and auto-start the notebook agent
 
-Use a fresh Google Colab or Kaggle notebook. Select a GPU accelerator when one is available. A T4 is a useful target for the NVENC path, but GPU assignment and session availability depend on the notebook platform.
-
-Clone the release source:
-
-```bash
-git clone --branch main --depth 1 https://github.com/MohammedRiyashB/cloud-chrome-browser.git
-cd cloud-chrome-browser
-```
-
-Install the notebook-side system packages and Python requirements:
-
-```bash
-apt-get update -qq
-apt-get install -y build-essential ffmpeg xvfb pulseaudio pulseaudio-utils xdotool
-python -m pip install --no-cache-dir -r requirements.txt
-python -m playwright install chromium --with-deps
-```
-
-Start the agent with the Render URL and the exact same `RELAY_SECRET` configured in Render. This notebook cell prompts for the secret without putting it directly in the source:
+Use a fresh Google Colab or Kaggle notebook and select a GPU runtime (NVIDIA T4 when available). Run this **single cell**. It pulls the latest `main` branch, installs the notebook dependencies (including PulseAudio and the optional aiortc WebRTC input transport), installs Chromium, and starts the agent:
 
 ```python
+from pathlib import Path
+from getpass import getpass
 import os
 import subprocess
 import sys
-from getpass import getpass
+
+repo = Path("/content/cloud-chrome-browser")
+repo_url = "https://github.com/MohammedRiyashB/cloud-chrome-browser.git"
+
+if (repo / ".git").is_dir():
+    subprocess.run(
+        ["git", "-C", str(repo), "pull", "--ff-only", "origin", "main"],
+        check=True,
+    )
+else:
+    subprocess.run(
+        ["git", "clone", "--branch", "main", "--depth", "1", repo_url, str(repo)],
+        check=True,
+    )
 
 os.environ["RENDER_URL"] = "https://cloud-chrome-browser.onrender.com"
 os.environ["RELAY_SECRET"] = getpass("Render RELAY_SECRET: ")
-subprocess.run(
-    [sys.executable, "-u", "kaggle_agent.py"],
-    check=True,
-)
+os.environ["ENABLE_AUDIO"] = "1"
+os.environ["CAPTURE_MODE"] = "x11grab"
+
+os.chdir(repo)
+subprocess.run([sys.executable, "-u", "colab_bootstrap.py"], check=True)
 ```
 
-Keep the notebook session running. The agent should report:
+The bootstrap installs `ffmpeg`, `Xvfb`, `pulseaudio`, `pulseaudio-utils`, `xdotool`, the Python requirements, `aiortc`, and Playwright Chromium. It then launches `kaggle_agent.py`.
 
-```text
-Authenticated to Render relay; control channel ready
-```
+**Automatic startup sequence:** after authenticating to Render, the agent verifies NVIDIA NVENC, starts PulseAudio and its capture monitor, launches the Chromium/Xvfb browser, selects the available gamepad backend, and only then reports `agent-ready`. The browser is prepared before the TV viewer starts streaming, so the first TV connection no longer has to wait for Colab to initialize Chromium/audio. The agent continues retrying transient Render/WebSocket disconnects.
 
-The agent probes FFmpeg's H.264 NVENC capability with a short real encode. It also verifies Xvfb and direct `x11grab` capture. If these or TV MSE support are unavailable, the stream reports a clear error; no alternate video transport is used. At startup, the log reports whether the native uinput gamepad or browser Gamepad API compatibility backend was selected.
+Check the live Render relay status at [Health](https://cloud-chrome-browser.onrender.com/healthz). Wait for:
+
+- `agent_connected: true`
+- `agent_ready: true`
+- `browser_started: true`
+- `nvenc_ready: true`
+- `audio_ready: true` (audio capture is ready)
+- `gamepad_backend: "browser-gamepad"` or `"native-uinput"`
+
+If `audio_ready` is false, inspect the Colab output for the `[audio]` error; the viewer will correctly show Audio unavailable until PulseAudio capture is ready. The TV browser may still require one tap on **Tap for sound** to permit audio playback.
+
+Keep the Colab cell running. Colab does not keep a GPU runtime alive after its session is stopped or disconnected; the cell must be run again when Colab recycles the runtime.
 
 ### 3. Connect the TV
 
