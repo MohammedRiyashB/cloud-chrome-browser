@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 import os
 import shutil
+import stat
 import subprocess
 
 
@@ -84,26 +85,64 @@ class NativeVirtualGamepad:
             self.device.close()
 
 
+def _uinput_kernel_registered():
+    """Check the kernel's uinput misc device without assuming a module file exists."""
+    try:
+        with open("/proc/misc", "r", encoding="utf-8") as source:
+            if any(line.split()[-1:] == ["uinput"] for line in source if line.split()):
+                return True
+    except OSError:
+        pass
+    return os.path.exists("/sys/module/uinput")
+
+
+def _try_create_uinput_node(path):
+    """Create the conventional char node only after the kernel registered uinput."""
+    if path != "/dev/uinput" or os.path.exists(path):
+        return None
+    if getattr(os, "geteuid", lambda: 1)() != 0:
+        return "not running as root; cannot create /dev/uinput"
+    if not _uinput_kernel_registered():
+        return "the running kernel does not register the uinput device"
+    try:
+        os.mknod(path, stat.S_IFCHR | 0o600, os.makedev(10, 223))
+        os.chmod(path, 0o600)
+        return None
+    except OSError as exc:
+        return f"kernel uinput is registered but its device node could not be created: {exc}"
+
+
 def create_virtual_gamepad():
-    """Return (device, reason). The device is None when native uinput is unavailable."""
+    """Return (device, reason), attempting kernel activation only when permitted."""
     path = os.getenv("UINPUT_DEVICE", "/dev/uinput")
+    modprobe_detail = ""
     if not os.path.exists(path) and path == "/dev/uinput" and getattr(os, "geteuid", lambda: 1)() == 0:
         modprobe = shutil.which("modprobe")
         if modprobe:
             try:
-                subprocess.run(
+                result = subprocess.run(
                     [modprobe, "uinput"],
                     capture_output=True,
                     text=True,
                     timeout=5,
                     check=False,
                 )
-            except Exception:
-                pass
+                if result.returncode != 0:
+                    modprobe_detail = (result.stderr or result.stdout or "").strip()
+            except (OSError, subprocess.SubprocessError) as exc:
+                modprobe_detail = str(exc)
+        else:
+            modprobe_detail = "modprobe executable is not installed"
+        node_error = _try_create_uinput_node(path)
+        if node_error:
+            modprobe_detail = (modprobe_detail + "; " + node_error).strip("; ")
     if not os.path.exists(path):
-        return None, f"{path} is not present (the uinput kernel module may be unavailable)"
+        reason = f"{path} is missing; the notebook kernel must expose the uinput module/device"
+        if modprobe_detail:
+            reason += "; " + modprobe_detail[:220]
+        return None, reason
     if not os.access(path, os.W_OK):
-        return None, f"{path} is not writable by the notebook process"
+        return None, f"{path} exists but is not writable by the notebook process"
 
     try:
         from evdev import AbsInfo, UInput, ecodes

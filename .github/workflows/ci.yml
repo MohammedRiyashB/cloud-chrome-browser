@@ -30,7 +30,7 @@ jobs:
         with:
           node-version: "24"
       - name: Compile Python modules
-        run: python -m compileall -q server.py relay_server.py kaggle_agent.py nvenc_stream.py virtual_gamepad.py
+        run: python -m compileall -q server.py relay_server.py kaggle_agent.py nvenc_stream.py virtual_gamepad.py gpu_runtime.py
       - name: Parse embedded browser JavaScript
         run: |
           python - <<'PY'
