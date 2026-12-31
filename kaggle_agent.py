@@ -18,15 +18,13 @@ import server
 from server import session
 from nvenc_stream import NvencEncoder, nvenc_available
 
-RENDER_URL = os.getenv("RENDER_URL", "").strip().rstrip("/")
+RELAY_URL = os.getenv("RELAY_URL", "ws://127.0.0.1:8765").strip().rstrip("/")
 RELAY_SECRET = os.getenv("RELAY_SECRET", "").strip()
 
-if not RENDER_URL:
-    raise RuntimeError("Missing RENDER_URL. Set it to https://cloud-chrome-browser.onrender.com.")
-if not RENDER_URL.startswith(("https://", "http://")):
-    raise RuntimeError("RENDER_URL must start with https:// or http://.")
+if not RELAY_URL.startswith(("ws://", "wss://")):
+    raise RuntimeError("RELAY_URL must start with ws:// or wss://.")
 if not RELAY_SECRET:
-    raise RuntimeError("Missing RELAY_SECRET. Set the shared secret from Render; do not print it.")
+    raise RuntimeError("Missing RELAY_SECRET. Set the shared local Colab relay secret; do not print it.")
 
 
 SEND_LOCK = asyncio.Lock()
@@ -437,7 +435,7 @@ async def run_session(ws):
 
 
 async def main():
-    uri = RENDER_URL.replace("https://", "wss://").replace("http://", "ws://") + "/agent"
+    uri = RELAY_URL + "/agent"
     delay = 2
     while True:
         connection_started = time.monotonic()
@@ -457,20 +455,20 @@ async def main():
                 try:
                     raw_ack = await asyncio.wait_for(ws.recv(), timeout=12)
                 except asyncio.TimeoutError as exc:
-                    raise RuntimeError("Render relay did not confirm the agent handshake within 12 seconds") from exc
+                    raise RuntimeError("Local Colab relay did not confirm the agent handshake within 12 seconds") from exc
                 if isinstance(raw_ack, bytes):
-                    raise RuntimeError("Render relay returned an invalid binary authentication response")
+                    raise RuntimeError("Local Colab relay returned an invalid binary authentication response")
                 try:
                     ack = json.loads(raw_ack)
                 except Exception as exc:
-                    raise RuntimeError("Render relay returned an invalid authentication response") from exc
+                    raise RuntimeError("Local Colab relay returned an invalid authentication response") from exc
                 if ack.get("type") != "agent-authenticated":
-                    rejection = ack.get("message") or "Render relay rejected the Cloud Chrome agent"
+                    rejection = ack.get("message") or "Local Colab relay rejected the Cloud Chrome agent"
                     if ack.get("type") == "agent-error":
                         print("Relay rejected this agent; stopping retries:", str(rejection)[:240], flush=True)
                         return
                     raise RuntimeError(rejection)
-                print("Authenticated to Render relay; control channel ready", flush=True)
+                print("Authenticated to local Colab relay; control channel ready", flush=True)
                 await run_session(ws)
                 lived = time.monotonic() - connection_started
                 if lived >= 60:
