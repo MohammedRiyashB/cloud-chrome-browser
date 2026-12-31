@@ -1,1 +1,1 @@
-"""Desktop capture, encoding and telemetry."""
+"""Desktop capture, audio and encoding capability probes."""
