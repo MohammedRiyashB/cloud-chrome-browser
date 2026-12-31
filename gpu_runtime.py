@@ -24,6 +24,8 @@ _VENDOR_CANDIDATES = (
 )
 _LIBRARY_DIRS = (
     "/usr/lib/x86_64-linux-gnu",
+    "/usr/lib/x86_64-linux-gnu/nvidia",
+    "/usr/lib/x86_64-linux-gnu/nvidia/current",
     "/lib/x86_64-linux-gnu",
     "/usr/local/nvidia/lib64",
     "/usr/local/nvidia/lib",
@@ -69,6 +71,11 @@ def find_nvidia_egl_library(environ: dict | None = None) -> str | None:
     for directory in _LIBRARY_DIRS:
         for name in (_NVIDIA_EGL_LIBRARY, "libEGL_nvidia.so"):
             candidates.extend(glob.glob(os.path.join(directory, name)))
+    for pattern in (
+        "/usr/lib/nvidia-*/libEGL_nvidia.so*",
+        "/usr/local/nvidia/lib*/libEGL_nvidia.so*",
+    ):
+        candidates.extend(glob.glob(pattern))
     for candidate in candidates:
         if os.path.isabs(candidate):
             if os.path.isfile(candidate):
@@ -88,7 +95,7 @@ def _vendor_manifest_library(path: str) -> str | None:
         if isinstance(library, str) and "nvidia" in library.lower():
             if os.path.isabs(library):
                 return library if os.path.isfile(library) else None
-            if library == _NVIDIA_EGL_LIBRARY:
+            if library == _NVIDIA_EGL_LIBRARY and find_nvidia_egl_library():
                 return library
     except (OSError, ValueError, TypeError):
         return None
@@ -156,6 +163,11 @@ def probe_nvidia_egl(environ: dict | None = None) -> dict:
         reasons.append("/dev/nvidia0 is missing")
     if not control_device:
         reasons.append("/dev/nvidiactl is missing")
+    for path, details in device_nodes.items():
+        if details["present"] and not details["readable"]:
+            reasons.append(path + " is not readable by the notebook process")
+        if details["present"] and not details["writable"]:
+            reasons.append(path + " is not writable by the notebook process")
     if not library:
         reasons.append("libEGL_nvidia.so.0 was not found by the dynamic linker or in standard NVIDIA library paths")
     if not vendor_file:
