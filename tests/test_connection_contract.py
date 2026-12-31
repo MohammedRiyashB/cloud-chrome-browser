@@ -224,31 +224,41 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertNotIn("write_jpeg", encoder)
         self.assertNotIn("jpeg_stream", agent)
 
-    def test_gamepad_packets_are_queued_during_startup_and_replayed(self):
+
+    def test_gamepad_packets_route_to_native_device_or_browser_fallback(self):
         source = (ROOT / "server.py").read_text(encoding="utf-8")
         command = source.split("    async def command(self,message):", 1)[1].split(
             "\n    async def close", 1
         )[0]
-        gamepad_handler = command.split(
-            "        if not self.started or not self.page:", 1
+        handler = command.split('        if kind == "gamepad":', 1)[1].split(
+            "\n\n        if not self.started or not self.page:", 1
         )[0]
-        self.assertIn('if kind == "gamepad":', gamepad_handler)
-        self.assertLess(
-            gamepad_handler.index("self.gamepad_packet = packet"),
-            gamepad_handler.index("if not self.started or not page:"),
-        )
-        self.assertIn(
-            'return {"ok":True,"pending":True,"input":"gamepad"}',
-            gamepad_handler,
-        )
-
+        self.assertIn("self.gamepad_packet = packet", handler)
+        self.assertIn("self.native_gamepad.update(packet)", handler)
+        self.assertIn('"input": "native-uinput"', handler)
+        self.assertIn('"input": "browser-gamepad"', handler)
+        self.assertIn("asyncio.gather(", source)
         startup = source.split("    async def start(self):", 1)[1].split(
             "\n    def _attach_page_diagnostics", 1
         )[0]
+        self.assertLess(startup.index("create_virtual_gamepad()"), startup.index("launch_persistent_context("))
         self.assertLess(
             startup.index("self.started = True"),
             startup.index("await self._apply_gamepad_page(self.current)"),
         )
+
+    def test_uinput_gamepad_exposes_standard_xbox_axes_buttons_and_triggers(self):
+        device = (ROOT / "virtual_gamepad.py").read_text(encoding="utf-8")
+        controller = (ROOT / "controller.html").read_text(encoding="utf-8")
+        self.assertIn('name="Microsoft X-Box 360 pad"', device)
+        self.assertIn("ecodes.ABS_HAT0X", device)
+        self.assertIn("ecodes.ABS_HAT0Y", device)
+        self.assertIn("ecodes.ABS_Z", device)
+        self.assertIn("ecodes.ABS_RZ", device)
+        self.assertIn("UInput(", device)
+        self.assertIn("function triggerPressure(event)", controller)
+        self.assertIn("length <= 0.035", controller)
+        self.assertIn("const scaled =", controller)
 
     def test_chromium_sandbox_is_disabled_only_for_root(self):
         source = (ROOT / "server.py").read_text(encoding="utf-8")
