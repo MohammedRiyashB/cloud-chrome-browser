@@ -1,0 +1,959 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080a08">
+<title>Cloud Chrome</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;background:#080a08;color:#f4f6f2;font-family:Arial,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0;display:grid;place-items:center;background:#050608}
+#video-screen{width:100%;height:100%;object-fit:contain;touch-action:none;user-select:none;outline:none} .inactive{display:none!important} #video-screen{background:#000}
+#login{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:18px;background:radial-gradient(ellipse at 50% 15%,#1c2b14,#080a08 75%)}
+#panel{width:min(440px,100%);max-height:96dvh;overflow:auto;padding:26px;border:1px solid #35432b;border-radius:20px;background:#121811;box-shadow:0 22px 70px #0009}
+#logo{font-size:25px;font-weight:900;letter-spacing:.02em}
+#logo span{color:#76b900}
+p{color:#aeb8a8;font-size:13px;line-height:1.5}
+label{display:block;margin:16px 0 7px;color:#b9c2b2;font-size:11px;font-weight:800;letter-spacing:.12em}
+input,select{width:100%;height:47px;padding:0 13px;border:1px solid #3c4937;border-radius:9px;background:#090d08;color:white;font-size:16px}
+button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#10150a;font-weight:800;padding:0 16px;cursor:pointer}
+#connect{width:100%;margin-top:12px}
+#gamepad-option{width:100%;margin-top:10px;background:#1c2419;color:#eaf1e3;border:1px solid #536348}
+#colab-open{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;margin:12px 0 16px;border:1px solid #4d86ff;border-radius:10px;background:linear-gradient(135deg,#2563eb,#1746a7);color:#fff;font-size:14px;font-weight:900;letter-spacing:.04em;text-decoration:none}
+#colab-open:focus{outline:3px solid #b8ee75;outline-offset:3px}
+#colab-note{margin:-7px 0 10px;text-align:center;color:#8f9b88;font-size:11px}
+
+#profile-note{font-size:11px;color:#8f9b88;margin:7px 0 0}
+#gamepad-help{margin-top:12px;padding:12px;border:1px solid #46543e;border-radius:10px;background:#0b100a;color:#c7d0bf;font-size:12px;line-height:1.55}
+#gamepad-help code{color:#a5df55;word-break:break-all}
+#error{color:#ffaaa0;font-size:12px;min-height:18px;margin-top:10px}
+#bar{position:fixed;top:10px;right:10px;z-index:3;display:flex;gap:8px;align-items:center;pointer-events:auto}
+#status{background:#101810dd;border:1px solid #35432b;border-radius:18px;padding:8px 12px;font-size:11px}
+#full,#keyboard-toggle{background:#1d2919;color:white;border:1px solid #43543a;min-height:34px}#keyboard-toggle{font-size:12px}#tv-keyboard{position:fixed;z-index:8;left:50%;bottom:14px;transform:translateX(-50%);width:min(680px,94vw);display:none;padding:12px;border:1px solid #71805e;border-radius:14px;background:#10170feF;box-shadow:0 10px 35px #000b}#tv-keyboard.open{display:flex;gap:8px}#tv-text{flex:1;min-width:0;height:44px;font-size:18px}#tv-send,#tv-close{min-width:64px;height:44px}
+#tv-key-layout{display:grid;gap:6px;margin-top:8px;width:100%}
+.tv-key-row{display:flex;justify-content:center;gap:5px;flex-wrap:nowrap}
+.tv-key{flex:1;min-width:0;min-height:42px;padding:0 5px;border:1px solid #536348;border-radius:7px;background:#263322;color:#f4f6f2;font-size:clamp(12px,2vw,17px);font-weight:800}
+.tv-key:focus,#keyboard-toggle:focus,#tv-send:focus,#tv-close:focus{outline:3px solid #b8ee75;outline-offset:2px;background:#405b2c}
+.tv-key.wide{flex:1.7}.tv-key.space{flex:5}
+#tv-keyboard{flex-direction:column;max-height:48dvh;overflow:auto}
+#tv-keyboard.open{display:flex;gap:8px}
+#tv-keyboard-head{display:flex;gap:8px;width:100%}
+#tv-text{flex:1;min-width:0;height:44px;font-size:18px}
+#tv-send,#tv-close{min-width:58px;height:44px}
+@media(max-width:520px){.tv-key{min-height:38px}}
+#pair-pin{position:fixed;top:10px;left:10px;z-index:3;display:none;padding:9px 13px;border:1px solid #d9e4c3aa;border-radius:12px;background:#111a0ee8;box-shadow:0 6px 24px #0008;pointer-events:none}
+#pair-pin strong{display:block;color:#b8ee75;font-size:clamp(19px,2.5vw,30px);letter-spacing:.22em}
+#pair-pin span{font-size:9px;color:#e1e8d9;letter-spacing:.12em}
+.hide{display:none!important}
+@media(max-width:520px){#panel{padding:20px}#logo{font-size:22px}}
+
+#tv-keyboard{width:min(900px,98vw);bottom:8px;padding:10px;background:#10170ff5;max-height:70dvh}
+#tv-key-layout{gap:7px}
+.tv-key-row{gap:5px}
+.tv-key{min-height:46px;font-size:clamp(13px,2.1vw,19px);border-radius:8px}
+.tv-key.wide{flex:1.7}
+.tv-key.space{flex:4}
+#tv-symbol-row{display:none}
+#tv-keyboard.symbols #tv-symbol-row{display:flex}
+#tv-keyboard.upper .letter{text-transform:uppercase}
+#tv-keyboard .tv-key:focus{outline:3px solid #d1ff91;outline-offset:1px;background:#496a31}
+@media(max-height:520px){#tv-keyboard{max-height:82dvh;padding:6px}.tv-key{min-height:34px}.tv-key-row{gap:3px}}
+
+/* Cloud Chrome UI refresh — presentation only */
+:root{color-scheme:dark;--lime:#a8e63e;--lime2:#79bd20;--ink:#080b0b;--glass:rgba(15,20,19,.88)}
+#login{background:radial-gradient(ellipse at 50% 8%,rgba(96,145,37,.24),transparent 42%),radial-gradient(ellipse at 90% 90%,rgba(42,86,58,.16),transparent 40%),#070a09;padding:clamp(14px,3vw,34px)}
+#panel{position:relative;width:min(470px,100%);max-height:94dvh;overflow:auto;padding:clamp(23px,4vw,36px);border:1px solid #ffffff1c;border-radius:26px;background:linear-gradient(155deg,#18211bdc,#0d120ff2 62%);box-shadow:0 30px 100px #000b,0 0 0 1px #a8e63e0b inset;backdrop-filter:blur(24px)}
+#panel:before{content:"";display:block;width:54px;height:4px;border-radius:9px;background:linear-gradient(90deg,var(--lime),#d7ff9c);margin-bottom:24px;box-shadow:0 0 20px #a8e63e55}
+#logo{font-size:clamp(28px,5vw,36px);font-weight:950;letter-spacing:-.055em;line-height:1.05}
+#logo span{color:var(--lime)}
+#panel>p{margin:12px 0 25px;color:#a9b5aa;font-size:13px;line-height:1.65}
+#panel label{margin:18px 0 8px;color:#c3cdbf;font-size:10px;letter-spacing:.16em}
+#panel input,#panel select{height:52px;border:1px solid #ffffff20;border-radius:13px;background:#080d0b;color:#f5f8f2;padding:0 15px;outline:none;transition:border-color .18s,box-shadow .18s}
+#panel input:focus,#panel select:focus{border-color:#a8e63eaa;box-shadow:0 0 0 3px #a8e63e18}
+#profile-note{margin:9px 2px 0;color:#8d9a8c;font-size:11px;line-height:1.55}
+#connect{height:54px;margin-top:23px;border-radius:14px;background:linear-gradient(135deg,#b9f45b,#7cbd24);color:#10170b;font-size:13px;letter-spacing:.06em;box-shadow:0 9px 28px #8acb3030}
+#connect:disabled{opacity:.65}
+#gamepad-option{height:50px;margin-top:10px;border-radius:14px;background:#ffffff08;border:1px solid #ffffff20;color:#eaf2e6;font-size:12px;letter-spacing:.04em}
+#gamepad-option:focus,#connect:focus{outline:2px solid #d3ff9d;outline-offset:3px}
+#gamepad-help{padding:14px;border-radius:14px;border-color:#a8e63e35;background:#a8e63e09;color:#c8d4c4}
+#gamepad-help code{color:#baff65}
+#error{margin-top:12px}
+#bar{top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));gap:9px}
+#status{max-width:52vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#080d0be8;border:1px solid #ffffff20;border-radius:99px;padding:10px 14px;color:#dce8d7;font-size:10px;letter-spacing:.08em;backdrop-filter:blur(14px)}
+#menu-wrap{position:relative}
+#menu-button{width:42px;height:42px;min-height:42px;padding:0;border-radius:50%;background:#111a16eF;color:#f3f7ef;border:1px solid #ffffff30;font-size:23px;line-height:1;backdrop-filter:blur(14px)}
+#menu-button:focus,#menu-button[aria-expanded="true"]{outline:2px solid #b8ee75;outline-offset:2px}
+#quick-menu{position:absolute;top:50px;right:0;display:none;width:190px;padding:7px;border:1px solid #ffffff24;border-radius:16px;background:#101713f5;box-shadow:0 18px 48px #000b;backdrop-filter:blur(22px)}
+#quick-menu.open{display:grid;gap:4px}
+.menu-item{height:42px;min-height:42px;text-align:left;border-radius:10px;background:transparent;color:#edf3e9;font-size:12px;font-weight:700}
+.menu-item:focus,.menu-item:hover{background:#a8e63e18;outline:1px solid #a8e63e55}
+.menu-item:disabled{opacity:.4}
+#tv-keyboard{border-color:#a8e63e66;border-radius:18px;background:#0b120ef7;box-shadow:0 20px 70px #000d;backdrop-filter:blur(20px)}
+#tv-keyboard .tv-key{border-color:#ffffff22;background:#202b22;color:#f5f8f2;border-radius:10px}
+#tv-keyboard .tv-key:focus{background:#496a31}
+#tv-text{border-color:#ffffff22;border-radius:10px;background:#080d0b}
+#tv-send{border-radius:10px}
+#tv-close{border-radius:10px;background:#303b32;color:#f2f5ef}
+#pair-pin{top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));padding:11px 15px;border-radius:15px;border-color:#b8ee7566;background:#0c140eeF;backdrop-filter:blur(16px)}
+@media(max-width:520px){#panel{padding:23px;border-radius:22px}#bar{gap:6px}#status{font-size:9px;padding:9px 10px}#quick-menu{width:176px}}
+
+</style>
+
+<script src="/backend-config.js"></script>
+<script src="/backend.js"></script>
+</head>
+<body>
+<main id="stage">
+  <video id="video-screen" autoplay playsinline muted tabindex="0"></video>
+  <div id="pair-pin"><span>PHONE GAMEPAD · ENTER THIS PIN</span><strong id="pair-code">------</strong></div>
+  <div id="bar"><span id="status">Disconnected</span><div id="menu-wrap"><button id="menu-button" type="button" aria-label="Open controls menu" aria-expanded="false">⋮</button><div id="quick-menu" role="menu"><button class="menu-item" id="menu-keyboard" type="button" role="menuitem">⌨&nbsp; On-screen keyboard</button><button class="menu-item" id="sound" type="button" role="menuitem" disabled>◖&nbsp; Sound off</button><button class="menu-item" id="full" type="button" role="menuitem">⛶&nbsp; Fullscreen</button></div></div></div>
+  <form id="tv-keyboard" autocomplete="off">
+  <div id="tv-keyboard-head">
+    <input id="tv-text" type="text" readonly placeholder="Type a website, email or search…">
+    <button id="tv-send" type="submit">ENTER</button>
+    <button id="tv-close" type="button">CLOSE</button>
+  </div>
+  <div id="tv-key-layout">
+    <div class="tv-key-row">
+      <button class="tv-key" type="button" data-key="1">1</button><button class="tv-key" type="button" data-key="2">2</button><button class="tv-key" type="button" data-key="3">3</button><button class="tv-key" type="button" data-key="4">4</button><button class="tv-key" type="button" data-key="5">5</button><button class="tv-key" type="button" data-key="6">6</button><button class="tv-key" type="button" data-key="7">7</button><button class="tv-key" type="button" data-key="8">8</button><button class="tv-key" type="button" data-key="9">9</button><button class="tv-key" type="button" data-key="0">0</button>
+    </div>
+    <div class="tv-key-row">
+      <button class="tv-key letter" type="button" data-key="q">q</button><button class="tv-key letter" type="button" data-key="w">w</button><button class="tv-key letter" type="button" data-key="e">e</button><button class="tv-key letter" type="button" data-key="r">r</button><button class="tv-key letter" type="button" data-key="t">t</button><button class="tv-key letter" type="button" data-key="y">y</button><button class="tv-key letter" type="button" data-key="u">u</button><button class="tv-key letter" type="button" data-key="i">i</button><button class="tv-key letter" type="button" data-key="o">o</button><button class="tv-key letter" type="button" data-key="p">p</button>
+    </div>
+    <div class="tv-key-row">
+      <button class="tv-key letter" type="button" data-key="a">a</button><button class="tv-key letter" type="button" data-key="s">s</button><button class="tv-key letter" type="button" data-key="d">d</button><button class="tv-key letter" type="button" data-key="f">f</button><button class="tv-key letter" type="button" data-key="g">g</button><button class="tv-key letter" type="button" data-key="h">h</button><button class="tv-key letter" type="button" data-key="j">j</button><button class="tv-key letter" type="button" data-key="k">k</button><button class="tv-key letter" type="button" data-key="l">l</button>
+    </div>
+    <div class="tv-key-row">
+      <button class="tv-key wide" type="button" data-action="shift">⇧ SHIFT</button><button class="tv-key letter" type="button" data-key="z">z</button><button class="tv-key letter" type="button" data-key="x">x</button><button class="tv-key letter" type="button" data-key="c">c</button><button class="tv-key letter" type="button" data-key="v">v</button><button class="tv-key letter" type="button" data-key="b">b</button><button class="tv-key letter" type="button" data-key="n">n</button><button class="tv-key letter" type="button" data-key="m">m</button><button class="tv-key wide" type="button" data-action="backspace">⌫</button>
+    </div>
+    <div class="tv-key-row">
+      <button class="tv-key wide" type="button" data-action="symbols">?123</button><button class="tv-key" type="button" data-key="@">@</button><button class="tv-key" type="button" data-key=".">.</button><button class="tv-key" type="button" data-key=",">,</button><button class="tv-key" type="button" data-key="-">-</button><button class="tv-key" type="button" data-key="_">_</button><button class="tv-key space" type="button" data-key=" ">SPACE</button><button class="tv-key wide" type="button" data-action="clear">CLEAR</button>
+    </div>
+    <div class="tv-key-row" id="tv-symbol-row">
+      <button class="tv-key" type="button" data-key="/">/</button><button class="tv-key" type="button" data-key=":">:</button><button class="tv-key" type="button" data-key=";">;</button><button class="tv-key" type="button" data-key="?">?</button><button class="tv-key" type="button" data-key="!">!</button><button class="tv-key" type="button" data-key="#">#</button><button class="tv-key" type="button" data-key="&amp;">&amp;</button><button class="tv-key" type="button" data-key="+">+</button><button class="tv-key" type="button" data-key="=">=</button><button class="tv-key" type="button" data-key="'">'</button><button class="tv-key" type="button" data-key='"'>"</button>
+    </div>
+  </div>
+</form>
+</main>
+
+<section id="login">
+  <form id="panel">
+    <div id="logo">CLOUD <span>CHROME</span></div>
+    <p>Your cloud gaming browser. Connect to your live Chromium session and continue on the big screen.</p>
+    <a id="colab-open" href="https://8765-gpu-t4-s-ft-usw4a0-2hwey166wmuuy-a.us-west4.prod.r.colab.dev">☁&nbsp; OPEN COLAB CLOUD&nbsp; →</a>
+    <div id="colab-note">Open the currently running Colab session</div>
+    <label for="password">ACCESS PASSWORD</label>
+    <input id="password" type="password" placeholder="Enter access password" autocomplete="current-password" autocapitalize="off" spellcheck="false">
+    <label for="profile">STREAM PROFILE</label>
+    <select id="profile">
+      <option value="auto" selected>Auto Start · 720p30 → 1080p60 adaptive</option>
+      <option value="1080p60">1080p · 60 FPS — Full HD high quality</option>
+      <option value="1080p30">1080p · 30 FPS — Full HD balanced</option>
+      <option value="720p60">720p · 60 FPS — Smooth</option>
+      <option value="720p30">720p · 30 FPS — Low bandwidth</option>
+    </select>
+    <div id="profile-note">Auto starts at 720p30 for a stable connection, then steps up to 720p60 and 1080p60 after sustained healthy playback. NVIDIA NVENC H.264. Connect a controller to the TV, focus the stream and press any button to use it.</div>
+    <button id="connect" type="submit">CONNECT TO TV&nbsp; →</button>
+    <button id="gamepad-option" type="button">🎮&nbsp; SET UP PHONE GAMEPAD</button>
+    <div id="gamepad-help" class="hide">
+      <strong>PAIR YOUR PHONE</strong><br>
+      Connect to the TV first. Your six-digit PIN will appear at the top-left. Open <code id="controller-url"></code> on your phone, enter the PIN and use the wireless gamepad.
+      <br><br>TV remote and USB mouse continue to work.
+    </div>
+    <div id="error" role="status"></div>
+  </form>
+</section>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const videoScreen = $("video-screen"), screen = videoScreen;
+  let ws = null, mseUrl = null, ready = false;
+  let retryTimer = null, retryDelay = 1000, startupTimer = null, lastPassword = "";
+  let lastMove = 0, touchPointer = null, controllerLinked = false;
+  let tvGamepadConnected = false, tvGamepadIndex = -1, tvGamepadSignature = "";
+  let tvGamepadMetaSignature = "";
+  let frameCount = 0, fpsStart = performance.now();
+  let streamMode = "mse", mediaSource = null, sourceBuffer = null;
+  let mseQueue = [], mseQueuedBytes = 0, mseFallbackTimer = null, mseFrameSeen = false;
+  let autoQuality = true, activeProfile = "1080p60", qualityBadWindows = 0, qualityGoodWindows = 0, lastQualityChange = 0;
+  let qualityStallCount = 0, qualityLastStallCount = 0, qualityLastPlaybackStats = null;
+  const AUTO_PROFILES = ["720p30", "720p60", "1080p60"];
+  const H264_MIME = 'video/mp4; codecs="avc1.4D002A"';
+  const H264_AAC_MIME = 'video/mp4; codecs="avc1.4D002A,mp4a.40.2"';
+  const canMse = !!(window.MediaSource && MediaSource.isTypeSupported(H264_MIME));
+  const canMseAudio = !!(canMse && MediaSource.isTypeSupported(H264_AAC_MIME));
+  const status = value => $("status").textContent = value;
+  function clearMseFallbackTimer() {
+    if (mseFallbackTimer) clearTimeout(mseFallbackTimer);
+    mseFallbackTimer = null;
+  }
+  function markMseHealthy() {
+    mseFrameSeen = true;
+    clearMseFallbackTimer();
+  }
+  function failH264(reason) {
+    clearMseFallbackTimer();
+    $("error").textContent = String(reason || "H.264 playback failed.") + " H.264-only mode is enforced; no alternate image stream is available.";
+    status("H.264 ERROR · RECONNECTING");
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try { ws.close(1011, "H.264-only stream failed"); } catch (_) {}
+    }
+  }
+
+  $("controller-url").textContent = location.origin + "/controller";
+  const send = value => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(value)); };
+  const cmd = (command, extra = {}) => send({type:"command", command, ...extra});
+  const activeScreen = () => videoScreen;
+
+  function setConnected() {
+    const wasReady = ready;
+    ready = true;
+    retryDelay = 1000;
+    if (retryTimer) clearTimeout(retryTimer);
+    if (startupTimer) clearTimeout(startupTimer);
+    retryTimer = null; startupTimer = null;
+    if (!$("login").classList.contains("hide")) $("login").classList.add("hide");
+    if (!wasReady) activeScreen().focus({preventScroll:true});
+  }
+  function cleanMedia() {
+    clearMseFallbackTimer();
+    mseFrameSeen = false;
+    if (mediaSource && mediaSource.readyState === "open") {
+      try { mediaSource.endOfStream(); } catch (_) {}
+    }
+    mediaSource = null; sourceBuffer = null; mseQueue = []; mseQueuedBytes = 0;
+    if (mseUrl) { URL.revokeObjectURL(mseUrl); mseUrl = null; }
+    videoScreen.pause(); videoScreen.removeAttribute("src"); videoScreen.load();
+  }
+  function resetVideo() {
+    cleanMedia();
+    streamMode = "mse";
+    videoScreen.classList.remove("inactive");
+    $("sound").disabled = true;
+    $("sound").textContent = "◖  Sound off";
+  }
+
+  function syncMseToLiveEdge() {
+    if (!sourceBuffer || !sourceBuffer.buffered.length) return;
+    try {
+      const end = sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1);
+      const ahead = end - videoScreen.currentTime;
+      if (ahead > 0.9) {
+        const target = Math.max(sourceBuffer.buffered.start(sourceBuffer.buffered.length - 1), end - 0.22);
+        if (target > videoScreen.currentTime + 0.35) videoScreen.currentTime = target;
+      }
+      videoScreen.playbackRate = ahead > 0.35 ? 1.05 : 1.0;
+    } catch (_) {}
+  }
+  function requestAutoProfile(profile) {
+    if (!autoQuality || !ws || ws.readyState !== WebSocket.OPEN || profile === activeProfile) return;
+    if (!AUTO_PROFILES.includes(profile)) return;
+    activeProfile = profile;
+    lastQualityChange = performance.now();
+    qualityBadWindows = 0; qualityGoodWindows = 0;
+    status("AUTO HD · " + profile.toUpperCase());
+    send({type:"quality",profile});
+  }
+  function stepAutoProfile(direction) {
+    const index = AUTO_PROFILES.indexOf(activeProfile);
+    if (index < 0) return;
+    const next = AUTO_PROFILES[Math.max(0, Math.min(AUTO_PROFILES.length - 1, index + direction))];
+    if (next !== activeProfile) requestAutoProfile(next);
+  }
+  function monitorNetworkQuality() {
+    if (!autoQuality || streamMode !== "mse" || !sourceBuffer || !sourceBuffer.buffered.length) return;
+    const now = performance.now();
+    if (now - lastQualityChange < 14000) return;
+    let ahead = 0;
+    try { ahead = sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1) - videoScreen.currentTime; } catch (_) { return; }
+
+    let droppedDelta = 0, totalDelta = 0, droppedRatio = 0;
+    try {
+      const playback = videoScreen.getVideoPlaybackQuality?.();
+      if (playback) {
+        const dropped = Number(playback.droppedVideoFrames) || 0;
+        const total = Number(playback.totalVideoFrames) || 0;
+        if (qualityLastPlaybackStats) {
+          droppedDelta = Math.max(0, dropped - qualityLastPlaybackStats.dropped);
+          totalDelta = Math.max(0, total - qualityLastPlaybackStats.total);
+          droppedRatio = totalDelta > 0 ? droppedDelta / totalDelta : 0;
+        }
+        qualityLastPlaybackStats = {dropped,total};
+      }
+    } catch (_) {}
+    const stallDelta = qualityStallCount - qualityLastStallCount;
+    qualityLastStallCount = qualityStallCount;
+    const overloaded = ahead > 0.82 || mseQueuedBytes > 768 * 1024
+      || stallDelta >= 1 || (totalDelta >= 30 && droppedRatio > 0.06);
+    const healthy = ahead < 0.34 && mseQueuedBytes < 128 * 1024
+      && stallDelta === 0 && (totalDelta < 30 || droppedRatio < 0.025);
+    qualityBadWindows = overloaded ? qualityBadWindows + 1 : 0;
+    qualityGoodWindows = healthy ? qualityGoodWindows + 1 : 0;
+    if (qualityBadWindows >= 2) stepAutoProfile(-1);
+    else if (qualityGoodWindows >= 6) stepAutoProfile(1);
+  }
+  videoScreen.addEventListener("waiting", () => { qualityStallCount++; });
+  videoScreen.addEventListener("stalled", () => { qualityStallCount++; });
+  setInterval(monitorNetworkQuality, 4000);
+  function drainMse() {
+    if (!sourceBuffer || sourceBuffer.updating || !mediaSource || mediaSource.readyState !== "open") return;
+    try {
+      syncMseToLiveEdge();
+      if (sourceBuffer.buffered.length && videoScreen.currentTime > 3) {
+        const cutoff = videoScreen.currentTime - 2;
+        if (sourceBuffer.buffered.start(0) < cutoff) {
+          sourceBuffer.remove(sourceBuffer.buffered.start(0), cutoff);
+          return;
+        }
+      }
+      if (mseQueue.length) {
+        const next = mseQueue.shift(); mseQueuedBytes -= next.byteLength;
+        sourceBuffer.appendBuffer(next);
+      }
+    } catch (error) {
+      failH264("TV video buffer error: " + String(error.message || error).slice(0,80) + ".");
+    }
+  }
+  function appendMse(data) {
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+    mseQueue.push(bytes); mseQueuedBytes += bytes.byteLength;
+    if (mseQueuedBytes > 1024 * 1024 && autoQuality && activeProfile !== "720p30"
+        && performance.now() - lastQualityChange >= 14000) {
+      stepAutoProfile(-1);
+    }
+    if (mseQueuedBytes > 2 * 1024 * 1024) {
+      failH264("TV cannot consume the H.264 stream quickly enough.");
+      return;
+    }
+    drainMse();
+  }
+  function startMse(mime) {
+    if (!canMse || !window.MediaSource || !MediaSource.isTypeSupported(mime)) return false;
+    resetVideo(); streamMode = "mse";
+    mseFrameSeen = false;
+    qualityLastStallCount = qualityStallCount;
+    qualityLastPlaybackStats = null;
+    mediaSource = new MediaSource();
+    const activeMediaSource = mediaSource;
+    mseUrl = URL.createObjectURL(mediaSource);
+    videoScreen.src = mseUrl;
+    mseFallbackTimer = setTimeout(() => {
+      if (streamMode === "mse" && !mseFrameSeen && mediaSource === activeMediaSource) {
+        failH264("H.264 did not produce a playable video frame on this TV.");
+      }
+    }, 12000);
+    mediaSource.addEventListener("sourceopen", () => {
+      if (mediaSource !== activeMediaSource || activeMediaSource.readyState !== "open") return;
+      try {
+        sourceBuffer = activeMediaSource.addSourceBuffer(mime);
+        sourceBuffer.mode = "segments";
+        sourceBuffer.addEventListener("updateend", drainMse);
+        sourceBuffer.addEventListener("error", () => failH264("The TV rejected the H.264 video data."));
+        videoScreen.play().catch(() => status("VIDEO READY · TAP PLAY"));
+        drainMse();
+      } catch (error) {
+        status("TV H.264 PLAYBACK ERROR · " + String(error.message || error).slice(0,70));
+      }
+    }, {once:true});
+    return true;
+  }
+  function countVideoFrames(now) {
+    if (streamMode === "mse") markMseHealthy();
+    frameCount++;
+    if (now - fpsStart >= 1000) {
+      const fps = Math.round(frameCount * 1000 / (now - fpsStart));
+      frameCount = 0; fpsStart = now;
+      status((controllerLinked ? "PHONE GAMEPAD · " : tvGamepadConnected ? "TV GAMEPAD · " : "LIVE · ") + fps + " FPS · T4 H.264");
+    }
+    if (videoScreen.requestVideoFrameCallback) videoScreen.requestVideoFrameCallback(countVideoFrames);
+  }
+  videoScreen.addEventListener("timeupdate", () => {
+    if (streamMode === "mse" && videoScreen.currentTime > 0.15) markMseHealthy();
+  });
+  videoScreen.addEventListener("playing", () => {
+    setConnected();
+    if (videoScreen.requestVideoFrameCallback) videoScreen.requestVideoFrameCallback(countVideoFrames);
+    status(controllerLinked ? "PHONE GAMEPAD · T4 H.264" : tvGamepadConnected ? "TV GAMEPAD · T4 H.264" : "LIVE · T4 H.264");
+  });
+
+  function connect(password, automatic = false) {
+    if (!password) {
+      $("login").classList.remove("hide");
+      $("error").textContent = "Enter the access password to connect.";
+      $("password").focus();
+      return;
+    }
+    // Keep the password visible in the form when reconnecting or returning from an error.
+    $("password").value = password;
+    if (!automatic) {
+      lastPassword = password;
+      retryDelay = 1000;
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    if (ws) {
+      sendTvGamepadDisconnect();
+      const previous = ws;
+      ws = null;
+      try { previous.close(1000, "Replaced by a new connection attempt"); } catch (_) {}
+    }
+    resetVideo(); ready = false;
+    controllerLinked = false;
+    tvGamepadConnected = false; tvGamepadIndex = -1; tvGamepadSignature = "";
+    $("error").textContent = automatic ? "Connection interrupted. Retrying automatically…" : "";
+    $("connect").disabled = true; $("connect").textContent = automatic ? "RETRYING…" : "CONNECTING…";
+    const backendSocketUrl = window.CloudChromeNetwork.websocket("/ws");
+    if (!backendSocketUrl) {
+      $("connect").disabled = false;
+      $("connect").textContent = "CONNECT";
+      $("error").textContent = window.CloudChromeNetwork.configurationError();
+      status("BACKEND URL REQUIRED");
+      return;
+    }
+    const socket = new WebSocket(backendSocketUrl);
+    socket.binaryType = "arraybuffer";
+    ws = socket;
+    startupTimer = setTimeout(() => {
+      if (ws === socket && !ready) {
+        status("BROWSER STARTUP TIMEOUT · RETRYING");
+        $("error").textContent = "The browser did not send its first frame in 120 seconds. Reconnecting…";
+        try { socket.close(1013, "Cloud browser startup timed out"); } catch (_) {}
+      }
+    }, 120000);
+    socket.onopen = () => {
+      if (ws !== socket) return;
+      autoQuality = $("profile").value === "auto";
+      activeProfile = autoQuality ? "720p30" : $("profile").value;
+      qualityBadWindows = 0; qualityGoodWindows = 0; lastQualityChange = performance.now();
+      socket.send(JSON.stringify({
+        password, profile:activeProfile,
+        videoMode:"mse", audioMode:canMseAudio
+      }));
+    };
+    socket.onmessage = event => {
+      if (ws !== socket) return;
+      if (event.data instanceof ArrayBuffer) {
+        retryDelay = 1000;
+        appendMse(event.data);
+        return;
+      }
+      let message; try { message = JSON.parse(event.data); } catch (_) { return; }
+      if (message.type === "stream-config") {
+        if (["720p30","720p60","1080p30","1080p60"].includes(message.profile)) activeProfile = message.profile;
+        if (message.mode === "mse") {
+          if (startMse(message.mime || H264_MIME)) {
+            $("sound").disabled = !message.audio;
+            $("sound").textContent = message.audio ? "◖  Tap for sound" : "◖  Audio unavailable";
+            status(message.audio ? "T4 NVENC H.264 · AUDIO READY" : "T4 NVENC H.264 · AUDIO UNAVAILABLE");
+          } else {
+            failH264("This TV does not support the required H.264 video format.");
+          }
+        } else {
+          failH264("Relay refused a non-H.264 stream. Only H.264 is supported.");
+        }
+      }
+      if (message.type === "pairing") {
+        $("pair-code").textContent = message.pin;
+        $("pair-pin").style.display = "block";
+        $("controller-url").textContent = location.origin + "/controller";
+      }
+      if (message.type === "controller-status") {
+        controllerLinked = !!message.connected;
+        $("pair-pin").classList.toggle("hide", controllerLinked);
+        if (controllerLinked) sendTvGamepadDisconnect();
+      status(message.connected ? "PHONE GAMEPAD · LINKED" : (tvGamepadConnected ? "TV GAMEPAD · LINKED" : (streamMode === "mse" ? "T4 H.264 STREAM" : "BROWSER · CONNECTED")));
+      }
+      if (message.type === "progress") status(message.message);
+      if (message.type === "error" || message.type === "agent-error") {
+        $("error").textContent = message.message || "Connection error";
+        $("login").classList.remove("hide");
+        $("connect").disabled = false; $("connect").textContent = "CONNECT TO TV";
+        status("Connection issue");
+      }
+    };
+    socket.onerror = () => {
+      if (ws !== socket) return;
+      $("error").textContent = "Cannot reach the Cloud Chrome Colab gateway. Checking the connection…";
+      $("connect").disabled = true; $("connect").textContent = "RETRYING…";
+    };
+    socket.onclose = event => {
+      if (ws !== socket) return;
+      const wasMse = streamMode === "mse";
+      if (startupTimer) clearTimeout(startupTimer);
+      startupTimer = null;
+      ready = false;
+      controllerLinked = false;
+      tvGamepadConnected = false; tvGamepadIndex = -1; tvGamepadSignature = "";
+      $("pair-pin").style.display = "none";
+      resetVideo();
+      const retryable = [1006, 1011, 1012, 1013].includes(event.code);
+      if (retryable && wasMse && event.code === 1013) {
+        $("error").textContent = "H.264 stream stalled or TV could not keep up. Reconnecting in H.264-only mode…";
+      }
+      if (retryable && lastPassword) {
+        status("CONNECTION LOST · RETRYING");
+        $("login").classList.remove("hide");
+        $("connect").disabled = true; $("connect").textContent = "RETRYING…";
+        if (!$("error").textContent) {
+          $("error").textContent = "Cloud connection interrupted. Reconnecting automatically…";
+        }
+        const wait = retryDelay;
+        retryDelay = Math.min(retryDelay * 2, 10000);
+        retryTimer = setTimeout(() => {
+          retryTimer = null;
+          if (lastPassword) connect(lastPassword, true);
+        }, wait);
+        return;
+      }
+      status("Disconnected");
+      $("connect").disabled = false; $("connect").textContent = "CONNECT TO TV";
+      $("login").classList.remove("hide");
+      if (event.code === 1008 && !$("error").textContent) {
+        $("error").textContent = "Access rejected. Check the browser password.";
+      }
+    };
+  }
+
+  function requestTvFullscreen() {
+    const root = document.documentElement;
+    if (document.fullscreenElement) return;
+    try {
+      if (root.requestFullscreen) {
+        const result = root.requestFullscreen({navigationUI:"hide"});
+        if (result && typeof result.catch === "function") result.catch(error => {
+          console.warn("TV fullscreen request was rejected:", error);
+        });
+      } else if (root.webkitRequestFullscreen) {
+        root.webkitRequestFullscreen();
+      }
+    } catch (error) {
+      console.warn("TV fullscreen request failed:", error);
+    }
+  }
+
+  $("panel").addEventListener("submit", event => {
+    event.preventDefault();
+    const enteredPassword = $("password").value;
+    if (!enteredPassword) {
+      $("error").textContent = "Enter the access password to connect.";
+      $("password").focus();
+      return;
+    }
+    // Enter browser fullscreen during the Connect user gesture so Smart TV
+    // browsers can hide their own tabs and address controls.
+    requestTvFullscreen();
+    connect(enteredPassword);
+  });
+  $("gamepad-option").addEventListener("click", () => $("gamepad-help").classList.toggle("hide"));
+  $("sound").addEventListener("click", () => {
+    videoScreen.muted = !videoScreen.muted;
+    $("sound").textContent = videoScreen.muted ? "◖  Sound off" : "◖  Sound on";
+    if (!videoScreen.muted) videoScreen.play().catch(() => {});
+  });
+  const keyboard = $("tv-keyboard"), tvText = $("tv-text");
+
+  const quickMenu = $("quick-menu"), menuButton = $("menu-button");
+  function closeMenu(){ quickMenu.classList.remove("open"); menuButton.setAttribute("aria-expanded","false"); }
+  menuButton.addEventListener("click", () => {
+    const open = !quickMenu.classList.contains("open");
+    quickMenu.classList.toggle("open",open); menuButton.setAttribute("aria-expanded",String(open));
+  });
+  document.addEventListener("pointerdown", event => {
+    if (!event.target.closest("#menu-wrap")) closeMenu();
+  });
+  document.addEventListener("keydown", event => { if(event.key === "Escape") closeMenu(); });
+  $("menu-keyboard").addEventListener("click", () => {
+    keyboard.classList.add("open"); closeMenu();
+    const first = keyboard.querySelector("[data-key]"); if(first) first.focus({preventScroll:true});
+  });
+
+  function closeKeyboard() { keyboard.classList.remove("open"); activeScreen().focus({preventScroll:true}); }
+  $("tv-close").addEventListener("click", closeKeyboard);
+  let upperCase = false;
+  keyboard.querySelectorAll("[data-key],[data-action]").forEach(button => button.addEventListener("click", () => {
+    const action = button.dataset.action, key = button.dataset.key;
+    if (action === "clear") tvText.value = "";
+    else if (action === "backspace") tvText.value = tvText.value.slice(0,-1);
+    else if (action === "shift") {
+      upperCase = !upperCase; keyboard.classList.toggle("upper", upperCase); button.classList.toggle("active", upperCase);
+    } else if (action === "symbols") {
+      keyboard.classList.toggle("symbols"); button.textContent = keyboard.classList.contains("symbols") ? "ABC" : "?123";
+    } else if (typeof key === "string") {
+      tvText.value += key.length === 1 && /[a-z]/i.test(key) ? (upperCase ? key.toUpperCase() : key.toLowerCase()) : key;
+    }
+    tvText.scrollLeft = tvText.scrollWidth;
+  }));
+  keyboard.addEventListener("submit", event => {
+    event.preventDefault(); const value = tvText.value;
+    if (value && ready) { cmd("text", {text:value}); tvText.value = ""; closeKeyboard(); }
+  });
+  keyboard.addEventListener("keydown", event => {
+    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeKeyboard(); }
+    else if (event.key === "Enter" && event.target.dataset.key) { event.preventDefault(); event.target.click(); }
+  });
+  $("full").addEventListener("click", async () => {
+    closeMenu();
+    try {
+      if (!document.fullscreenElement) {
+        const target = document.documentElement;
+        if (target.requestFullscreen) await target.requestFullscreen({navigationUI:"hide"});
+        else if (target.webkitRequestFullscreen) target.webkitRequestFullscreen();
+      } else if (document.exitFullscreen) {
+        await document.exitFullscreen();
+      } else if (document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
+    } catch (error) {
+      status("FULLSCREEN BLOCKED · USE TV FULLSCREEN");
+      console.warn("Fullscreen request failed:", error);
+    }
+  });
+
+  function imagePoint(event) {
+    const el = event.currentTarget || activeScreen(), rect = el.getBoundingClientRect();
+    const iw = el === videoScreen ? (el.videoWidth || 16) : (el.naturalWidth || 16);
+    const ih = el === videoScreen ? (el.videoHeight || 9) : (el.naturalHeight || 9);
+    const ar = iw / ih, box = rect.width / rect.height;
+    let left = rect.left, top = rect.top, width = rect.width, height = rect.height;
+    if (box > ar) { width = rect.height * ar; left = rect.left + (rect.width - width) / 2; }
+    else { height = rect.width / ar; top = rect.top + (rect.height - height) / 2; }
+    return {
+      x:Math.max(0,Math.min(1,(event.clientX-left)/width)),
+      y:Math.max(0,Math.min(1,(event.clientY-top)/height))
+    };
+  }
+  let mousePointer = null, mouseButton = 0, lastPointerPoint = {x:0,y:0};
+  let lastPointerMouseDownAt = -Infinity;
+  let lastPointerMouseMoveAt = -Infinity;
+  let lastPointerMouseUpAt = -Infinity;
+  let legacyMouseDown = false, legacyMouseButton = 0, legacyMouseScreen = null;
+  const pressedKeys = new Set();
+
+  // Let the Samsung TV's native USB-mouse cursor remain the only visible
+  // pointer. The X11 stream is configured not to draw its stale virtual cursor.
+    {
+    const screen = videoScreen;
+    screen.addEventListener("pointerdown", event => {
+      if (!ready) return;
+      if (event.pointerType === "mouse") lastPointerMouseDownAt = performance.now();
+      event.preventDefault();
+      try { screen.setPointerCapture(event.pointerId); } catch (_) {}
+      const point = imagePoint(event);
+      lastPointerPoint = point;
+      if (event.pointerType === "touch") {
+        if (touchPointer !== null) return;
+        touchPointer = event.pointerId;
+        cmd("touch",{action:"start",...point});
+      } else {
+        mousePointer = event.pointerId;
+        mouseButton = event.button;
+        cmd("pointer",{action:"move",...point});
+        cmd("pointer",{action:"down",button:mouseButton,...point});
+      }
+    });
+
+    screen.addEventListener("pointermove", event => {
+      if (!ready) return;
+      const now = performance.now();
+      if (event.pointerType === "mouse") lastPointerMouseMoveAt = now;
+      if (now - lastMove < 24) return;
+      lastMove = now;
+      const point = imagePoint(event);
+      lastPointerPoint = point;
+      if (event.pointerType === "touch") {
+        if (touchPointer === event.pointerId) cmd("touch",{action:"move",...point});
+      } else {
+        cmd("pointer",{action:"move",...point});
+      }
+    });
+
+    const finishPointer = (event, cancelled = false) => {
+      if (event.pointerType === "mouse") lastPointerMouseUpAt = performance.now();
+      const point = imagePoint(event);
+      lastPointerPoint = point;
+      if (touchPointer === event.pointerId) {
+        cmd("touch",{action:cancelled ? "cancel" : "end",...point});
+        touchPointer = null;
+      } else if (mousePointer === event.pointerId) {
+        // pointerup can report button=0 inconsistently on TV browsers; use
+        // the button captured on pointerdown so Chromium always releases it.
+        cmd("pointer",{action:"up",button:mouseButton,...point});
+        mousePointer = null;
+      }
+    };
+    screen.addEventListener("pointerup", event => finishPointer(event,false));
+    screen.addEventListener("pointercancel", event => finishPointer(event,true));
+    screen.addEventListener("lostpointercapture", event => finishPointer(event,true));
+    screen.addEventListener("contextmenu", event => event.preventDefault());
+    // Element-level compatibility path. The document capture listener handles
+    // retargeted events first; the event marker prevents duplicate dispatch.
+    screen.addEventListener("wheel", forwardWheel, {passive:false});
+  }
+
+  // TV browser compatibility: capture one wheel event family and normalize
+  // browser-specific units before forwarding the scroll to remote Chromium.
+  function wheelTarget(event) {
+    return event.target instanceof Element
+      ? event.target.closest("#video-screen") : null;
+  }
+  function wheelPoint(event, screen) {
+    return imagePoint({
+      currentTarget:screen,
+      clientX:Number(event.clientX || 0),
+      clientY:Number(event.clientY || 0)
+    });
+  }
+  function forwardWheel(event) {
+    if (!ready || event.__cloudChromeWheelHandled) return;
+    event.__cloudChromeWheelHandled = true;
+    const screen = wheelTarget(event);
+    if (!screen) return;
+    const point = wheelPoint(event, screen);
+    event.preventDefault();
+
+    let dx = Number(event.deltaX || (event.wheelDeltaX != null ? -event.wheelDeltaX : 0) || 0);
+    let dy = Number(event.deltaY || (event.wheelDeltaY != null ? -event.wheelDeltaY : 0) ||
+      (event.wheelDelta != null ? -event.wheelDelta : 0) || 0);
+    if (event.deltaMode === 1) {
+      dx *= 16;
+      dy *= 16;
+    } else if (event.deltaMode === 2) {
+      const pageSize = Math.max(1, screen.getBoundingClientRect().height || window.innerHeight || 720);
+      dx *= pageSize;
+      dy *= pageSize;
+    }
+    cmd("pointer",{action:"wheel",deltaX:dx,deltaY:dy,...point});
+  }
+
+  if ("onwheel" in document) {
+    document.addEventListener("wheel",forwardWheel,{capture:true,passive:false});
+  } else if ("onmousewheel" in document) {
+    document.addEventListener("mousewheel",forwardWheel,{capture:true,passive:false});
+  } else {
+    document.addEventListener("DOMMouseScroll",event => {
+      if (!ready) return;
+      const screen = wheelTarget(event);
+      if (!screen) return;
+      event.preventDefault();
+      const point = wheelPoint(event, screen);
+      cmd("pointer",{action:"wheel",deltaX:0,deltaY:Number(event.detail || 0)*16,...point});
+    },{capture:true,passive:false});
+  }
+
+  // Fall back to MouseEvents when a TV browser exposes PointerEvent but
+  // its USB mouse does not actually dispatch pointer events.
+  const POINTER_MOUSE_DEDUPE_MS = 100;
+  const hasRecentPointerMouseEvent = timestamp =>
+    performance.now() - timestamp < POINTER_MOUSE_DEDUPE_MS;
+
+    {
+    const screen = videoScreen;
+    screen.addEventListener("mousedown", event => {
+      if (!ready || hasRecentPointerMouseEvent(lastPointerMouseDownAt)) return;
+      event.preventDefault();
+      legacyMouseDown = true;
+      legacyMouseButton = event.button;
+      legacyMouseScreen = screen;
+      const point = imagePoint(event);
+      lastPointerPoint = point;
+      cmd("pointer",{action:"move",...point});
+      cmd("pointer",{action:"down",button:legacyMouseButton,...point});
+    });
+  }
+
+  document.addEventListener("mousemove", event => {
+    if (!ready || hasRecentPointerMouseEvent(lastPointerMouseMoveAt)) return;
+    const eventScreen = event.target instanceof Element
+      ? event.target.closest("#video-screen") : null;
+    const screen = eventScreen || (legacyMouseDown ? legacyMouseScreen : null);
+    if (!screen) return;
+    const point = imagePoint({
+      currentTarget:screen,
+      clientX:event.clientX,
+      clientY:event.clientY
+    });
+    lastPointerPoint = point;
+    cmd("pointer",{action:"move",...point});
+  }, {capture:true});
+
+  document.addEventListener("mouseup", event => {
+    if (!ready || !legacyMouseDown || hasRecentPointerMouseEvent(lastPointerMouseUpAt)) return;
+    event.preventDefault();
+    const screen = legacyMouseScreen || activeScreen();
+    const point = imagePoint({
+      currentTarget:screen,
+      clientX:event.clientX,
+      clientY:event.clientY
+    });
+    lastPointerPoint = point;
+    cmd("pointer",{action:"up",button:legacyMouseButton,...point});
+    legacyMouseDown = false;
+    legacyMouseScreen = null;
+  }, {capture:true});
+
+
+  const keyAliases = {
+    " ":"Space",
+    "ArrowUp":"ArrowUp","ArrowDown":"ArrowDown",
+    "ArrowLeft":"ArrowLeft","ArrowRight":"ArrowRight",
+    "Enter":"Enter","NumpadEnter":"Enter",
+    "Escape":"Escape","Backspace":"Backspace",
+    "BrowserBack":"Escape","GoBack":"Escape","XF86Back":"Escape","TV":"Escape",
+    "MediaPlayPause":"Space","MediaPlay":"Space","MediaPause":"Space",
+    "Tab":"Tab","Shift":"Shift","Control":"Control",
+    "Alt":"Alt","Meta":"Meta","CapsLock":"CapsLock",
+    "Home":"Home","End":"End","PageUp":"PageUp","PageDown":"PageDown",
+    "Insert":"Insert","Delete":"Delete"
+  };
+  function remoteKey(event) {
+    if (keyAliases[event.key]) return keyAliases[event.key];
+    if (/^[a-zA-Z0-9]$/.test(event.key)) return event.key;
+    if (/^F(?:[1-9]|1[0-2])$/.test(event.key)) return event.key;
+    return null;
+  }
+  function uiHasFocus(target) {
+    return target instanceof Element &&
+      !!target.closest("#login,#tv-keyboard,#quick-menu,button,input,select,textarea");
+  }
+  window.addEventListener("keydown", event => {
+    if (!ready || event.isComposing || uiHasFocus(event.target)) return;
+    const key = remoteKey(event);
+    if (!key) return;
+    event.preventDefault();
+    if (!pressedKeys.has(key)) {
+      pressedKeys.add(key);
+      cmd("keydown",{key});
+    }
+  },{capture:true});
+  window.addEventListener("keyup", event => {
+    const key = remoteKey(event);
+    if (!key || !pressedKeys.has(key)) return;
+    event.preventDefault();
+    pressedKeys.delete(key);
+    cmd("keyup",{key});
+  },{capture:true});
+  // Some TV remotes expose Back as browser navigation rather than Escape.
+  window.addEventListener("popstate",() => {
+    if (ready) cmd("keydown",{key:"Escape"});
+  });
+  function cleanGamepadNumber(value, low, high) {
+    let number;
+    try { number = Number(value); } catch (_) { return 0; }
+    return Number.isFinite(number) ? Math.max(low, Math.min(high, number)) : 0;
+  }
+  function sendTvGamepadDisconnect() {
+    const wasConnected = tvGamepadConnected;
+    if (wasConnected && ws && ws.readyState === WebSocket.OPEN) {
+      cmd("gamepad", {
+        connected:false,
+        axes:[0,0,0,0],
+        buttons:Array(17).fill(0)
+      });
+    }
+    tvGamepadConnected = false;
+    tvGamepadIndex = -1;
+    tvGamepadSignature = "";
+    tvGamepadMetaSignature = "";
+    if (wasConnected && ready && !controllerLinked) status("LIVE · T4 H.264");
+  }
+  function pollTvGamepad() {
+    try {
+      let pads = null;
+      if (ready && !controllerLinked && ws && ws.readyState === WebSocket.OPEN &&
+          typeof navigator.getGamepads === "function") {
+        try { pads = navigator.getGamepads(); } catch (_) { pads = null; }
+      }
+      let pad = null;
+      if (pads) {
+        for (let index = 0; index < pads.length; index++) {
+          const candidate = pads[index];
+          if (candidate && candidate.connected) { pad = candidate; break; }
+        }
+      }
+      if (pad) {
+        const padId = String(pad.id || "Unknown controller").slice(0,120);
+        const padMapping = String(pad.mapping || "none").slice(0,24);
+        const axesCount = pad.axes ? pad.axes.length : 0;
+        const buttonsCount = pad.buttons ? pad.buttons.length : 0;
+        const metaSignature = [padId,padMapping,axesCount,buttonsCount].join("|");
+        if (metaSignature !== tvGamepadMetaSignature) {
+          tvGamepadMetaSignature = metaSignature;
+          send({
+            type:"gamepad-info",
+            id:padId,
+            mapping:padMapping,
+            axes:axesCount,
+            buttons:buttonsCount
+          });
+          console.info("[Cloud Chrome] TV gamepad layout:", metaSignature);
+        }
+        const axes = Array.from({length:4},(_,i) =>
+          cleanGamepadNumber(pad.axes && pad.axes[i] !== undefined ? pad.axes[i] : 0,-1,1)
+        );
+        const buttons = Array.from({length:17},(_,i) => {
+          const button = pad.buttons && pad.buttons[i];
+          if (!button) return 0;
+          const value = button.value !== undefined ? button.value : (button.pressed ? 1 : 0);
+          return cleanGamepadNumber(value,0,1);
+        });
+        const signature = String(pad.index) + "|" +
+          axes.map(value => value.toFixed(3)).join(",") + "|" +
+          buttons.map(value => value.toFixed(3)).join(",");
+        if (!tvGamepadConnected || tvGamepadIndex !== pad.index || signature !== tvGamepadSignature) {
+          cmd("gamepad",{connected:true,axes,buttons});
+          const newlyConnected = !tvGamepadConnected || tvGamepadIndex !== pad.index;
+          tvGamepadConnected = true;
+          tvGamepadIndex = pad.index;
+          tvGamepadSignature = signature;
+          if (newlyConnected) status("TV GAMEPAD · CONNECTED");
+        }
+      } else if (tvGamepadConnected) {
+        sendTvGamepadDisconnect();
+      }
+    } catch (error) {
+      console.warn("[Cloud Chrome] TV gamepad polling failed:",error);
+    }
+    requestAnimationFrame(pollTvGamepad);
+  }
+  window.addEventListener("gamepadconnected",() => {
+    // Polling starts immediately; this event helps TV browsers that enumerate
+    // controllers only after the first physical button press.
+  });
+  window.addEventListener("gamepaddisconnected",() => {
+    // The next poll sends a neutral 17-button / four-axis release packet.
+  });
+  requestAnimationFrame(pollTvGamepad);
+
+  function releaseRemoteKeys() {
+    for (const key of pressedKeys) cmd("keyup",{key});
+    pressedKeys.clear();
+    if (touchPointer !== null) {
+      cmd("touch",{action:"cancel",x:0,y:0});
+      touchPointer = null;
+    }
+    if (mousePointer !== null) {
+      cmd("pointer",{action:"up",button:mouseButton,...lastPointerPoint});
+      mousePointer = null;
+    }
+    if (legacyMouseDown) {
+      cmd("pointer",{action:"up",button:legacyMouseButton,...lastPointerPoint});
+      legacyMouseDown = false;
+      legacyMouseScreen = null;
+    }
+  }
+  window.addEventListener("blur",releaseRemoteKeys);
+  document.addEventListener("visibilitychange",() => {
+    if (document.hidden) { releaseRemoteKeys(); sendTvGamepadDisconnect(); }
+  });
+  window.addEventListener("beforeunload",() => {
+    releaseRemoteKeys();
+    sendTvGamepadDisconnect();
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try { ws.send(JSON.stringify({type:"close"})); } catch (_) {}
+      try { ws.close(1000,"TV page closed"); } catch (_) {}
+    }
+  });
+})();
+</script>
