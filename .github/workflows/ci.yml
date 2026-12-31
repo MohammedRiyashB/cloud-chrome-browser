@@ -30,7 +30,7 @@ jobs:
         with:
           node-version: "24"
       - name: Compile Python modules
-        run: python -m compileall -q server.py relay_server.py kaggle_agent.py nvenc_stream.py
+        run: python -m compileall -q server.py relay_server.py kaggle_agent.py nvenc_stream.py virtual_gamepad.py
       - name: Parse embedded browser JavaScript
         run: |
           python - <<'PY'
@@ -67,5 +67,5 @@ jobs:
         run: python -m pip install --no-cache-dir -r requirements.txt
       - name: Verify imports and dependency consistency
         run: |
-          python -c "import aiortc, fastapi, numpy, PIL, playwright, uvicorn, websockets; print('All pinned agent dependencies import successfully')"
+          python -c "import evdev, fastapi, playwright, uvicorn, websockets; print('All pinned agent dependencies import successfully')"
           python -m pip check
