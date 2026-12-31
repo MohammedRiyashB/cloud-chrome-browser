@@ -46,7 +46,8 @@ class HostAgent:
   if not isinstance(peer_id,str) or role not in {"tv","phone"}:return
   if message.get("type")=="bye":await self.close_peer(peer_id);return
   if message.get("type")!="offer" or peer_id in self.peers:return
-  ice=await asyncio.to_thread(self._ice_servers)\n  pc=RTCPeerConnection(RTCConfiguration(iceServers=ice));self.peers[peer_id]=pc
+  ice=await asyncio.to_thread(self._ice_servers)
+  pc=RTCPeerConnection(RTCConfiguration(iceServers=ice));self.peers[peer_id]=pc
   @pc.on("datachannel")
   def on_datachannel(channel):
    @channel.on("message")
