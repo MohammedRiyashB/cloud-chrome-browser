@@ -82,15 +82,17 @@ Live qcow2 writes stay on fast local storage. After the guest confirms a clean W
 
 ## Performance, audio and GPU boundary
 
-Default target is 1920×1080 at 60 FPS and 16 Mbps. The host probes an actual PyAV/NVENC encode and selects H.264 NVENC only if it works; otherwise it falls back to software H.264. CPU, RAM, GPU utilization, host capture FPS, client-decoded FPS, bitrate and WebRTC RTT are shown where available.
+The default profile is 1920×1080 at 60 FPS and 12 Mbps. This is a target to benchmark, not a guarantee. The TV displays decoded FPS, bitrate, RTT, packet loss and audio jitter; the host reports capture FPS, capture time, CPU/RAM and each detected GPU.
 
-**T4 NVENC capability is separate from Windows GPU passthrough.** The guest uses generic VGA; this repository does not configure PCI/vGPU passthrough, so Windows 3D/game rendering is not guaranteed accelerated. Stable 60 FPS is a benchmark target, not a promise. Audio forwarding is not included.
+The Windows guest uses generic VGA: PCI/vGPU passthrough is not configured, so Windows 3D/game rendering is not guaranteed accelerated. The host can probe whether FFmpeg NVENC is available, but the live aiortc H.264 sender currently uses software encoding. NVENC is **not** yet wired into the live sender. QEMU HDA routes Windows audio to a PulseAudio null sink; the host captures its monitor as 48 kHz stereo WebRTC audio (Opus). If loopback capture is unavailable, the audio track sends silence and telemetry marks it inactive.
+
+Mouse movement uses an unordered no-retransmit data channel; the host coalesces stale positions. Keyboard and click events use a reliable channel. 0 ms end-to-end latency is impossible; the goal is low and stable measured latency. Audio/video quality and frame rate must be benchmarked on the actual VM and network.
 
 ## Hosted notebook restrictions
 
 Kaggle is not a supported host for this Windows remote-desktop workload: Kaggle's Acceptable Use Policy restricts compute to ML/data-science activity and prohibits server-farming/resource abuse. Do not run the Cloud PC host on Kaggle. Use an authorized Linux KVM VM with persistent storage instead. The host runtime fails closed when it detects Kaggle.
 
-For an eligible runtime, active VM IO stays in `/content` and Drive is used only for completed checkpoints. Drive/FUSE should not be used as the live qcow2 working disk. A runtime deleted before a checkpoint completes can lose newer writes.
+
 
 ## Security and known limitations
 
