@@ -58,6 +58,44 @@ class RelayWebSocketIntegrationTests(unittest.TestCase):
                 ws.send_json({"password": "wrong-password"})
                 self.assertIn("Too many password attempts", ws.receive_json()["message"])
 
+    def test_tv_disconnect_keeps_agent_session_ready_for_reconnect(self):
+        with TestClient(relay_server.app) as client:
+            with client.websocket_connect("/agent") as agent:
+                agent.send_json({"secret": os.environ["RELAY_SECRET"]})
+                self.assertEqual(agent.receive_json()["type"], "agent-authenticated")
+                agent.send_json({"type": "agent-ready"})
+
+                with client.websocket_connect("/ws") as first_tv:
+                    first_tv.send_json({
+                        "password": os.environ["BROWSER_PASSWORD"],
+                        "profile": "720p60",
+                        "videoMode": "mse",
+                        "audioMode": False,
+                    })
+                    self.assertEqual(agent.receive_json()["type"], "start")
+                    self.assertEqual(first_tv.receive_json()["type"], "pairing")
+                    self.assertEqual(first_tv.receive_json()["type"], "progress")
+                    first_tv.close(code=1000)
+
+                stopped = agent.receive_json()
+                self.assertEqual(stopped["type"], "stop-stream")
+
+                with client.websocket_connect("/ws") as second_tv:
+                    second_tv.send_json({
+                        "password": os.environ["BROWSER_PASSWORD"],
+                        "profile": "720p60",
+                        "videoMode": "mse",
+                        "audioMode": False,
+                    })
+                    resumed = agent.receive_json()
+                    self.assertEqual(resumed["type"], "start")
+                    self.assertEqual(resumed["profile"], "720p60")
+                    self.assertEqual(second_tv.receive_json()["type"], "pairing")
+                    self.assertEqual(second_tv.receive_json()["type"], "progress")
+                    second_tv.close(code=1000)
+
+                self.assertEqual(agent.receive_json()["type"], "stop-stream")
+
     def test_agent_tv_stream_duplicate_protection_and_disconnect_recovery(self):
         with TestClient(relay_server.app) as client:
             with client.websocket_connect("/agent") as agent:

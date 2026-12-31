@@ -148,7 +148,13 @@ def pulse_env():
     return env
 
 async def start_audio():
-    if not shutil.which("pulseaudio") or not shutil.which("pactl") or not shutil.which("parec"):
+    missing = [name for name in ("pulseaudio", "pactl") if not shutil.which(name)]
+    if missing:
+        print(
+            "[audio] unavailable; missing " + ", ".join(missing)
+            + ". Install pulseaudio and pulseaudio-utils in the notebook runtime.",
+            flush=True,
+        )
         return False
     env = pulse_env()
     os.makedirs("/run/pulse", exist_ok=True)
@@ -159,16 +165,32 @@ async def start_audio():
         )
         info = subprocess.run(["pactl","info"],env=env,capture_output=True,text=True,timeout=5)
         if info.returncode != 0:
+            detail = (info.stderr or info.stdout or "pactl info failed").strip()
+            print("[audio] PulseAudio server is not reachable: " + detail[:220], flush=True)
             return False
         sinks = subprocess.run(["pactl","list","short","sinks"],env=env,capture_output=True,text=True,timeout=5).stdout
         if "cloudsink" not in sinks:
-            subprocess.run(
+            created = subprocess.run(
                 ["pactl","load-module","module-null-sink","sink_name=cloudsink","sink_properties=device.description=CloudChromeAudio"],
                 env=env,capture_output=True,text=True,timeout=5,check=False
             )
-        subprocess.run(["pactl","set-default-sink","cloudsink"],env=env,capture_output=True,text=True,timeout=5,check=False)
+            if created.returncode != 0:
+                detail = (created.stderr or created.stdout or "module-null-sink failed").strip()
+                print("[audio] could not create virtual sink: " + detail[:220], flush=True)
+        selected = subprocess.run(
+            ["pactl","set-default-sink","cloudsink"],
+            env=env,capture_output=True,text=True,timeout=5,check=False
+        )
+        if selected.returncode != 0:
+            detail = (selected.stderr or selected.stdout or "set-default-sink failed").strip()
+            print("[audio] could not select virtual sink: " + detail[:180], flush=True)
         sinks = subprocess.run(["pactl","list","short","sinks"],env=env,capture_output=True,text=True,timeout=5).stdout
-        return "cloudsink" in sinks
+        ready = "cloudsink" in sinks
+        print(
+            "[audio] PulseAudio virtual sink " + ("ready (cloudsink.monitor)" if ready else "not ready"),
+            flush=True,
+        )
+        return ready
     except Exception as exc:
         print("[audio] unavailable:",str(exc)[:180],flush=True)
         return False
@@ -190,6 +212,8 @@ class BrowserSession:
         self.navigation_task = None
         self.native_gamepad = None
         self.gamepad_bridge_logged = False
+        self.gamepad_sync_task = None
+        self.gamepad_sync_pending = False
         self.x11_input_logged = False
         self.touch_cdp = None
         self.touch_page = None
@@ -241,7 +265,32 @@ class BrowserSession:
                 )
                 self.gamepad_bridge_logged = True
 
+    def _schedule_latest_gamepad_sync(self):
+        # Keep only the newest controller state instead of queuing slow CDP
+        # evaluations for every intermediate poll from the TV.
+        self.gamepad_sync_pending = True
+        if self.gamepad_sync_task is None or self.gamepad_sync_task.done():
+            self.gamepad_sync_task = asyncio.create_task(self._flush_latest_gamepad_sync())
+
+    async def _flush_latest_gamepad_sync(self):
+        try:
+            while self.gamepad_sync_pending and self.started and self.native_gamepad is None:
+                self.gamepad_sync_pending = False
+                page = self.page
+                if page is not None:
+                    await self._apply_gamepad_page(page)
+                await asyncio.sleep(0)
+        finally:
+            self.gamepad_sync_task = None
+            if self.gamepad_sync_pending and self.started and self.native_gamepad is None:
+                self._schedule_latest_gamepad_sync()
+
     async def _cleanup_unlocked(self):
+        if self.gamepad_sync_task and not self.gamepad_sync_task.done():
+            self.gamepad_sync_task.cancel()
+            await asyncio.gather(self.gamepad_sync_task, return_exceptions=True)
+        self.gamepad_sync_task = None
+        self.gamepad_sync_pending = False
         if self.navigation_task and not self.navigation_task.done():
             self.navigation_task.cancel()
             await asyncio.gather(self.navigation_task, return_exceptions=True)
@@ -502,6 +551,21 @@ class BrowserSession:
                     is_mobile=False,
                     has_touch=False
                 )
+                try:
+                    await self.context.grant_permissions(
+                        ["clipboard-read"],
+                        origin="https://play.geforcenow.com",
+                    )
+                    print(
+                        "[browser] GeForce NOW clipboard-read permission pre-granted; browser prompt suppressed",
+                        flush=True,
+                    )
+                except Exception as permission_exc:
+                    print(
+                        "[browser] clipboard permission pre-grant unavailable:",
+                        str(permission_exc)[:180],
+                        flush=True,
+                    )
                 self.browser = self.context.browser
                 if self.browser is None:
                     raise RuntimeError("Chromium persistent app context did not expose its browser connection.")
@@ -752,8 +816,8 @@ class BrowserSession:
                 page = self.page
                 if not self.started or not page:
                     return {"ok": True, "pending": True, "input": "browser-gamepad"}
-                await self._apply_gamepad_page(page)
-                return {"ok": True, "input": "browser-gamepad"}
+                self._schedule_latest_gamepad_sync()
+                return {"ok": True, "input": "browser-gamepad", "queued": True}
             except Exception as exc:
                 return {"ok": False, "error": str(exc)[:180]}
 

@@ -79,6 +79,24 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn("agent_last_seen = time.monotonic()", source)
 
 
+    def test_tv_power_disconnect_preserves_browser_and_suppresses_clipboard_prompt(self):
+        relay = (ROOT / "relay_server.py").read_text(encoding="utf-8")
+        agent = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
+        server = (ROOT / "server.py").read_text(encoding="utf-8")
+        self.assertIn('{"type": "stop-stream"}', relay)
+        self.assertIn('{"type":"stop-stream"}', relay)
+        self.assertIn('elif kind == "stop-stream":', agent)
+        stop_stream = agent.split('elif kind == "stop-stream":', 1)[1].split(
+            'elif kind == "stop":', 1
+        )[0]
+        self.assertNotIn("await session.close()", stop_stream)
+        self.assertIn(
+            'grant_permissions(\n                        ["clipboard-read"],\n                        origin="https://play.geforcenow.com"',
+            server,
+        )
+        self.assertIn("_schedule_latest_gamepad_sync", server)
+        self.assertIn('"queued": True', server)
+
     def test_browser_start_failure_runs_partial_resource_cleanup(self):
         source = (ROOT / "server.py").read_text(encoding="utf-8")
         self.assertIn("async def _cleanup_unlocked(self):", source)

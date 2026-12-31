@@ -379,7 +379,7 @@ async def client_socket(ws: WebSocket):
             except Exception:
                 pass
             # Force a fresh codec/profile handshake for the replacement TV viewer.
-            await send_agent({"type": "stop"})
+            await send_agent({"type": "stop-stream"})
         if local_controller:
             try:
                 await local_controller.close(code=4001, reason="TV session restarted")
@@ -422,7 +422,19 @@ async def client_socket(ws: WebSocket):
             message = await ws.receive_json()
             if not isinstance(message, dict):
                 continue
-            if message.get("type") == "command":
+            if message.get("type") == "gamepad-info":
+                pad_id = str(message.get("id", "unknown"))[:120]
+                mapping = str(message.get("mapping", "none"))[:24]
+                axes_count = max(0, min(32, int(message.get("axes", 0) or 0)))
+                buttons_count = max(0, min(64, int(message.get("buttons", 0) or 0)))
+                print(
+                    "[input] TV gamepad: " + pad_id
+                    + "; mapping=" + mapping
+                    + "; axes=" + str(axes_count)
+                    + "; buttons=" + str(buttons_count),
+                    flush=True,
+                )
+            elif message.get("type") == "command":
                 if agent is None:
                     await send_client(ws, {"type": "error", "message": "Kaggle agent disconnected."})
                     break
@@ -481,7 +493,7 @@ async def client_socket(ws: WebSocket):
                 "axes": [0, 0, 0, 0], "buttons": [0] * 17
             })
         if stop_agent and viewer is None:
-            await send_agent({"type":"stop"})
+            await send_agent({"type":"stop-stream"})
         try:
             await ws.close()
         except Exception:

@@ -141,6 +141,18 @@ async def run_session(ws):
                     stream_task.add_done_callback(stream_finished)
             elif kind == "stream-mode" and started:
                 await send_json(ws, {"type":"agent-error","message":"H.264-only mode enforced; stream mode switching is disabled."})
+            elif kind == "stop-stream":
+                if stream_task:
+                    previous_stream = stream_task
+                    stream_task = None
+                    if not previous_stream.done():
+                        previous_stream.cancel()
+                    await asyncio.gather(previous_stream,return_exceptions=True)
+                started = False
+                print(
+                    "[agent] TV viewer disconnected; encoder stopped, Chromium/GeForce NOW session kept alive",
+                    flush=True,
+                )
             elif kind == "stop":
                 if stream_task:
                     if not stream_task.done():

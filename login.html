@@ -168,6 +168,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   let retryTimer = null, retryDelay = 1000, startupTimer = null, lastPassword = "";
   let lastMove = 0, touchPointer = null, controllerLinked = false;
   let tvGamepadConnected = false, tvGamepadIndex = -1, tvGamepadSignature = "";
+  let tvGamepadMetaSignature = "";
   let frameCount = 0, fpsStart = performance.now();
   let streamMode = "mse", mediaSource = null, sourceBuffer = null;
   let mseQueue = [], mseQueuedBytes = 0, mseFallbackTimer = null, mseFrameSeen = false;
@@ -809,6 +810,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     tvGamepadConnected = false;
     tvGamepadIndex = -1;
     tvGamepadSignature = "";
+    tvGamepadMetaSignature = "";
     if (wasConnected && ready && !controllerLinked) status("LIVE · T4 H.264");
   }
   function pollTvGamepad() {
@@ -826,6 +828,22 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
         }
       }
       if (pad) {
+        const padId = String(pad.id || "Unknown controller").slice(0,120);
+        const padMapping = String(pad.mapping || "none").slice(0,24);
+        const axesCount = pad.axes ? pad.axes.length : 0;
+        const buttonsCount = pad.buttons ? pad.buttons.length : 0;
+        const metaSignature = [padId,padMapping,axesCount,buttonsCount].join("|");
+        if (metaSignature !== tvGamepadMetaSignature) {
+          tvGamepadMetaSignature = metaSignature;
+          send({
+            type:"gamepad-info",
+            id:padId,
+            mapping:padMapping,
+            axes:axesCount,
+            buttons:buttonsCount
+          });
+          console.info("[Cloud Chrome] TV gamepad layout:", metaSignature);
+        }
         const axes = Array.from({length:4},(_,i) =>
           cleanGamepadNumber(pad.axes && pad.axes[i] !== undefined ? pad.axes[i] : 0,-1,1)
         );
