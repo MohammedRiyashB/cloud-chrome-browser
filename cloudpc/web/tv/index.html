@@ -13,12 +13,12 @@ video{width:100%;height:100%;object-fit:contain;background:#000;touch-action:non
 #mute{position:absolute;right:12px;bottom:12px;z-index:1;background:#16253c}
 </style></head><body>
 <header id="bar"><strong>Windows 11 Cloud PC</strong><span id="state">Disconnected</span><button id="reconnect">Reconnect</button></header>
-<main><video id="screen" autoplay playsinline></video><button id="mute">Unmute audio</button>
+<main><video id="screen" autoplay playsinline muted></video><button id="mute">Enable audio</button>
 <section id="login"><h1>Connect to your Windows PC</h1><p>Enter the session ID and TV token. For the lowest latency, keep the TV and host on a stable network. A wired TV connection is preferred.</p><input id="session" placeholder="Session ID" autocomplete="off"><input id="token" placeholder="TV access token" autocomplete="off"><button id="connect">Connect</button><div id="err"></div></section>
 <div id="stats">Waiting for stream…</div></main>
 <script>
 (()=>{
-const $=id=>document.getElementById(id);let ws=null,pc=null,reliable=null,pointer=null,session="",token="",peerId="",timer=null,closing=false,connected=false,retry=1000;
+const $=id=>document.getElementById(id);let ws=null,pc=null,reliable=null,pointer=null,session="",token="",peerId="",timer=null,closing=false,connected=false,retry=1000,hostMetrics={};
 const status=s=>$("state").textContent=s,error=s=>$("err").textContent=s;
 function sendSignal(message){if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"peer_message",message}))}
 function sendInput(event,fast=false){const ch=fast?pointer:reliable;if(ch&&ch.readyState==="open")ch.send(JSON.stringify(event))}
@@ -43,7 +43,7 @@ async function connect(automatic=false){
   pointer=pc.createDataChannel("pointer",{ordered:false,maxRetransmits:0});
   pc.ontrack=e=>{const v=$("screen");if(e.streams&&e.streams[0])v.srcObject=e.streams[0];else{const s=v.srcObject||new MediaStream();s.addTrack(e.track);v.srcObject=s}v.play().catch(()=>status("Tap Unmute audio to start playback"));status("Desktop stream connected")};
   pc.onconnectionstatechange=()=>{if(!pc)return;const s=pc.connectionState;status("WebRTC "+s);if(s==="connected"){connected=true;retry=1000;$("login").style.display="none"}if(s==="failed"||s==="closed")reconnectSoon("Desktop disconnected");if(s==="disconnected")setTimeout(()=>{if(pc&&pc.connectionState==="disconnected")reconnectSoon("Network interrupted")},1800)};
-  ws.addEventListener("message",async e=>{const d=JSON.parse(e.data);if(d.type==="signal"&&d.message?.type==="answer"&&pc&&!pc.remoteDescription)await pc.setRemoteDescription({type:"answer",sdp:d.message.sdp});if(d.type==="telemetry"){}if(d.type==="error"&&d.code==="host_offline")error("Kaggle host is offline. Start the notebook host cell.")});
+  ws.addEventListener("message",async e=>{const d=JSON.parse(e.data);if(d.type==="signal"&&d.message?.type==="answer"&&pc&&!pc.remoteDescription)await pc.setRemoteDescription({type:"answer",sdp:d.message.sdp});if(d.type==="telemetry"){hostMetrics=d.metrics||{};renderStats()}if(d.type==="error"&&d.code==="host_offline")error("Kaggle host is offline. Start the notebook host cell.")});
   const offer=await pc.createOffer();await pc.setLocalDescription(offer);await waitIce(pc);sendSignal({type:"offer",sdp:pc.localDescription.sdp});
   status("Negotiating low-latency video, audio and input…");$("screen").muted=false;
  }catch(e){error(e.message||"Unable to connect");status("Connection failed");$("connect").disabled=false;if(automatic)reconnectSoon("Retrying connection");cleanup()}
@@ -58,10 +58,11 @@ v.addEventListener("contextmenu",e=>e.preventDefault());
 v.addEventListener("wheel",e=>{sendInput({type:"wheel",dx:Math.round(e.deltaX),dy:Math.round(e.deltaY)});e.preventDefault()},{passive:false});
 window.addEventListener("keydown",e=>{if(document.activeElement.tagName==="INPUT")return;sendInput({type:"key",action:"down",code:e.code});e.preventDefault()});
 window.addEventListener("keyup",e=>sendInput({type:"key",action:"up",code:e.code}));
-$("mute").onclick=()=>{v.muted=!v.muted;$("mute").textContent=v.muted?"Unmute audio":"Mute audio";v.play().catch(()=>{})};
+$("mute").onclick=()=>{v.muted=!v.muted;$("mute").textContent=v.muted?"Enable audio":"Mute audio";v.play().catch(()=>{})};
 $("connect").onclick=()=>connect(false);$("reconnect").onclick=()=>connect(true);
-let last={bytes:0,frames:0,time:0};
-setInterval(async()=>{if(!pc)return;try{const stats=await pc.getStats();let bytes=0,frames=0,rtt=0,loss=0,jitter=0;stats.forEach(s=>{if(s.type==="inbound-rtp"&&(s.kind==="video"||s.mediaType==="video")){bytes=s.bytesReceived||0;frames=s.framesDecoded||0;loss=s.packetsLost||0}if(s.type==="inbound-rtp"&&(s.kind==="audio"||s.mediaType==="audio"))jitter=s.jitter||0;if(s.type==="candidate-pair"&&s.state==="succeeded")rtt=(s.currentRoundTripTime||0)*1000});const now=performance.now(),dt=last.time?(now-last.time)/1000:0,fps=dt?Math.round((frames-last.frames)/dt):0,mbps=dt?(((bytes-last.bytes)*8/dt)/1e6):0;last={bytes,frames,time:now};$("stats").textContent="Decoded "+fps+" FPS · "+mbps.toFixed(1)+" Mbps · RTT "+rtt.toFixed(0)+" ms · lost "+loss+" · audio jitter "+(jitter*1000).toFixed(1)+" ms"}catch(_){}},1000);
+let last={bytes:0,frames:0,time:0},clientStats={fps:0,mbps:0,rtt:0,loss:0,jitter:0,audioLoss:0};
+function renderStats(){const g=(hostMetrics.gpus||[]).map(x=>x.name+" "+x.utilization_pct+"%").join(", ")||"GPU n/a";$("stats").textContent="TV "+clientStats.fps+" FPS · "+clientStats.mbps.toFixed(1)+" Mbps · RTT "+clientStats.rtt.toFixed(0)+" ms · loss "+clientStats.loss+" · audio jitter "+(clientStats.jitter*1000).toFixed(1)+" ms · "+g+" · host capture "+(hostMetrics.capture_fps||0)+" FPS"}
+setInterval(async()=>{if(!pc)return;try{const stats=await pc.getStats();let bytes=0,frames=0,rtt=0,loss=0,jitter=0,audioLoss=0;stats.forEach(s=>{if(s.type==="inbound-rtp"&&(s.kind==="video"||s.mediaType==="video")){bytes=s.bytesReceived||0;frames=s.framesDecoded||0;loss=s.packetsLost||0}if(s.type==="inbound-rtp"&&(s.kind==="audio"||s.mediaType==="audio")){jitter=s.jitter||0;audioLoss=s.packetsLost||0}if(s.type==="candidate-pair"&&s.state==="succeeded")rtt=(s.currentRoundTripTime||0)*1000});const now=performance.now(),dt=last.time?(now-last.time)/1000:0;clientStats={fps:dt?Math.round((frames-last.frames)/dt):0,mbps:dt?Math.max(0,((bytes-last.bytes)*8/dt)/1e6):0,rtt,loss,jitter,audioLoss};last={bytes,frames,time:now};renderStats()}catch(_){}},1000);
 window.addEventListener("pagehide",()=>{closing=true;cleanup()});
 })();
 </script></body></html>
