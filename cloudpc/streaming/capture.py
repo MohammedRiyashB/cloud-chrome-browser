@@ -38,8 +38,10 @@ class DesktopVideoTrack(MediaStreamTrack):
         return frame
 
 def cv2_resize(raw,width,height):
-    import cv2
-    return cv2.resize(raw,(width,height),interpolation=cv2.INTER_AREA if raw.shape[1]>width else cv2.INTER_LINEAR)
+    # Dependency-free nearest-neighbour fallback; normal operation uses exact Xvfb dimensions.
+    ys=(np.arange(height)*raw.shape[0]/height).astype(np.int32)
+    xs=(np.arange(width)*raw.shape[1]/width).astype(np.int32)
+    return raw[ys[:,None],xs[None,:]]
 
 class PulseAudioTrack(MediaStreamTrack):
     """48 kHz stereo loopback from a PulseAudio null-sink monitor."""
