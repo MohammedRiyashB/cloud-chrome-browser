@@ -64,7 +64,7 @@ class InputTests(unittest.TestCase):
                         "type": "key",
                         "data": {
                             "down": False,
-                            "key": {"type": "qcode", "data": "ctrl"},
+                            "key": {"type": "qcode", "data": "ctrl_r"},
                         },
                     },
                     {
@@ -79,6 +79,21 @@ class InputTests(unittest.TestCase):
                 ]
             },
         )
+
+
+    def test_right_hand_modifiers_use_distinct_qemu_qcodes(self):
+        expected = {
+            "ShiftRight": "shift_r",
+            "ControlRight": "ctrl_r",
+            "AltRight": "alt_r",
+            "Backquote": "grave_accent",
+        }
+        for code, qcode in expected.items():
+            with self.subTest(code=code):
+                self.c.qmp.reset_mock()
+                self.c.handle({"type": "key", "action": "down", "code": code})
+                event = self.c.qmp.execute.call_args.args[1]["events"][0]
+                self.assertEqual(event["data"]["key"]["data"], qcode)
 
     def test_release_ignores_unknown_and_wheel_buttons(self):
         self.c.release({"NotAKey"}, {"wheel-up"})
