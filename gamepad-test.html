@@ -191,8 +191,8 @@ function updateAxes(pad){
  const axesValues=pad.axes.map(v=>Number(v)||0);
  const lx=axesValues[0]??0,ly=axesValues[1]??0,rx=axesValues[2]??0,ry=axesValues[3]??0;
  const lcX=c[0]??0,lcY=c[1]??0,rcX=c[2]??0,rcY=c[3]??0;
- const pos=(x,y)=>{const dot=x==="left"?$("leftdot"):$("rightdot");dot.style.left=(50+Math.max(-1,Math.min(1,y))*45)+"%";dot.style.top=(50+Math.max(-1,Math.min(1,x))*45)+"%";};
- pos("left",ly,lx);pos("right",ry,rx);
+ const pos=(which,x,y)=>{const dot=which==="left"?$("leftdot"):$("rightdot");dot.style.left=(50+Math.max(-1,Math.min(1,x))*45)+"%";dot.style.top=(50+Math.max(-1,Math.min(1,y))*45)+"%";};
+ pos("left",lx,ly);pos("right",rx,ry);
  $("leftdrift").textContent="ΔX: "+(lx-lcX).toFixed(3)+" · ΔY: "+(ly-lcY).toFixed(3);
  $("rightdrift").textContent="ΔX: "+(rx-rcX).toFixed(3)+" · ΔY: "+(ry-rcY).toFixed(3);
  $("leftcenter").textContent="Centre: "+lcX.toFixed(2)+" / "+lcY.toFixed(2);
