@@ -191,6 +191,7 @@ async def run_session(ws):
 
         @pc.on("connectionstatechange")
         async def on_connection_state_change():
+            nonlocal active_pc
             state = pc.connectionState
             print("[webrtc] peer connection state:", state, flush=True)
             try:
