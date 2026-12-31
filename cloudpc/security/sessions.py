@@ -1,38 +1,86 @@
-"""Short-lived in-memory registry with independent role credentials."""
+"""In-memory sessions with separate host/TV credentials and a short phone pairing PIN."""
 from __future__ import annotations
-import hashlib,secrets,time
-from dataclasses import dataclass,field
+
+import hashlib
+import secrets
+import time
+from dataclasses import dataclass, field
 from typing import Any
-def token_hash(token:str)->str:return hashlib.sha256(token.encode()).hexdigest()
+
+
+def token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
 @dataclass
 class SessionState:
-    session_id:str
-    expires_at:int
-    token_hashes:dict[str,str]
-    host:Any=None
-    clients:dict[str,Any]=field(default_factory=dict)
-    client_roles:dict[str,str]=field(default_factory=dict)
-    metrics:dict[str,Any]=field(default_factory=dict)
-    last_seen:int=field(default_factory=lambda:int(time.time()))
+    session_id: str
+    expires_at: int
+    token_hashes: dict[str, str]
+    phone_pin_hash: str
+    host: Any = None
+    clients: dict[str, Any] = field(default_factory=dict)
+    client_roles: dict[str, str] = field(default_factory=dict)
+    metrics: dict[str, Any] = field(default_factory=dict)
+    last_seen: int = field(default_factory=lambda: int(time.time()))
+
+
 class SessionRegistry:
-    MAX_SESSIONS=100
-    def __init__(self):self.sessions:dict[str,SessionState]={}
-    def create(self,ttl_seconds:int=43200):
-        now=int(time.time())
-        for sid,s in list(self.sessions.items()):
-            if s.expires_at<=now:self.remove(sid)
-        if len(self.sessions)>=self.MAX_SESSIONS:raise RuntimeError("active session limit reached")
-        sid=secrets.token_urlsafe(18)
-        tokens={r:secrets.token_urlsafe(32) for r in ("host","tv","phone")}
-        state=SessionState(sid,now+max(300,min(ttl_seconds,86400)),{r:token_hash(v) for r,v in tokens.items()})
-        self.sessions[sid]=state
-        return state,tokens
-    def get(self,sid):
-        state=self.sessions.get(sid)
-        if state and state.expires_at<=int(time.time()):self.remove(sid);return None
+    MAX_SESSIONS = 100
+
+    def __init__(self):
+        self.sessions: dict[str, SessionState] = {}
+
+    def create(self, ttl_seconds: int = 43200):
+        now = int(time.time())
+        for sid, state in list(self.sessions.items()):
+            if state.expires_at <= now:
+                self.remove(sid)
+        if len(self.sessions) >= self.MAX_SESSIONS:
+            raise RuntimeError("active session limit reached")
+
+        sid = secrets.token_urlsafe(18)
+        # Host and TV keep high-entropy credentials. Phone pairs with a six-digit
+        # one-time-displayed PIN and exchanges it for a high-entropy token.
+        tokens = {role: secrets.token_urlsafe(32) for role in ("host", "tv")}
+        pin = f"{secrets.randbelow(1_000_000):06d}"
+        state = SessionState(
+            sid,
+            now + max(300, min(ttl_seconds, 86400)),
+            {role: token_hash(value) for role, value in tokens.items()},
+            token_hash(pin),
+        )
+        self.sessions[sid] = state
+        return state, tokens, pin
+
+    def get(self, sid: str):
+        state = self.sessions.get(sid)
+        if state and state.expires_at <= int(time.time()):
+            self.remove(sid)
+            return None
         return state
-    def authenticate(self,state,role,token):
-        stored=state.token_hashes.get(role)
-        return bool(stored and secrets.compare_digest(stored,token_hash(token)))
-    def remove(self,sid):self.sessions.pop(sid,None)
-    def update_metrics(self,state,metrics):state.metrics=metrics;state.last_seen=int(time.time())
+
+    def authenticate_phone_pin(self, state: SessionState, pin: str) -> bool:
+        return bool(
+            isinstance(pin, str)
+            and len(pin) == 6
+            and pin.isascii()
+            and pin.isdigit()
+            and secrets.compare_digest(state.phone_pin_hash, token_hash(pin))
+        )
+
+    def issue_phone_token(self, state: SessionState) -> str:
+        token = secrets.token_urlsafe(32)
+        state.token_hashes["phone"] = token_hash(token)
+        return token
+
+    def authenticate(self, state: SessionState, role: str, token: str) -> bool:
+        stored = state.token_hashes.get(role)
+        return bool(stored and isinstance(token, str) and secrets.compare_digest(stored, token_hash(token)))
+
+    def remove(self, sid: str):
+        self.sessions.pop(sid, None)
+
+    def update_metrics(self, state: SessionState, metrics):
+        state.metrics = metrics
+        state.last_seen = int(time.time())
