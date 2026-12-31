@@ -97,9 +97,9 @@ class NvencEncoder:
         if not ffmpeg:
             raise RuntimeError("FFmpeg is not installed")
         if width <= 1280:
-            bitrate = 6_000_000 if fps >= 50 else 4_000_000
+            bitrate = 5_000_000 if fps >= 50 else 2_500_000
         else:
-            bitrate = 12_000_000 if fps >= 50 else 7_000_000
+            bitrate = 8_000_000 if fps >= 50 else 5_000_000
         codec = "avc1.4D002A"
         mime = 'video/mp4; codecs="' + codec + (",mp4a.40.2" if audio_enabled else "") + '"'
         capture_preference = os.getenv("CAPTURE_MODE", "x11grab").strip().lower()
