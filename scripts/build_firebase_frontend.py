@@ -7,9 +7,11 @@ Only the Firebase copies receive the cross-origin WebSocket endpoint adapter.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "firebase" / "public"
@@ -101,10 +103,48 @@ def build_gamepad_lab() -> str:
     html = replace_once(html, relay_pattern, relay_replacement, "Gamepad lab controller relay", regex=True)
     return inject_network_adapter(html, "Gamepad lab")
 
+def configure_backend(origin: str) -> None:
+    value = origin.strip()
+    try:
+        parsed = urlsplit(value)
+        _ = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"Invalid backend URL: {exc}") from exc
+    if (
+        parsed.scheme.lower() != "https"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.path not in ("", "/")
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError(
+            "Backend URL must be an HTTPS origin only, e.g. "
+            "https://example-name.trycloudflare.com"
+        )
+    normalized = f"https://{parsed.netloc}"
+    config_path = PUBLIC / "backend-config.js"
+    config = config_path.read_text(encoding="utf-8")
+    config = replace_once(
+        config,
+        'backendUrl: ""',
+        f"backendUrl: {json.dumps(normalized)}",
+        "backend runtime URL",
+    )
+    config_path.write_text(config, encoding="utf-8")
+    print(f"[firebase-build] configured Colab backend origin: {normalized}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="fail if committed Firebase pages are out of date")
+    parser.add_argument("--backend-url", help="set the current Colab HTTPS tunnel origin in backend-config.js")
     args = parser.parse_args()
+    if args.check and args.backend_url:
+        parser.error("--check cannot be combined with --backend-url")
+    if args.backend_url:
+        configure_backend(args.backend_url)
     outputs = {
         "index.html": build_index(),
         "controller.html": build_controller(),
