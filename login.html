@@ -9,7 +9,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;width:100%;height:100%;background:#080a08;color:#f4f6f2;font-family:Arial,sans-serif;overflow:hidden}
 #stage{position:fixed;inset:0;display:grid;place-items:center;background:#050608}
-#screen,#video-screen{width:100%;height:100%;object-fit:contain;touch-action:none;user-select:none;outline:none} .inactive{display:none!important} #video-screen{background:#000}
+#video-screen{width:100%;height:100%;object-fit:contain;touch-action:none;user-select:none;outline:none} .inactive{display:none!important} #video-screen{background:#000}
 #login{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:18px;background:radial-gradient(ellipse at 50% 15%,#1c2b14,#080a08 75%)}
 #panel{width:min(440px,100%);max-height:96dvh;overflow:auto;padding:26px;border:1px solid #35432b;border-radius:20px;background:#121811;box-shadow:0 22px 70px #0009}
 #logo{font-size:25px;font-weight:900;letter-spacing:.02em}
@@ -98,7 +98,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
 </head>
 <body>
 <main id="stage">
-  <img id="screen" alt="Remote cloud browser" tabindex="0"><video id="video-screen" class="inactive" autoplay playsinline muted tabindex="0"></video>
+  <video id="video-screen" autoplay playsinline muted tabindex="0"></video>
   <div id="pair-pin"><span>PHONE GAMEPAD · ENTER THIS PIN</span><strong id="pair-code">------</strong></div>
   <div id="bar"><span id="status">Disconnected</span><div id="menu-wrap"><button id="menu-button" type="button" aria-label="Open controls menu" aria-expanded="false">⋮</button><div id="quick-menu" role="menu"><button class="menu-item" id="menu-keyboard" type="button" role="menuitem">⌨&nbsp; On-screen keyboard</button><button class="menu-item" id="sound" type="button" role="menuitem" disabled>◖&nbsp; Sound off</button><button class="menu-item" id="full" type="button" role="menuitem">⛶&nbsp; Fullscreen</button></div></div></div>
   <form id="tv-keyboard" autocomplete="off">
@@ -163,14 +163,13 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-  const jpegScreen = $("screen"), videoScreen = $("video-screen");
-  let ws = null, imageUrl = null, mseUrl = null, ready = false;
+  const videoScreen = $("video-screen"), screen = videoScreen;
+  let ws = null, mseUrl = null, ready = false;
   let retryTimer = null, retryDelay = 1000, startupTimer = null, lastPassword = "";
   let lastMove = 0, touchPointer = null, controllerLinked = false;
   let frameCount = 0, fpsStart = performance.now();
-  let streamMode = "jpeg", mediaSource = null, sourceBuffer = null, forceJpeg = false;
+  let streamMode = "mse", mediaSource = null, sourceBuffer = null;
   let mseQueue = [], mseQueuedBytes = 0, mseFallbackTimer = null, mseFrameSeen = false;
-  let fallbackPending = false;
   let autoQuality = true, activeProfile = "720p60", qualityBadWindows = 0, qualityGoodWindows = 0, lastQualityChange = 0;
   const H264_MIME = 'video/mp4; codecs="avc1.4D002A"';
   const H264_AAC_MIME = 'video/mp4; codecs="avc1.4D002A,mp4a.40.2"';
@@ -185,19 +184,19 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     mseFrameSeen = true;
     clearMseFallbackTimer();
   }
-  function switchToJpeg(reason) {
+  function failH264(reason) {
     clearMseFallbackTimer();
-    fallbackPending = true;
-    $("error").textContent = String(reason || "H.264 playback failed.") + " H.264-only mode is enforced; JPEG fallback is disabled.";
-    status("H.264 ERROR · JPEG DISABLED");
+    $("error").textContent = String(reason || "H.264 playback failed.") + " H.264-only mode is enforced; no alternate image stream is available.";
+    status("H.264 ERROR · RECONNECTING");
     if (ws && ws.readyState === WebSocket.OPEN) {
       try { ws.close(1011, "H.264-only stream failed"); } catch (_) {}
     }
   }
+
   $("controller-url").textContent = location.origin + "/controller";
   const send = value => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(value)); };
   const cmd = (command, extra = {}) => send({type:"command", command, ...extra});
-  const activeScreen = () => streamMode === "mse" ? videoScreen : jpegScreen;
+  const activeScreen = () => videoScreen;
 
   function setConnected() {
     const wasReady = ready;
@@ -219,11 +218,14 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     if (mseUrl) { URL.revokeObjectURL(mseUrl); mseUrl = null; }
     videoScreen.pause(); videoScreen.removeAttribute("src"); videoScreen.load();
   }
-  function startJpeg() {
-    cleanMedia(); streamMode = "jpeg";
-    videoScreen.classList.add("inactive"); jpegScreen.classList.remove("inactive");
-    $("sound").disabled = true; $("sound").textContent = "◖  Sound off";
+  function resetVideo() {
+    cleanMedia();
+    streamMode = "mse";
+    videoScreen.classList.remove("inactive");
+    $("sound").disabled = true;
+    $("sound").textContent = "◖  Sound off";
   }
+
   function syncMseToLiveEdge() {
     if (!sourceBuffer || !sourceBuffer.buffered.length) return;
     try {
@@ -274,7 +276,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
         sourceBuffer.appendBuffer(next);
       }
     } catch (error) {
-      switchToJpeg("TV video buffer error: " + String(error.message || error).slice(0,80) + ".");
+      failH264("TV video buffer error: " + String(error.message || error).slice(0,80) + ".");
     }
   }
   function appendMse(data) {
@@ -284,15 +286,14 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       requestAutoProfile("720p30");
     }
     if (mseQueuedBytes > 2 * 1024 * 1024) {
-      switchToJpeg("TV cannot consume the H.264 stream quickly enough.");
+      failH264("TV cannot consume the H.264 stream quickly enough.");
       return;
     }
     drainMse();
   }
   function startMse(mime) {
     if (!canMse || !window.MediaSource || !MediaSource.isTypeSupported(mime)) return false;
-    startJpeg(); streamMode = "mse";
-    jpegScreen.classList.add("inactive"); videoScreen.classList.remove("inactive");
+    resetVideo(); streamMode = "mse";
     mseFrameSeen = false;
     mediaSource = new MediaSource();
     const activeMediaSource = mediaSource;
@@ -300,7 +301,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     videoScreen.src = mseUrl;
     mseFallbackTimer = setTimeout(() => {
       if (streamMode === "mse" && !mseFrameSeen && mediaSource === activeMediaSource) {
-        switchToJpeg("H.264 did not produce a playable video frame on this TV.");
+        failH264("H.264 did not produce a playable video frame on this TV.");
       }
     }, 12000);
     mediaSource.addEventListener("sourceopen", () => {
@@ -309,7 +310,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
         sourceBuffer = activeMediaSource.addSourceBuffer(mime);
         sourceBuffer.mode = "segments";
         sourceBuffer.addEventListener("updateend", drainMse);
-        sourceBuffer.addEventListener("error", () => switchToJpeg("The TV rejected the H.264 video data."));
+        sourceBuffer.addEventListener("error", () => failH264("The TV rejected the H.264 video data."));
         videoScreen.play().catch(() => status("VIDEO READY · TAP PLAY"));
         drainMse();
       } catch (error) {
@@ -317,18 +318,6 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       }
     }, {once:true});
     return true;
-  }
-  function updateJpegFrame(data) {
-    if (imageUrl) URL.revokeObjectURL(imageUrl);
-    imageUrl = URL.createObjectURL(new Blob([data], {type:"image/jpeg"}));
-    jpegScreen.src = imageUrl; frameCount++;
-    const now = performance.now();
-    if (now - fpsStart >= 1000) {
-      const fps = Math.round(frameCount * 1000 / (now - fpsStart));
-      frameCount = 0; fpsStart = now;
-      status((controllerLinked ? "PHONE GAMEPAD · " : "LIVE · ") + fps + " FPS · JPEG");
-    }
-    setConnected();
   }
   function countVideoFrames(now) {
     if (streamMode === "mse") markMseHealthy();
@@ -342,12 +331,12 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   }
   videoScreen.addEventListener("timeupdate", () => {
     if (streamMode === "mse" && videoScreen.currentTime > 0.15) markMseHealthy();
-  });
+  }
   videoScreen.addEventListener("playing", () => {
     setConnected();
     if (videoScreen.requestVideoFrameCallback) videoScreen.requestVideoFrameCallback(countVideoFrames);
     status(controllerLinked ? "PHONE GAMEPAD · T4 H.264" : "LIVE · T4 H.264");
-  });
+  }
 
   function connect(password, automatic = false) {
     if (!password) {
@@ -369,8 +358,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       ws = null;
       try { previous.close(1000, "Replaced by a new connection attempt"); } catch (_) {}
     }
-    if (imageUrl) { URL.revokeObjectURL(imageUrl); imageUrl = null; }
-    startJpeg(); ready = false;
+    
+    resetVideo(); ready = false;
     $("error").textContent = automatic ? "Connection interrupted. Retrying automatically…" : "";
     $("connect").disabled = true; $("connect").textContent = automatic ? "RETRYING…" : "CONNECTING…";
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
@@ -398,10 +387,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       if (ws !== socket) return;
       if (event.data instanceof ArrayBuffer) {
         retryDelay = 1000;
-        // Drop any in-flight MP4 chunks while the relay changes the agent to JPEG.
-        if (fallbackPending) return;
-        if (streamMode === "mse") appendMse(event.data);
-        else updateJpegFrame(event.data);
+        appendMse(event.data);
         return;
       }
       let message; try { message = JSON.parse(event.data); } catch (_) { return; }
@@ -413,10 +399,10 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
             $("sound").textContent = "◖  Sound off";
             status(message.audio ? "T4 NVENC H.264 · AUDIO READY" : "T4 NVENC H.264 · CONNECTING");
           } else {
-            switchToJpeg("This TV does not support the required H.264 video format.");
+            failH264("This TV does not support the required H.264 video format.");
           }
         } else {
-          switchToJpeg("Relay refused to start H.264. JPEG fallback is disabled.");
+          failH264("Relay refused a non-H.264 stream. Only H.264 is supported.");
         }
       }
       if (message.type === "pairing") {
@@ -449,7 +435,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       startupTimer = null;
       ready = false;
       $("pair-pin").style.display = "none";
-      startJpeg();
+      resetVideo();
       const retryable = [1006, 1011, 1012, 1013].includes(event.code);
       if (retryable && wasMse && event.code === 1013) {
         $("error").textContent = "H.264 stream stalled or TV could not keep up. Reconnecting in H.264-only mode…";
@@ -507,13 +493,13 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     // browsers can hide their own tabs and address controls.
     requestTvFullscreen();
     connect(enteredPassword);
-  });
+  }
   $("gamepad-option").addEventListener("click", () => $("gamepad-help").classList.toggle("hide"));
   $("sound").addEventListener("click", () => {
     videoScreen.muted = !videoScreen.muted;
     $("sound").textContent = videoScreen.muted ? "◖  Sound off" : "◖  Sound on";
     if (!videoScreen.muted) videoScreen.play().catch(() => {});
-  });
+  }
   const keyboard = $("tv-keyboard"), tvText = $("tv-text");
 
   const quickMenu = $("quick-menu"), menuButton = $("menu-button");
@@ -521,15 +507,15 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   menuButton.addEventListener("click", () => {
     const open = !quickMenu.classList.contains("open");
     quickMenu.classList.toggle("open",open); menuButton.setAttribute("aria-expanded",String(open));
-  });
+  }
   document.addEventListener("pointerdown", event => {
     if (!event.target.closest("#menu-wrap")) closeMenu();
-  });
+  }
   document.addEventListener("keydown", event => { if(event.key === "Escape") closeMenu(); });
   $("menu-keyboard").addEventListener("click", () => {
     keyboard.classList.add("open"); closeMenu();
     const first = keyboard.querySelector("[data-key]"); if(first) first.focus({preventScroll:true});
-  });
+  }
 
   function closeKeyboard() { keyboard.classList.remove("open"); activeScreen().focus({preventScroll:true}); }
   $("tv-close").addEventListener("click", closeKeyboard);
@@ -550,11 +536,11 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   keyboard.addEventListener("submit", event => {
     event.preventDefault(); const value = tvText.value;
     if (value && ready) { cmd("text", {text:value}); tvText.value = ""; closeKeyboard(); }
-  });
+  }
   keyboard.addEventListener("keydown", event => {
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeKeyboard(); }
     else if (event.key === "Enter" && event.target.dataset.key) { event.preventDefault(); event.target.click(); }
-  });
+  }
   $("full").addEventListener("click", async () => {
     closeMenu();
     try {
@@ -571,7 +557,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       status("FULLSCREEN BLOCKED · USE TV FULLSCREEN");
       console.warn("Fullscreen request failed:", error);
     }
-  });
+  }
 
   function imagePoint(event) {
     const el = event.currentTarget || activeScreen(), rect = el.getBoundingClientRect();
@@ -595,7 +581,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
 
   // Let the Samsung TV's native USB-mouse cursor remain the only visible
   // pointer. The X11 stream is configured not to draw its stale virtual cursor.
-  [jpegScreen,videoScreen].forEach(screen => {
+  { const screen = videoScreen;
     screen.addEventListener("pointerdown", event => {
       if (!ready) return;
       if (event.pointerType === "mouse") lastPointerMouseDownAt = performance.now();
@@ -651,13 +637,13 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     // Element-level compatibility path. The document capture listener handles
     // retargeted events first; the event marker prevents duplicate dispatch.
     screen.addEventListener("wheel", forwardWheel, {passive:false});
-  });
+  }
 
   // TV browser compatibility: capture one wheel event family and normalize
   // browser-specific units before forwarding the scroll to remote Chromium.
   function wheelTarget(event) {
     return event.target instanceof Element
-      ? event.target.closest("#screen,#video-screen") : null;
+      ? event.target.closest("#video-screen") : null;
   }
   function wheelPoint(event, screen) {
     return imagePoint({
@@ -709,7 +695,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   const hasRecentPointerMouseEvent = timestamp =>
     performance.now() - timestamp < POINTER_MOUSE_DEDUPE_MS;
 
-  [jpegScreen,videoScreen].forEach(screen => {
+  { const screen = videoScreen;
     screen.addEventListener("mousedown", event => {
       if (!ready || hasRecentPointerMouseEvent(lastPointerMouseDownAt)) return;
       event.preventDefault();
@@ -721,12 +707,12 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       cmd("pointer",{action:"move",...point});
       cmd("pointer",{action:"down",button:legacyMouseButton,...point});
     });
-  });
+  }
 
   document.addEventListener("mousemove", event => {
     if (!ready || hasRecentPointerMouseEvent(lastPointerMouseMoveAt)) return;
     const eventScreen = event.target instanceof Element
-      ? event.target.closest("#screen,#video-screen") : null;
+      ? event.target.closest("#video-screen") : null;
     const screen = eventScreen || (legacyMouseDown ? legacyMouseScreen : null);
     if (!screen) return;
     const point = imagePoint({
@@ -797,7 +783,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   // Some TV remotes expose Back as browser navigation rather than Escape.
   window.addEventListener("popstate",() => {
     if (ready) cmd("keydown",{key:"Escape"});
-  });
+  }
   function releaseRemoteKeys() {
     for (const key of pressedKeys) cmd("keyup",{key});
     pressedKeys.clear();
@@ -818,13 +804,13 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   window.addEventListener("blur",releaseRemoteKeys);
   document.addEventListener("visibilitychange",() => {
     if (document.hidden) releaseRemoteKeys();
-  });
+  }
   window.addEventListener("beforeunload",() => {
     releaseRemoteKeys();
     if (ws && ws.readyState === WebSocket.OPEN) {
       try { ws.send(JSON.stringify({type:"close"})); } catch (_) {}
       try { ws.close(1000,"TV page closed"); } catch (_) {}
     }
-  });
+  }
 })();
 </script>
