@@ -3,7 +3,7 @@
 This directory is the Windows 11 Cloud PC track. It is intentionally isolated from the existing Chromium agent until the VM host passes its capability checks.
 
 ## Components
-- `vm_host/`: Colab/Linux host diagnostics and QEMU lifecycle.
+- `vm_host/`: managed notebook/Linux host diagnostics and QEMU lifecycle.
 - `protocol/`: versioned, bounded keyboard/mouse event contracts.
 - `web/tv/`: TV viewer shell; video and mouse remain on the TV.
 - `web/phone/`: phone keyboard shell; sends keyboard events only.
