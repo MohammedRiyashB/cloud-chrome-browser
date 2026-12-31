@@ -241,6 +241,8 @@ button{font:inherit;cursor:pointer}
     const el = document.querySelector('[data-button="'+index+'"]');
     if(el) el.classList.toggle("down",isPressed);
     markChanged();
+    // Discrete button edges are sent immediately; analog stick motion remains frame-coalesced.
+    flush();
   }
   function setButton(index,on){ setButtonValue(index,on?1:0); }
   function triggerPressure(event){
@@ -434,7 +436,7 @@ button{font:inherit;cursor:pointer}
       dirty = true;
       if(!raf) raf = requestAnimationFrame(flush);
     }
-  },50);
+  },250);
   setInterval(()=>{
     if(linked && ws && ws.readyState===WebSocket.OPEN){
       pingAt=performance.now();send({type:"ping",sent_at:pingAt});
