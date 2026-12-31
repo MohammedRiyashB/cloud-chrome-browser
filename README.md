@@ -20,7 +20,7 @@ A cloud Chromium session for the big screen, with a paired phone gamepad.
 | TV browser | H.264/MSE playback, keyboard/mouse/touch, optional physical Gamepad API |
 | Phone browser | PIN-paired virtual 17-button/four-axis controller |
 
-\`\`\`mermaid
+```mermaid
 flowchart TD
   TV["TV browser"] --> FB["Firebase Hosting<br/>index.html"]
   PHONE["Phone browser"] --> FBC["Firebase Hosting<br/>controller.html"]
@@ -37,14 +37,14 @@ flowchart TD
   NVENC --> RELAY
   RELAY -->|"H.264 / MSE bytes"| TV
   PHONE -->|"PIN + gamepad state"| RELAY
-\`\`\`
+```
 
 ### Data paths
 
-- **Video/audio:** Colab agent → existing relay → TV's \`/ws\` connection using the existing H.264/MSE stream.
-- **Phone controls:** Firebase phone page → \`/controller/ws\` → existing relay → Colab agent.
+- **Video/audio:** Colab agent → existing relay → TV's `/ws` connection using the existing H.264/MSE stream.
+- **Phone controls:** Firebase phone page → `/controller/ws` → existing relay → Colab agent.
 - **Optional direct input:** the phone page can negotiate a WebRTC DataChannel for gamepad input. WebSocket input remains the fallback. Direct P2P connectivity and low latency are not guaranteed.
-- **Agent control:** the Colab agent authenticates to the local relay with \`RELAY_SECRET\`; this secret is not sent to Firebase.
+- **Agent control:** the Colab agent authenticates to the local relay with `RELAY_SECRET`; this secret is not sent to Firebase.
 
 ## Firebase frontend
 
@@ -52,18 +52,18 @@ The canonical browser pages remain in the repository root. The build script copi
 
 | Canonical source | Firebase Hosting page |
 |---|---|
-| \`login.html\` | \`firebase/public/index.html\` |
-| \`controller.html\` | \`firebase/public/controller.html\` |
-| \`gamepad-test.html\` | \`firebase/public/gamepad-test.html\` |
+| `login.html` | `firebase/public/index.html` |
+| `controller.html` | `firebase/public/controller.html` |
+| `gamepad-test.html` | `firebase/public/gamepad-test.html` |
 
 Build or verify the generated pages:
 
-\`\`\`bash
+```bash
 python scripts/build_firebase_frontend.py
 python scripts/build_firebase_frontend.py --check
-\`\`\`
+```
 
-Firebase Hosting configuration is in \`firebase.json\`. It publishes only \`firebase/public\`; Python files, the Colab agent, and backend source are not deployed to Firebase.
+Firebase Hosting configuration is in `firebase.json`. It publishes only `firebase/public`; Python files, the Colab agent, and backend source are not deployed to Firebase.
 
 Full setup guide: [Firebase Hosting + Colab T4 deployment](docs/FIREBASE_COLAB_DEPLOYMENT.md).
 
@@ -71,49 +71,46 @@ Full setup guide: [Firebase Hosting + Colab T4 deployment](docs/FIREBASE_COLAB_D
 
 Use a GPU runtime in Google Colab and run:
 
-\`\`\`python
+```python
 %cd /content
 !git clone https://github.com/MohammedRiyashB/cloud-chrome-browser.git
 %cd /content/cloud-chrome-browser
 !git fetch origin main
 !git reset --hard origin/main
 !python -u colab_bootstrap.py
-\`\`\`
+```
 
 The existing bootstrap installs/checks the agent dependencies, starts the local relay and Cloudflare Quick Tunnel, then launches the Colab browser agent. It prints a **PUBLIC TV URL** such as:
 
-\`\`\`text
+```text
 https://example-name.trycloudflare.com
-\`\`\`
+```
 
 Keep the startup cell running. Do not use the tunnel URL as the main website address; it is the backend endpoint for Firebase.
 
 ## Connect Firebase to the current Colab session
 
-Edit \`firebase/public/backend-config.js\` and set the current tunnel origin:
+Set the current Colab tunnel origin and build the Firebase pages in one command:
 
-\`\`\`javascript
-window.CLOUD_CHROME_CONFIG = Object.freeze({
-  backendUrl: "https://example-name.trycloudflare.com"
-});
-\`\`\`
+```bash
+python scripts/build_firebase_frontend.py --backend-url "https://example-name.trycloudflare.com"
+```
 
-Use the origin only: no \`/controller\`, \`/ws\`, or \`/healthz\` suffix. The frontend adapter converts its routes to WSS.
+Use the origin only: no `/controller`, `/ws`, or `/healthz` suffix. The frontend adapter converts its routes to WSS. Rerun this command whenever the Quick Tunnel hostname changes.
 
 Deploy:
 
-\`\`\`bash
+```bash
 npm install -g firebase-tools
 firebase login --no-localhost
-python scripts/build_firebase_frontend.py
 firebase deploy --only hosting --project YOUR_FIREBASE_PROJECT_ID
-\`\`\`
+```
 
 Open the Firebase Hosting URL:
 
-- TV viewer: \`https://YOUR_PROJECT_ID.web.app/\`
-- Phone controller: \`https://YOUR_PROJECT_ID.web.app/controller\`
-- Gamepad test: \`https://YOUR_PROJECT_ID.web.app/gamepad-test\`
+- TV viewer: `https://YOUR_PROJECT_ID.web.app/`
+- Phone controller: `https://YOUR_PROJECT_ID.web.app/controller`
+- Gamepad test: `https://YOUR_PROJECT_ID.web.app/gamepad-test`
 
 The phone controller stays on the Firebase domain; its controller WebSocket connects to Colab.
 
@@ -121,18 +118,18 @@ The phone controller stays on the Firebase domain; its controller WebSocket conn
 
 Cloudflare Quick Tunnel hostnames are temporary. If Colab restarts and prints a different tunnel URL:
 
-1. Replace \`backendUrl\` in \`firebase/public/backend-config.js\`.
-2. Run \`python scripts/build_firebase_frontend.py\`.
+1. Replace `backendUrl` in `firebase/public/backend-config.js`.
+2. Run `python scripts/build_firebase_frontend.py`.
 3. Redeploy Firebase Hosting.
 
 The Firebase frontend URL does not need to change. A named Cloudflare Tunnel with a domain you own is required for a stable backend hostname.
 
 ## Security
 
-- \`backend-config.js\` is public and contains only the backend origin.
-- Never commit \`BROWSER_PASSWORD\`, \`RELAY_SECRET\`, TURN credentials, Firebase service-account JSON, or other secrets.
+- `backend-config.js` is public and contains only the backend origin.
+- Never commit `BROWSER_PASSWORD`, `RELAY_SECRET`, TURN credentials, Firebase service-account JSON, or other secrets.
 - The TV password and agent secret remain in the Colab runtime. Keep them separate.
-- \`.firebaserc\`, Firebase CLI state, and local debug logs are ignored by Git.
+- `.firebaserc`, Firebase CLI state, and local debug logs are ignored by Git.
 - The existing backend password authentication, PIN pairing, and agent-secret authentication remain in force.
 
 ## Operational limits
@@ -147,11 +144,11 @@ The Firebase frontend URL does not need to change. A named Cloudflare Tunnel wit
 
 | Route | Purpose |
 |---|---|
-| \`/healthz\` | Backend runtime health metadata |
-| \`/agent\` | Authenticated Colab browser-agent WebSocket |
-| \`/ws\` | TV login, video and browser input |
-| \`/controller/ws\` | Phone PIN pairing, gamepad input and WebRTC signaling |
-| \`/gamepad-test/ws\` | Gamepad test diagnostics |
+| `/healthz` | Backend runtime health metadata |
+| `/agent` | Authenticated Colab browser-agent WebSocket |
+| `/ws` | TV login, video and browser input |
+| `/controller/ws` | Phone PIN pairing, gamepad input and WebRTC signaling |
+| `/gamepad-test/ws` | Gamepad test diagnostics |
 
 The backend route implementation is unchanged by the Firebase frontend build.
 
@@ -159,25 +156,25 @@ The backend route implementation is unchanged by the Firebase frontend build.
 
 | Path | Responsibility |
 |---|---|
-| \`relay_server.py\` | Existing FastAPI relay backend |
-| \`colab_bootstrap.py\` | Existing Colab runtime launcher and tunnel startup |
-| \`kaggle_agent.py\` | Existing Playwright/Chromium agent |
-| \`server.py\`, \`gpu_runtime.py\` | Browser and NVIDIA GPU runtime |
-| \`nvenc_stream.py\` | H.264/NVENC streaming helpers |
-| \`login.html\`, \`controller.html\`, \`gamepad-test.html\` | Canonical browser client sources |
-| \`scripts/build_firebase_frontend.py\` | Generates Firebase-specific client copies |
-| \`firebase.json\` | Firebase Hosting configuration |
-| \`firebase/public/backend-config.js\` | Public Colab endpoint setting |
-| \`firebase/public/backend.js\` | HTTPS-to-WSS endpoint adapter |
-| \`docs/FIREBASE_COLAB_DEPLOYMENT.md\` | Full deployment procedure |
-| \`tests/\` | Backend, input, and Firebase frontend tests |
+| `relay_server.py` | Existing FastAPI relay backend |
+| `colab_bootstrap.py` | Existing Colab runtime launcher and tunnel startup |
+| `kaggle_agent.py` | Existing Playwright/Chromium agent |
+| `server.py`, `gpu_runtime.py` | Browser and NVIDIA GPU runtime |
+| `nvenc_stream.py` | H.264/NVENC streaming helpers |
+| `login.html`, `controller.html`, `gamepad-test.html` | Canonical browser client sources |
+| `scripts/build_firebase_frontend.py` | Generates Firebase-specific client copies |
+| `firebase.json` | Firebase Hosting configuration |
+| `firebase/public/backend-config.js` | Public Colab endpoint setting |
+| `firebase/public/backend.js` | HTTPS-to-WSS endpoint adapter |
+| `docs/FIREBASE_COLAB_DEPLOYMENT.md` | Full deployment procedure |
+| `tests/` | Backend, input, and Firebase frontend tests |
 
 ## Validation
 
-\`\`\`bash
+```bash
 python scripts/build_firebase_frontend.py --check
 python -m unittest discover -s tests -v
 python tests/check_frontend_js.py
-\`\`\`
+```
 
 GitHub Actions also checks Python compilation, browser JavaScript syntax, generated Firebase page drift, dependency consistency, and relay/input tests.
