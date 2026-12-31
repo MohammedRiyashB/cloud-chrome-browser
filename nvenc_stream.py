@@ -4,8 +4,8 @@ import shutil
 import subprocess
 
 
-CAPTURE_WIDTH = max(1280, min(1920, int(os.getenv("BROWSER_RENDER_WIDTH", "1920"))))
-CAPTURE_HEIGHT = max(720, min(1080, int(os.getenv("BROWSER_RENDER_HEIGHT", "1080"))))
+CAPTURE_WIDTH = 1920
+CAPTURE_HEIGHT = 1080
 
 
 def _has_h264_nvenc():
