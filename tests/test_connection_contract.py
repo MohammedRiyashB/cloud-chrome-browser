@@ -325,7 +325,7 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertNotIn("jpeg_stream", agent)
 
 
-    def test_gamepad_packets_route_to_native_device_or_browser_fallback(self):
+    def test_gamepad_packets_route_to_native_device_or_browser_shim(self):
         source = (ROOT / "server.py").read_text(encoding="utf-8")
         command = source.split("    async def command(self,message):", 1)[1].split(
             "\n    async def close", 1
@@ -341,11 +341,44 @@ class ConnectionContractTests(unittest.TestCase):
         startup = source.split("    async def start(self):", 1)[1].split(
             "\n    def _attach_page_diagnostics", 1
         )[0]
-        self.assertLess(startup.index("create_virtual_gamepad()"), startup.index("launch_persistent_context("))
+        self.assertIn("self.native_gamepad = get_best_backend()", startup)
+        self.assertIn("browser Gamepad API shim", startup)
+        self.assertLess(
+            startup.index("self.native_gamepad = get_best_backend()"),
+            startup.index("launch_persistent_context("),
+        )
+        self.assertLess(
+            startup.index('await self.context.add_init_script(script=GAMEPAD_SCRIPT)'),
+            startup.index("await self.current.goto(start_url"),
+        )
         self.assertLess(
             startup.index("self.started = True"),
             startup.index("await self._apply_gamepad_page(self.current)"),
         )
+
+    def test_padshim_style_gamepad_api_has_stable_xbox_surface_and_events(self):
+        source = (ROOT / "server.py").read_text(encoding="utf-8")
+        script = source.split('GAMEPAD_SCRIPT = r"""', 1)[1].split('"""', 1)[0]
+        for marker in (
+            "navigator.getGamepads",
+            "window.__cloudSetGamepad",
+            "window.__cloudGamepadStatus",
+            "gamepadconnected",
+            "gamepaddisconnected",
+            'mapping:"standard"',
+            "const pad=state.gamepad;",
+            "Array.from({length:17},makeButton)",
+        ):
+            self.assertIn(marker, script)
+        self.assertNotIn("window._virtualGamepadState", source)
+        self.assertNotIn("gamepad_reason", source)
+
+    def test_controller_supports_simultaneous_dpad_pointers_and_button_touches(self):
+        source = (ROOT / "controller.html").read_text(encoding="utf-8")
+        self.assertIn("const dpadPointers = new Map();", source)
+        self.assertIn("const pointers = new Map();", source)
+        self.assertIn("const refreshDpad = () =>", source)
+        self.assertIn("pointercancel", source)
 
     def test_uinput_gamepad_exposes_standard_xbox_axes_buttons_and_triggers(self):
         device = (ROOT / "virtual_gamepad.py").read_text(encoding="utf-8")

@@ -97,11 +97,11 @@ button{font:inherit;cursor:pointer}
   let ws = null, linked = false, dirty = false, raf = 0, pingAt = 0, sequence = 0;
   let savedPin = "", manualDisconnect = false, retryTimer = 0, retryDelay = 1000;
   let rtc = null, rtcChannel = null;
-  let dpadPointer = null;
+  const dpadPointers = new Map();
   const stickResetters = [];
   const status = text => { $("top-status").textContent = text; };
   function resetControls(){
-    buttons.fill(0); axes.fill(0); dpadPointer = null; dirty = false;
+    buttons.fill(0); axes.fill(0); dpadPointers.clear(); dirty = false;
     document.querySelectorAll("[data-button]").forEach(el => el.classList.remove("down"));
     stickResetters.forEach(reset => reset());
     if(raf){ cancelAnimationFrame(raf); raf = 0; }
@@ -225,45 +225,64 @@ button{font:inherit;cursor:pointer}
     return 1;
   }
   document.querySelectorAll("[data-button]").forEach(el => {
+    if(el.closest("#dpad")) return;
     const index = Number(el.dataset.button);
-    let pointer = null;
-    el.addEventListener("pointerdown", e => {
-      e.preventDefault(); pointer=e.pointerId; el.setPointerCapture(e.pointerId);
-      if(index===6 || index===7) setButtonValue(index,triggerPressure(e));
-      else setButton(index,true);
+    const pointers = new Map();
+    const publish = () => {
+      if(index===6 || index===7) setButtonValue(index,Math.max(0,...pointers.values()));
+      else setButton(index,pointers.size>0);
+    };
+    const release = pointerId => {
+      if(!pointers.has(pointerId)) return;
+      pointers.delete(pointerId);
+      publish();
+    };
+    el.addEventListener("pointerdown",e=>{
+      e.preventDefault();
+      try{el.setPointerCapture(e.pointerId);}catch(_){}
+      pointers.set(e.pointerId,(index===6 || index===7)?triggerPressure(e):1);
+      publish();
     });
     el.addEventListener("pointermove",e=>{
-      if(pointer===e.pointerId && (index===6 || index===7)){
-        setButtonValue(index,triggerPressure(e));
-      }
+      if(!pointers.has(e.pointerId) || (index!==6 && index!==7)) return;
+      pointers.set(e.pointerId,triggerPressure(e));
+      publish();
     });
-    const release = e => {
-      if(pointer!==null && e.pointerId!==pointer) return;
-      e.preventDefault(); pointer=null; setButton(index,false);
-    };
-    el.addEventListener("pointerup",release);
-    el.addEventListener("pointercancel",release);
-    el.addEventListener("lostpointercapture",() => {pointer=null;setButton(index,false);});
-    el.addEventListener("contextmenu",e => e.preventDefault());
+    el.addEventListener("pointerup",e=>{e.preventDefault();release(e.pointerId);});
+    el.addEventListener("pointercancel",e=>release(e.pointerId));
+    el.addEventListener("lostpointercapture",e=>release(e.pointerId));
+    el.addEventListener("contextmenu",e=>e.preventDefault());
   });
 
-  // Thumb can swipe across D-pad directions without lifting.
-  document.querySelectorAll("#dpad .dpad-key").forEach(el => {
-    el.addEventListener("pointerdown", e => { dpadPointer = e.pointerId; }, true);
+  // Track D-pad fingers independently so simultaneous directions can form diagonals.
+  const refreshDpad = () => {
+    const active = new Set(dpadPointers.values());
+    [12,13,14,15].forEach(index=>setButton(index,active.has(index)));
+  };
+  document.querySelectorAll("#dpad .dpad-key").forEach(el=>{
+    el.addEventListener("pointerdown",e=>{
+      e.preventDefault();
+      try{el.setPointerCapture(e.pointerId);}catch(_){}
+      dpadPointers.set(e.pointerId,Number(el.dataset.button));
+      refreshDpad();
+    });
+    el.addEventListener("contextmenu",e=>e.preventDefault());
   });
-  document.addEventListener("pointermove", e => {
-    if(dpadPointer !== e.pointerId) return;
-    const hit = document.elementFromPoint(e.clientX,e.clientY)?.closest("#dpad .dpad-key");
-    const active = hit ? Number(hit.dataset.button) : -1;
-    [12,13,14,15].forEach(index => setButton(index,index === active));
-  }, {passive:true});
-  const clearDpad = e => {
-    if(dpadPointer !== e.pointerId) return;
-    dpadPointer = null;
-    [12,13,14,15].forEach(index => setButton(index,false));
+  document.addEventListener("pointermove",e=>{
+    if(!dpadPointers.has(e.pointerId)) return;
+    const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest("#dpad .dpad-key");
+    dpadPointers.set(e.pointerId,hit?Number(hit.dataset.button):-1);
+    refreshDpad();
+  },{passive:true});
+  const clearDpad=e=>{
+    if(!dpadPointers.delete(e.pointerId)) return;
+    refreshDpad();
   };
   document.addEventListener("pointerup",clearDpad);
   document.addEventListener("pointercancel",clearDpad);
+  document.querySelectorAll("#dpad .dpad-key").forEach(el=>{
+    el.addEventListener("lostpointercapture",clearDpad);
+  });
 
   function bindStick(el){
     const axis = Number(el.dataset.axis), knob = el.querySelector(".knob");
