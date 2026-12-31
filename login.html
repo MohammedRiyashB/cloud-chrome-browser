@@ -361,6 +361,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       try { previous.close(1000, "Replaced by a new connection attempt"); } catch (_) {}
     }
     resetVideo(); ready = false;
+    controllerLinked = false;
+    tvGamepadConnected = false; tvGamepadIndex = -1; tvGamepadSignature = "";
     $("error").textContent = automatic ? "Connection interrupted. Retrying automatically…" : "";
     $("connect").disabled = true; $("connect").textContent = automatic ? "RETRYING…" : "CONNECTING…";
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
@@ -436,6 +438,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       if (startupTimer) clearTimeout(startupTimer);
       startupTimer = null;
       ready = false;
+      controllerLinked = false;
       tvGamepadConnected = false; tvGamepadIndex = -1; tvGamepadSignature = "";
       $("pair-pin").style.display = "none";
       resetVideo();
