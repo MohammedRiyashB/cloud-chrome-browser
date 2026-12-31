@@ -230,7 +230,7 @@ Install the notebook-side system packages and Python requirements:
 
 ```bash
 apt-get update -qq
-apt-get install -y ffmpeg xvfb pulseaudio xdotool
+apt-get install -y build-essential ffmpeg xvfb pulseaudio xdotool
 python -m pip install --no-cache-dir -r requirements.txt
 python -m playwright install chromium --with-deps
 ```
