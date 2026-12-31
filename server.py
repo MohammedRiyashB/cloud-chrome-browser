@@ -11,7 +11,7 @@ from urllib.parse import quote_plus, urlsplit
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from playwright.async_api import async_playwright
-from virtual_gamepad import create_virtual_gamepad
+from virtual_gamepad import get_best_backend
 from gpu_runtime import build_nvidia_environment, chromium_gpu_args, is_nvidia_renderer, probe_nvidia_egl
 
 def clean_gamepad_values(values, count, low, high):
@@ -245,7 +245,7 @@ class BrowserSession:
             return False
 
     async def _apply_gamepad_page(self, page):
-        if self.native_gamepad is not None:
+        if self.native_gamepad is not None and not isinstance(self.native_gamepad, str):
             return
         # Browser compatibility mode only. Update embedded player frames in
         # parallel so a slow cross-origin frame cannot queue each stick packet.
@@ -337,7 +337,7 @@ class BrowserSession:
                     pass
             except ProcessLookupError:
                 pass
-        if self.native_gamepad is not None:
+        if self.native_gamepad is not None and not isinstance(self.native_gamepad, str):
             try:
                 self.native_gamepad.close()
             except Exception as exc:
@@ -403,12 +403,12 @@ class BrowserSession:
                         raise RuntimeError("Xvfb display socket did not become ready within 10 seconds.")
                     await asyncio.sleep(0.1)
                 if self.native_gamepad is None:
-                    self.native_gamepad, gamepad_reason = create_virtual_gamepad()
-                    if self.native_gamepad is not None:
+                    self.native_gamepad = get_best_backend()
+                    if self.native_gamepad is not None and not isinstance(self.native_gamepad, str):
                         print("[gamepad] backend: native Linux uinput Xbox 360-compatible controller", flush=True)
                     else:
                         print("[gamepad] backend: browser Gamepad API fallback; " + gamepad_reason, flush=True)
-                    if self.native_gamepad is not None:
+                    if self.native_gamepad is not None and not isinstance(self.native_gamepad, str):
                         self.native_gamepad.update(self.gamepad_packet)
                 # PulseAudio is optional; ENABLE_AUDIO defaults to on and can be set to 0 to skip capture.
                 self.audio_enabled = await start_audio() if ENABLE_AUDIO else False
@@ -810,7 +810,7 @@ class BrowserSession:
                     buttons = [0.0] * 17
                 packet = {"connected": connected, "axes": axes, "buttons": buttons}
                 self.gamepad_packet = packet
-                if self.native_gamepad is not None:
+                if self.native_gamepad is not None and not isinstance(self.native_gamepad, str):
                     self.native_gamepad.update(packet)
                     return {"ok": True, "pending": not self.started, "input": "native-uinput"}
                 page = self.page
