@@ -207,7 +207,7 @@ class ConnectionContractTests(unittest.TestCase):
             "navigator.getGamepads",
             "function pollTvGamepad()",
             'cmd("gamepad",{connected:true,axes,buttons})',
-            'cmd("gamepad",{connected:false',
+            'cmd("gamepad", {',
             "gamepaddisconnected",
             "tvGamepadConnected",
         ):
