@@ -12,7 +12,7 @@ This is not a Chromium browser and not a hosted Windows service. You supply a Wi
 - **Phone:** live typing, special keys, shortcuts and clipboard paste.
 - **TURN:** optional coturn-compatible relay for restrictive NATs.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md), [cloudpc/README.md](cloudpc/README.md), and the [authorized Colab launcher notebook](notebooks/Authorized_Colab_Cloud_PC.ipynb).
+See [ARCHITECTURE.md](ARCHITECTURE.md), [cloudpc/README.md](cloudpc/README.md), and the [Kaggle hosting limitation](KAGGLE.md).
 
 ## Requirements
 
@@ -86,9 +86,9 @@ Default target is 1920×1080 at 60 FPS and 16 Mbps. The host probes an actual Py
 
 **T4 NVENC is video encoding, not Windows GPU passthrough.** The guest uses generic VGA; this repository does not configure PCI/vGPU passthrough, so Windows 3D/game rendering is not guaranteed accelerated. Stable 60 FPS is a benchmark target, not a promise. Audio forwarding is not included.
 
-## Colab restrictions
+## Hosted notebook restrictions
 
-Google-managed Colab runtimes are temporary. Remote desktop / remote control workloads are restricted on free managed runtimes without a positive compute-unit balance. Use only a Colab plan/runtime where Google explicitly permits this workload, or use your own authorized Linux VM. The included notebook asks for an operator eligibility attestation; it does not bypass provider rules.
+Kaggle is not a supported host for this Windows remote-desktop workload: Kaggle's Acceptable Use Policy restricts compute to ML/data-science activity and prohibits server-farming/resource abuse. Do not run the Cloud PC host on Kaggle. Use an authorized Linux KVM VM with persistent storage instead. The host runtime fails closed when it detects Kaggle.
 
 For an eligible runtime, active VM IO stays in `/content` and Drive is used only for completed checkpoints. Drive/FUSE should not be used as the live qcow2 working disk. A runtime deleted before a checkpoint completes can lose newer writes.
 
