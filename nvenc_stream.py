@@ -92,21 +92,19 @@ class NvencEncoder:
             bitrate = 12_000_000 if fps >= 50 else 8_000_000
         codec = "avc1.4D002A"
         mime = 'video/mp4; codecs="' + codec + (",mp4a.40.2" if audio_enabled else "") + '"'
-        capture_mode = "mjpeg"
+        capture_preference = os.getenv("CAPTURE_MODE", "x11grab").strip().lower()
+        if capture_preference not in ("display", "x11", "x11grab"):
+            raise RuntimeError("H.264-only mode requires direct X11 capture; JPEG/CDP capture is disabled.")
+        if not display:
+            raise RuntimeError("H.264-only mode requires an Xvfb display; set BROWSER_HEADLESS=0 or allow the agent to force Xvfb.")
+        if not await x11grab_available(display,width,height):
+            raise RuntimeError("FFmpeg x11grab cannot capture the Xvfb display; JPEG capture is disabled.")
+        capture_mode = "x11grab"
         input_args = [
-            "-thread_queue_size","4","-f","mjpeg","-framerate",str(fps),"-i","pipe:0",
+            "-thread_queue_size","4","-f","x11grab","-draw_mouse","0",
+            "-framerate",str(fps),"-video_size",str(width)+"x"+str(height),
+            "-i",display+".0",
         ]
-        # Default to CDP page capture so only the GeForce NOW web page
-        # enters the stream. X11 capture includes browser tabs/address bars.
-        # Full desktop capture is an explicit opt-in for diagnostics only.
-        capture_preference = os.getenv("CAPTURE_MODE", "page").strip().lower()
-        if capture_preference in ("display", "x11", "x11grab") and display and await x11grab_available(display,width,height):
-            capture_mode = "x11grab"
-            input_args = [
-                "-thread_queue_size","4","-f","x11grab","-draw_mouse","0",
-                "-framerate",str(fps),"-video_size",str(width)+"x"+str(height),
-                "-i",display+".0",
-            ]
         command = [
             ffmpeg,"-hide_banner","-loglevel","error","-nostats",
             "-threads","1","-filter_threads","1",
@@ -129,22 +127,18 @@ class NvencEncoder:
         env = os.environ.copy()
         env["PULSE_ALLOW_RUNNING_AS_ROOT"] = "1"
         env["PULSE_SERVER"] = "unix:/run/pulse/native"
+        if display:
+            env["DISPLAY"] = display
         process = await asyncio.create_subprocess_exec(
             *command,
-            stdin=asyncio.subprocess.PIPE if capture_mode == "mjpeg" else asyncio.subprocess.DEVNULL,
+            stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,env=env,limit=256*1024,
         )
-        if process.stdout is None or (capture_mode == "mjpeg" and process.stdin is None):
-            raise RuntimeError("FFmpeg pipes were not created")
+        if process.stdout is None:
+            raise RuntimeError("FFmpeg H.264 output pipe was not created")
         print("[nvenc] capture mode:",capture_mode,flush=True)
         return cls(process,mime,audio_enabled,bitrate,capture_mode)
-
-    async def write_jpeg(self,frame):
-        if self.process.returncode is not None or self.process.stdin is None:
-            raise RuntimeError("NVENC process is not running")
-        self.process.stdin.write(frame)
-        await self.process.stdin.drain()
 
     async def read_chunks(self):
         if self.process.stdout is None:
@@ -159,12 +153,6 @@ class NvencEncoder:
             raise RuntimeError("FFmpeg NVENC exited with code " + str(self.process.returncode))
 
     async def close(self):
-        if self.process.stdin and not self.process.stdin.is_closing():
-            self.process.stdin.close()
-            try:
-                await self.process.stdin.wait_closed()
-            except Exception:
-                pass
         if self.process.returncode is None:
             self.process.terminate()
             try:
