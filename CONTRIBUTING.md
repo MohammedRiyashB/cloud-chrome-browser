@@ -30,20 +30,17 @@
 ## 🧭 Project architecture
 
 ```mermaid
-flowchart LR
-  subgraph CLIENTS["User interfaces"]
-    TV["TV viewer<br/>login.html"]
-    PHONE["Phone gamepad<br/>controller.html"]
-  end
-  RELAY["Render relay<br/>relay_server.py"]
-  subgraph AGENT["Notebook runtime · Colab / Kaggle"]
+flowchart TD
+  TV["TV viewer<br/>Firebase Hosting"] --> CFG["backend-config.js"]
+  PHONE["Phone controller<br/>Firebase Hosting"] --> CFG
+  CFG -->|"WSS"| EDGE["Cloudflare Quick Tunnel"]
+  EDGE --> RELAY["Colab FastAPI relay<br/>relay_server.py"]
+  subgraph AGENT["Google Colab T4 runtime"]
     KA["kaggle_agent.py"]
     CHROME["server.py<br/>Playwright + Chromium"]
-    STREAM["nvenc_stream.py<br/>x11grab / NVENC H.264 only"]
+    STREAM["nvenc_stream.py<br/>x11grab / NVENC H.264"]
   end
-  TV <-->|"HTTPS / WSS"| RELAY
-  PHONE <-->|"Pairing + input"| RELAY
-  RELAY <-->|"Authenticated agent channel"| KA
+  RELAY <-->|"Authenticated local channel"| KA
   KA <--> CHROME
   CHROME --> STREAM
   STREAM --> KA
@@ -58,7 +55,9 @@ flowchart LR
 | `server.py` | Playwright Chromium lifecycle, Xvfb display capture setup, and native/browser gamepad routing. |
 | `nvenc_stream.py` | FFmpeg H.264 NVENC capability probe and streaming path. |
 | `scripts/release_target.py` | Strict parser for release target commit manifests. |
-| `tests/` | Relay, release-manifest, legacy-hardening, and JavaScript syntax checks. |
+| `tests/` | Relay, release-manifest, Firebase frontend, legacy-hardening, and JavaScript syntax checks. |
+| `firebase/public/` | Generated Firebase Hosting copies of the TV, phone, and gamepad test pages. |
+| `scripts/build_firebase_frontend.py` | Rebuilds the Firebase pages from canonical root HTML sources. |
 | `.github/workflows/` | Static checks, relay integration, secret scanning, source release, and GHCR publishing. |
 
 The repository also retains a separate legacy group: `auth_server.py`, `control_server.py`, `viewer.html`, `start.sh`, and `nginx.conf.template`. These are not deployed by the current Dockerfile. In particular, `viewer.html` expects the obsolete `/stream` endpoint; the active relay uses `/ws`. Do not treat the legacy group as a supported deployment without dedicated end-to-end tests.
@@ -91,7 +90,7 @@ sudo apt-get update
 sudo apt-get install -y ffmpeg xvfb pulseaudio xdotool
 ```
 
-The Render container intentionally uses the smaller `requirements-relay.txt` dependency set. The Docker image contains the relay and TV interface; it does not contain the notebook browser agent, Chromium, CUDA, or the NVENC runtime.
+The active deployment publishes the static TV, phone, and gamepad clients from `firebase/public` to Firebase Hosting. The existing Colab runtime launches the FastAPI relay and GPU browser agent together. The root Dockerfile is retained as a legacy packaging/test artifact and is not part of the Firebase + Colab deployment path.
 
 ## 🧪 Run checks before opening a pull request
 
@@ -105,6 +104,8 @@ Run the same core compile and frontend syntax checks used by the repository's cu
 
 ```bash
 python -m compileall -q server.py relay_server.py kaggle_agent.py nvenc_stream.py
+python scripts/build_firebase_frontend.py --check
+python -m unittest discover -s tests -v
 python tests/check_frontend_js.py
 ```
 
