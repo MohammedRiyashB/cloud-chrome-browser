@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#08090c">
+<title>Cloud Chrome · Dual Virtual Gamepad Lab</title>
+<style>
+:root{color-scheme:dark;--bg:#08090c;--panel:#131922;--line:#ffffff35;--muted:#aab5c5;--lime:#b8f36b;--blue:#8dc5ff;--amber:#ffc66d;--red:#ff8989;--key:clamp(42px,6.3vw,106px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:#f5f7fb;font-family:Inter,system-ui,Arial,sans-serif;touch-action:none;overscroll-behavior:none;user-select:none}
+#stage{position:fixed;inset:0;overflow:hidden;background:radial-gradient(ellipse at 50% 50%,#192333,#07090d 72%);touch-action:none}
+#topbar{position:absolute;z-index:5;left:0;right:0;top:0;display:flex;align-items:center;justify-content:space-between;gap:7px;padding:8px 10px;background:#070a10c9;border-bottom:1px solid #ffffff18;backdrop-filter:blur(14px)}
+.brand{font-size:10px;font-weight:900;letter-spacing:.11em;color:#e7edf7;white-space:nowrap}.brand span{color:var(--lime)}
+.pill{border:1px solid #ffffff2c;border-radius:20px;padding:5px 8px;background:#0a0d13;color:var(--muted);font-size:9px;white-space:nowrap}
+.pill.good{color:var(--lime);border-color:#b8f36b66}.pill.warn{color:var(--amber);border-color:#ffc66d66}
+.actions{display:flex;gap:5px;align-items:center}
+.topbtn{border:1px solid #ffffff30;border-radius:18px;background:#151d28;color:#e9eff7;padding:7px 9px;font-size:10px;font-weight:850;white-space:nowrap}
+.topbtn.active{background:var(--lime);color:#10150a;border-color:var(--lime)}
+#gamepadMenu{position:absolute;z-index:7;left:50%;top:8%;transform:translateX(-50%);width:clamp(42px,5.4vw,70px);height:clamp(42px,5.4vw,70px);border:1.5px solid #b8f36b99;border-radius:50%;background:radial-gradient(circle at 35% 25%,#3b4b34,#111a18 70%);color:var(--lime);font-size:clamp(20px,2.4vw,30px);box-shadow:0 0 24px #b8f36b22}
+#gamepadMenu:active{transform:translateX(-50%) scale(.94);background:#b8f36b;color:#111}
+.control{position:absolute;display:grid;place-items:center;width:var(--key);height:var(--key);border:1.4px solid #e8efff88;border-radius:50%;background:#151c27b8;color:#f6f8fc;text-shadow:0 1px 5px #000;font-size:clamp(12px,1.55vw,21px);font-weight:800;touch-action:none;user-select:none;box-shadow:inset 0 0 18px #ffffff08;transition:background .05s,border-color .05s;outline:none}
+.control small{font-size:8px;display:block;opacity:.72;font-weight:650;margin-top:1px}
+.control.down{background:#eef4ff;color:#10151d;border-color:#fff;text-shadow:none;box-shadow:0 0 24px #ffffff55,inset 0 0 16px #0002}
+.control.special{background:#182131bb;border-color:#8dc5ff88;color:var(--blue)}
+.control.special.down{background:var(--blue);color:#0e1720}
+.small{width:clamp(40px,5.1vw,75px);height:clamp(31px,3.8vw,56px);border-radius:99px;font-size:clamp(9px,1.2vw,15px)}
+#lt{left:7%;top:14%}#lb{left:18%;top:14%}#rb{right:18%;top:14%}#rt{right:7%;top:14%}
+#select{left:36%;top:14%}#start{right:36%;top:14%}
+#dpad{position:absolute;left:3.5%;top:38%;width:17%;height:34%;min-width:116px;min-height:130px}
+.dpad-key{position:absolute;width:34%;height:34%;border-radius:50%;font-size:clamp(16px,2vw,27px)}
+#du{left:33%;top:0}#dd{left:33%;bottom:0}#dl{left:0;top:33%}#dr{right:0;top:33%}
+.stick{position:absolute;width:clamp(108px,16.3vw,194px);height:clamp(108px,16.3vw,194px);border:1.5px solid #e8efff78;border-radius:50%;background:#0b1019bd;touch-action:none;box-shadow:inset 0 0 26px #ffffff0b}
+.stick:before{content:"";position:absolute;inset:12%;border:1px solid #ffffff26;border-radius:50%}
+.stick:after{content:"";position:absolute;inset:28%;border-radius:50%;background:#ffffff0b;pointer-events:none}
+#left-stick{left:20.5%;bottom:4%}#right-stick{right:20.5%;bottom:4%}
+.knob{position:absolute;left:50%;top:50%;width:44%;height:44%;transform:translate(-50%,-50%);border-radius:50%;border:1px solid #ffffff55;background:radial-gradient(circle at 35% 28%,#ffffffea,#a7adbbd5 58%,#606978ed);box-shadow:0 5px 16px #000a;pointer-events:none}
+.knob:after{content:"";position:absolute;inset:28%;border-radius:50%;background-image:radial-gradient(#535d6a 1px,transparent 1.5px);background-size:6px 6px;opacity:.7}
+#l3{left:10%;bottom:5%}#r3{right:10%;bottom:5%}
+#face{position:absolute;right:3.5%;top:36%;width:17%;height:37%;min-width:116px;min-height:150px}
+.face-key{position:absolute;width:35%;height:35%;font-weight:950}
+#fy{left:32%;top:0}#fx{left:0;top:32%}#fb{right:0;top:32%}#fa{left:32%;bottom:0}
+#guide{left:50%;top:63%;transform:translateX(-50%);width:clamp(42px,5vw,68px);height:clamp(35px,4vw,53px);border-radius:15px;font-size:11px}
+#native-menu{left:50%;top:75%;transform:translateX(-50%);width:clamp(42px,5vw,68px);height:clamp(33px,4vw,51px);border-radius:15px;font-size:10px}
+#centre-readout{position:absolute;left:50%;top:34%;transform:translateX(-50%);width:min(24%,260px);min-width:150px;text-align:center;padding:9px 10px;border:1px solid #ffffff23;border-radius:13px;background:#070b12a8;backdrop-filter:blur(8px);pointer-events:none}
+#centre-readout strong{font-size:10px;letter-spacing:.11em;color:#e1eaf8}
+#centre-readout small{display:block;color:var(--muted);font:9px/1.6 ui-monospace,monospace;margin-top:4px}
+#compare{position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);display:none;gap:6px;width:min(34%,330px)}
+#compare.show{display:flex}
+.compare-card{flex:1;min-width:0;border:1px solid #ffffff20;border-radius:10px;padding:7px;background:#080d15e8}
+.compare-card b{display:block;font-size:9px;letter-spacing:.08em}.compare-card small{display:block;font:9px/1.55 ui-monospace,monospace;color:#aab5c5;margin-top:4px}
+#modePanel,#linkPanel,#logPanel{position:absolute;z-index:12;left:50%;top:50%;transform:translate(-50%,-50%);width:min(430px,91vw);max-height:86dvh;overflow:auto;padding:17px;border:1px solid #546173;border-radius:18px;background:#0b111beF;box-shadow:0 24px 80px #000d;backdrop-filter:blur(20px);display:none;touch-action:pan-y}
+#modePanel.open,#linkPanel.open,#logPanel.open{display:block}
+.modal-head{display:flex;justify-content:space-between;gap:10px;align-items:center}.modal-head h2{margin:0;font-size:17px}.close{border:1px solid #ffffff33;border-radius:10px;background:#1a2532;color:#fff;padding:6px 9px}
+.mode-option{display:block;width:100%;text-align:left;margin-top:9px;padding:12px;border:1px solid #ffffff25;border-radius:12px;background:#111b28;color:#fff}
+.mode-option.active{border-color:var(--lime);background:#17251a}.mode-option b{display:block;font-size:13px}.mode-option small{display:block;margin-top:4px;color:#aab7c8;font-size:10px;line-height:1.45}
+.note{font-size:10px;line-height:1.55;color:#aab5c5;margin-top:10px}
+.input{width:100%;height:47px;margin-top:10px;border:1px solid #59687c;border-radius:10px;background:#070b12;color:white;text-align:center;font-size:22px;letter-spacing:.34em;font-weight:900}
+.select{width:100%;margin-top:8px;padding:9px;border:1px solid #39495e;border-radius:9px;background:#101926;color:#fff}
+.modal-actions{display:flex;gap:7px;margin-top:10px}.modal-actions button{flex:1;border:1px solid #ffffff30;border-radius:9px;background:#1a2836;color:#fff;padding:10px;font-weight:850;font-size:11px}.modal-actions .primary{background:var(--lime);color:#10150a;border-color:var(--lime)}
+#logs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.logbox{min-width:0;border:1px solid #ffffff22;border-radius:10px;background:#070b12;padding:9px}
+.logbox h3{margin:0 0 7px;font-size:10px;letter-spacing:.1em}
+.logitems{max-height:210px;overflow:auto;font:9px/1.55 ui-monospace,monospace;color:#b9c5d5;overflow-wrap:anywhere}
+.logline{padding:3px 0;border-bottom:1px solid #ffffff10}.logline strong{color:var(--lime)}.logline.gfn strong{color:var(--blue)}
+#disconnect{position:absolute;z-index:4;right:9px;bottom:8px;padding:6px 9px;border:1px solid #ffffff30;border-radius:16px;background:#090b10bb;color:#cbd0da;font-size:9px;display:none}
+#disconnect.show{display:block}
+#footer{position:absolute;left:50%;bottom:1%;transform:translateX(-50%);color:#8290a4;font-size:8px;letter-spacing:.04em;white-space:nowrap;pointer-events:none}
+@media(orientation:portrait){#stage{inset:auto;width:100dvh;height:100vw;left:50%;top:50%;transform:translate(-50%,-50%) rotate(90deg)}}
+@media(max-height:440px){:root{--key:clamp(35px,7.5vh,65px)}#compare{top:48%;}#dpad{min-width:92px;min-height:92px}#face{min-width:94px;min-height:112px}.stick{width:clamp(92px,26vh,132px);height:clamp(92px,26vh,132px)}#centre-readout{top:31%;padding:6px;min-width:130px}#compare{top:53%}#guide{top:63%}#native-menu{top:75%}#gamepadMenu{top:9%}}
+@media(max-width:620px) and (orientation:landscape){#topbar{padding:5px 7px}.brand{font-size:8px}.pill{font-size:8px;padding:4px 6px}.topbtn{font-size:8px;padding:5px 7px}#centre-readout{width:22%;min-width:125px}#compare{width:32%}#logs{grid-template-columns:1fr}}
+</style>
+
+<script src="/backend-config.js"></script>
+<script src="/backend.js"></script>
+</head>
+<body>
+<main id="stage" aria-label="Two-mode touchscreen virtual gamepad test lab">
+ <header id="topbar">
+  <div><div class="brand">CLOUD <span>CHROME</span></div><div class="pill" id="modeBadge">OUR VIRTUAL GAMEPAD</div></div>
+  <div class="actions">
+   <span class="pill warn" id="colabBadge">COLAB LOG · CONNECTING</span>
+   <button class="topbtn" id="logsBtn">LOGS</button>
+   <button class="topbtn" id="linkBtn">LINK TV</button>
+   <button class="topbtn" id="exportBtn">EXPORT</button>
+  </div>
+ </header>
+ <button id="gamepadMenu" aria-label="Open gamepad mode menu" title="Choose gamepad test">🎮</button>
+
+ <button class="control" id="lt" data-control="LT">LT</button>
+ <button class="control" id="lb" data-control="LB">LB</button>
+ <button class="control small special" id="select" data-control="SELECT">SELECT</button>
+ <button class="control small special" id="start" data-control="START">START</button>
+ <button class="control" id="rb" data-control="RB">RB</button>
+ <button class="control" id="rt" data-control="RT">RT</button>
+
+ <section id="dpad" aria-label="Directional pad">
+  <button class="control dpad-key" id="du" data-control="DPAD_UP" aria-label="D-pad up">⌃</button>
+  <button class="control dpad-key" id="dd" data-control="DPAD_DOWN" aria-label="D-pad down">⌄</button>
+  <button class="control dpad-key" id="dl" data-control="DPAD_LEFT" aria-label="D-pad left">‹</button>
+  <button class="control dpad-key" id="dr" data-control="DPAD_RIGHT" aria-label="D-pad right">›</button>
+ </section>
+ <div class="stick" id="left-stick" data-axis="0" role="button" aria-label="Left analog stick"><div class="knob"></div></div>
+ <button class="control small special" id="l3" data-control="L3">L3</button>
+
+ <section id="face" aria-label="ABXY buttons">
+  <button class="control face-key" id="fy" data-control="Y" aria-label="Y">Y</button>
+  <button class="control face-key" id="fx" data-control="X" aria-label="X">X</button>
+  <button class="control face-key" id="fb" data-control="B" aria-label="B">B</button>
+  <button class="control face-key" id="fa" data-control="A" aria-label="A">A</button>
+ </section>
+ <div class="stick" id="right-stick" data-axis="2" role="button" aria-label="Right analog stick"><div class="knob"></div></div>
+ <button class="control small special" id="r3" data-control="R3">R3</button>
+ <button class="control special" id="guide" data-control="GUIDE">GUIDE</button>
+ <button class="control special" id="native-menu" data-control="MENU">MENU 82</button>
+
+ <section id="centre-readout">
+  <strong id="activeTitle">OUR VIRTUAL GAMEPAD</strong>
+  <small id="liveSummary">0 / 17 buttons · LX 0.00 · LY 0.00</small>
+  <small id="relaySummary">Local touchscreen test · no TV link</small>
+ </section>
+ <section id="compare" aria-label="Two controller comparison">
+  <div class="compare-card"><b style="color:var(--lime)">OUR PAD</b><small id="ourCompare">0 buttons active<br>0.00 / 0.00 axes</small></div>
+  <div class="compare-card"><b style="color:var(--blue)">GFN REFERENCE</b><small id="gfnCompare">0 buttons active<br>0.00 / 0.00 axes</small></div>
+ </section>
+
+ <section id="modePanel" aria-label="Choose virtual gamepad mode">
+  <div class="modal-head"><h2>🎮 Gamepad Test Menu</h2><button class="close" id="closeModes">CLOSE</button></div>
+  <button class="mode-option active" data-mode="our">
+   <b>1 · Our Virtual Gamepad</b>
+   <small>Original Cloud Chrome 17-button / 4-axis layout. Standard browser gamepad mapping. Local test or TV relay.</small>
+  </button>
+  <button class="mode-option" data-mode="gfn">
+   <b>2 · GeForce NOW Virtual Gamepad</b>
+   <small>GFN 6.41 native-layout reference simulation. Uses Android key codes, left/right stick scale 1.00 / 0.90, 0.10 overlay deadspot, +10% touch area, and GFN-style event logging. The DEX profile also exposes 0.15 stick and 0.90 trigger thresholds.</small>
+  </button>
+  <button class="mode-option" data-mode="compare">
+   <b>3 · Dual Test · Our Pad + GFN</b>
+   <small>One touchscreen press drives both independent mapping states. Compare button indexes, raw GFN key codes, axes, and separate logs.</small>
+  </button>
+  <div class="note">GFN mode reproduces the mappings observed in the uploaded APK. It does not launch NVIDIA's private Android overlay or call its native streaming library.</div>
+ </section>
+
+ <section id="linkPanel" aria-label="Connect virtual gamepad to TV">
+  <div class="modal-head"><h2>Connect Virtual Pad to TV</h2><button class="close" id="closeLink">CLOSE</button></div>
+  <p class="note">Enter the 6-digit PIN shown on the Cloud Chrome TV viewer. The chosen source is normalized to Cloud Chrome's 17 buttons and 4 axes before it is sent through the existing relay.</p>
+  <input class="input" id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" aria-label="Six-digit TV PIN">
+  <label class="note" for="relaySource">Input source sent to the TV in Compare mode</label>
+  <select class="select" id="relaySource"><option value="our">Our Virtual Gamepad</option><option value="gfn">GFN-mapped Virtual Gamepad</option></select>
+  <div class="modal-actions"><button id="disconnectBtn">DISCONNECT</button><button class="primary" id="connectBtn">PAIR VIRTUAL PAD</button></div>
+  <p class="note" id="linkError" style="color:#ffaaaa;min-height:14px"></p>
+ </section>
+
+ <section id="logPanel" aria-label="Separate local and Colab logs">
+  <div class="modal-head"><h2>Input Logs · Our vs GFN</h2><button class="close" id="closeLogs">CLOSE</button></div>
+  <div class="note" id="logStatus">Local logs appear here. Colab receives bounded event batches when its log socket is connected.</div>
+  <div id="logs">
+   <div class="logbox"><h3 style="color:var(--lime)">OUR VIRTUAL GAMEPAD · STANDARD</h3><div class="logitems" id="ourLog"></div></div>
+   <div class="logbox"><h3 style="color:var(--blue)">GFN VIRTUAL GAMEPAD · NATIVE MAP</h3><div class="logitems" id="gfnLog"></div></div>
+  </div>
+  <div class="modal-actions"><button id="clearLogs">CLEAR BOTH LOGS</button><button class="primary" id="exportLogs">EXPORT BOTH LOGS</button></div>
+  <div class="note">Colab runtime lines use the prefix [gamepad-lab]. This endpoint writes temporary service logs; it is not a permanent database.</div>
+ </section>
+
+ <button id="disconnect" class="hide">DISCONNECT FROM TV</button>
+ <div id="footer">TOUCHSCREEN VIRTUAL CONTROLLER · 17 BUTTONS · 4 AXES · DUAL MAPPING TEST · NO USB DEVICE REQUIRED</div>
+</main>
+<script>
+(()=>{
+"use strict";
+const $=id=>document.getElementById(id);
+const CONTROL={
+ A:{index:0,code:96},B:{index:1,code:97},X:{index:2,code:99},Y:{index:3,code:100},
+ LB:{index:4,code:102},RB:{index:5,code:103},LT:{index:6,code:104},RT:{index:7,code:105},
+ SELECT:{index:8,code:4},START:{index:9,code:108},L3:{index:10,code:106},R3:{index:11,code:107},
+ DPAD_UP:{index:12,code:19},DPAD_DOWN:{index:13,code:20},DPAD_LEFT:{index:14,code:21},DPAD_RIGHT:{index:15,code:22},
+ GUIDE:{index:16,code:600},MENU:{index:16,code:82}
+};
+const DISPLAY={DPAD_UP:"D-UP",DPAD_DOWN:"D-DOWN",DPAD_LEFT:"D-LEFT",DPAD_RIGHT:"D-RIGHT"};
+const sources={
+ our:{buttons:Array(17).fill(0),axes:[0,0,0,0],active:new Map(),logs:[],queue:[],wireEvents:[],seq:0},
+ gfn:{buttons:Array(17).fill(0),axes:[0,0,0,0],active:new Map(),logs:[],queue:[],wireEvents:[],seq:0}
+};
+let mode="our",session=(crypto.randomUUID?crypto.randomUUID():"lab-"+Date.now()+"-"+Math.random().toString(16).slice(2));
+let telemetry=null,telemetryReady=false,telemetryRetry=1000,telemetryTimer=0,telemetryAck=0;
+let relay=null,relayLinked=false,relayRetry=1000,relayTimer=0,relaySeq=0,ackCount=0;
+let dpadPointer=null,startPressAt=0,startHoldTimer=0;
+const stickPointers=new Map();
+
+function targets(){return mode==="compare"?["our","gfn"]:[mode];}
+function mapControl(name,source){
+ const spec=CONTROL[name];if(!spec)return null;
+ if(source==="our")return {index:spec.index,nativeCode:null};
+ return {index:spec.index,nativeCode:spec.code};
+}
+function activeRelaySource(){return $("relaySource").value==="gfn"?"gfn":"our";}
+function eventName(name){return DISPLAY[name]||name;}
+function cleanValue(v){return Math.max(0,Math.min(1,Number(v)||0));}
+function pushLocal(source,type,detail){
+ const s=sources[source],entry={time:new Date().toISOString(),source,type,detail};
+ s.logs.push(entry);if(s.logs.length>600)s.logs.shift();
+ const el=document.createElement("div");el.className="logline"+(source==="gfn"?" gfn":"");
+ const strong=document.createElement("strong");strong.textContent=new Date().toLocaleTimeString()+" "+type;
+ el.append(strong,document.createTextNode(" · "+detail));$(""+source+"Log").prepend(el);
+ while($(""+source+"Log").children.length>110)$(""+source+"Log").lastChild.remove();
+ $("logStatus").textContent="Latest: "+source.toUpperCase()+" · "+type;
+}
+function queueRender(source,event){
+ const s=sources[source],copy=JSON.parse(JSON.stringify(event));
+ s.queue.push(copy);s.wireEvents.push(copy);
+ if(s.queue.length>100)s.queue.splice(0,s.queue.length-100);
+ if(s.wireEvents.length>600)s.wireEvents.splice(0,s.wireEvents.length-600);
+}
+function makeKeyEvent(source,name,action,value,duration=0){
+ const mapped=mapControl(name,source);
+ if(!mapped)return;
+ if(source==="our"){
+  return {event:"BUTTON",eventType:"STANDARD_BUTTON",control:eventName(name),action,value:cleanValue(value),buttonIndex:mapped.index,durationMs:Math.round(duration)};
+ }
+ return {
+  event:"GFN_KEY_EVENT",eventType:"KEY",control:eventName(name),action,androidAction:action==="DOWN"?0:1,nativeCode:mapped.nativeCode,
+  buttonIndex:mapped.index,mappedControllerId:0,realGcId:0,captureTimestampUs:Math.round(performance.now()*1000),value:cleanValue(value),durationMs:Math.round(duration)
+ };
+}
+function recomputeButton(source,index){
+ const s=sources[source];let value=0;
+ s.active.forEach((v,name)=>{const mapped=mapControl(name,source);if(mapped&&mapped.index===index)value=Math.max(value,v);});
+ s.buttons[index]=value;
+}
+function setButton(name,value,origin="touch",duration=0){
+ const val=cleanValue(value),changed=[];
+ const buttonElement=document.querySelector('[data-control="'+name+'"]');
+ if(buttonElement)buttonElement.classList.toggle("down",val>.04);
+ targets().forEach(source=>{
+  const mapped=mapControl(name,source);if(!mapped)return;
+  const state=sources[source],before=state.active.get(name)||0;
+  if(Math.abs(before-val)<.004)return;
+  if(val>0.004)state.active.set(name,val);else state.active.delete(name);
+  recomputeButton(source,mapped.index);
+  const action=val>.04?"DOWN":"UP";
+  const record=makeKeyEvent(source,name,action,val,duration);
+  pushLocal(source,action,eventName(name)+" · "+(source==="gfn"?"Android keyCode "+mapped.nativeCode+" · ":"button "+mapped.index+" · ")+"value "+val.toFixed(2)+" · "+origin);
+  queueRender(source,record);changed.push(source);
+  if(name==="START"&&action==="UP"&&duration>=1800&&source==="gfn"){
+   const longEvent={event:"GFN_START_LONG_HOLD",control:"START",action:"LONG_HOLD",nativeCode:108,buttonIndex:9,durationMs:Math.round(duration)};
+   pushLocal(source,"LONG START","Held "+Math.round(duration)+" ms · APK shortcut threshold 1800 ms");
+   queueRender(source,longEvent);
+  }
+ });
+ updateView();changed.forEach(sendRelayState);
+}
+function deadzoneStick(x,y,dead,scale){
+ const len=Math.hypot(x,y);if(len<=dead)return [0,0];
+ const mag=Math.min(1,(Math.min(1,len)-dead)/(1-dead))*scale;
+ return [Math.max(-1,Math.min(1,x/len*mag)),Math.max(-1,Math.min(1,y/len*mag))];
+}
+function setStick(axis,x,y,origin="touch"){
+ const raw=[Math.max(-1,Math.min(1,x)),Math.max(-1,Math.min(1,y))];
+ targets().forEach(source=>{
+  const s=sources[source];
+  const values=source==="gfn"?deadzoneStick(raw[0],raw[1],.10,axis===0?1:.90):raw;
+  s.axes[axis]=values[0];s.axes[axis+1]=values[1];
+  const rec=source==="our"
+   ?{event:"AXIS_MOVE",eventType:"STANDARD_AXIS",control:axis===0?"LEFT_STICK":"RIGHT_STICK",action:"MOVE",axes:s.axes.slice(),buttons:s.buttons.slice()}
+   :{event:"GFN_MOTION_EVENT",eventType:"MOTION",control:axis===0?"LEFT_STICK":"RIGHT_STICK",action:"MOVE",nativeCode:-1,buttonIndex:-1,mappedControllerId:0,realGcId:0,captureTimestampUs:Math.round(performance.now()*1000),axes:s.axes.slice(),buttons:s.buttons.slice()};
+  if(!s._lastAxisLog||performance.now()-s._lastAxisLog>90){
+   s._lastAxisLog=performance.now();
+   pushLocal(source,"STICK MOVE",(axis===0?"LEFT":"RIGHT")+" · X "+values[0].toFixed(3)+" · Y "+values[1].toFixed(3)+(source==="gfn"?" · deadzone 0.10 · scale "+(axis===0?"1.00":"0.90"):""));
+   queueRender(source,rec);
+  }
+ });
+ updateStickKnob(axis,raw[0],raw[1]);updateView();targets().forEach(sendRelayState);
+}
+function updateStickKnob(axis,x,y){
+ const knob=$(axis===0?"left-stick":"right-stick").querySelector(".knob");
+ knob.style.left=(50+x*36)+"%";knob.style.top=(50+y*36)+"%";
+}
+function pointerStick(element){
+ const axis=Number(element.dataset.axis),knob=element.querySelector(".knob");
+ function move(e){
+  const r=element.getBoundingClientRect(),radius=Math.min(r.width,r.height)*.36;
+  let x=(e.clientX-r.left-r.width/2)/radius,y=(e.clientY-r.top-r.height/2)/radius;
+  if(window.innerWidth<window.innerHeight){const temp=x;x=y;y=-temp;}
+  const len=Math.hypot(x,y);if(len>1){x/=len;y/=len;}
+  if(len<.03){x=0;y=0;}
+  setStick(axis,x,y);
+ }
+ function center(){knob.style.left="50%";knob.style.top="50%";targets().forEach(src=>{sources[src].axes[axis]=0;sources[src].axes[axis+1]=0;});updateView();}
+ element.addEventListener("pointerdown",e=>{e.preventDefault();stickPointers.set(axis,e.pointerId);element.setPointerCapture(e.pointerId);move(e);pushLocal(mode==="compare"?"our":mode,"STICK START",axis===0?"LEFT STICK":"RIGHT STICK");});
+ element.addEventListener("pointermove",e=>{if(stickPointers.get(axis)===e.pointerId){e.preventDefault();move(e);}});
+ const release=e=>{if(stickPointers.get(axis)!==e.pointerId)return;stickPointers.delete(axis);center();setStick(axis,0,0,"release");pushLocal(mode==="compare"?"our":mode,"STICK RELEASE",axis===0?"LEFT STICK":"RIGHT STICK");};
+ element.addEventListener("pointerup",release);element.addEventListener("pointercancel",release);
+ element.addEventListener("lostpointercapture",release);
+}
+pointerStick($("left-stick"));pointerStick($("right-stick"));
+
+document.querySelectorAll("[data-control]").forEach(el=>{
+ const name=el.dataset.control;let pointer=null,pressedAt=0;
+ el.addEventListener("pointerdown",e=>{
+  e.preventDefault();pointer=e.pointerId;pressedAt=performance.now();try{el.setPointerCapture(pointer)}catch(_){}
+  if(name==="START"){startPressAt=pressedAt;if(startHoldTimer)clearTimeout(startHoldTimer);startHoldTimer=setTimeout(()=>{if(pointer!==null)pushLocal(mode==="compare"?"gfn":mode,"START HOLD","Long-press threshold 1800 ms reached");},1800);}
+  const pressure=(name==="LT"||name==="RT")&&e.pointerType==="touch"&&e.pressure>.05?e.pressure:1;
+  setButton(name,pressure);
+ });
+ el.addEventListener("pointermove",e=>{
+  if(pointer!==e.pointerId)return;
+  if(name==="LT"||name==="RT"){const p=e.pointerType==="touch"&&e.pressure>.05?e.pressure:1;setButton(name,p,"pressure");}
+ });
+ const release=e=>{
+  if(pointer!==e.pointerId)return;
+  e.preventDefault();const duration=performance.now()-pressedAt;pointer=null;
+  if(name==="START"&&startHoldTimer){clearTimeout(startHoldTimer);startHoldTimer=0;}
+  setButton(name,0,"release",duration);
+ };
+ el.addEventListener("pointerup",release);el.addEventListener("pointercancel",release);
+ el.addEventListener("lostpointercapture",release);
+ el.addEventListener("contextmenu",e=>e.preventDefault());
+});
+// D-pad supports a finger sliding between the four directions.
+document.querySelectorAll("#dpad .dpad-key").forEach(el=>el.addEventListener("pointerdown",e=>{dpadPointer=e.pointerId;},true));
+document.addEventListener("pointermove",e=>{
+ if(dpadPointer!==e.pointerId)return;
+ const target=document.elementFromPoint(e.clientX,e.clientY)?.closest("#dpad .dpad-key");
+ const name=target?target.dataset.control:null;
+ ["DPAD_UP","DPAD_DOWN","DPAD_LEFT","DPAD_RIGHT"].forEach(n=>setButton(n,n===name?1:0,"D-pad swipe"));
+},{passive:true});
+function clearDpad(e){
+ if(dpadPointer!==e.pointerId)return;dpadPointer=null;
+ ["DPAD_UP","DPAD_DOWN","DPAD_LEFT","DPAD_RIGHT"].forEach(n=>setButton(n,0,"D-pad release"));
+}
+document.addEventListener("pointerup",clearDpad);document.addEventListener("pointercancel",clearDpad);
+
+function updateCompare(){
+ const o=sources.our,g=sources.gfn;
+ $("ourCompare").innerHTML=o.buttons.filter(v=>v>.12).length+" buttons active<br>"+o.axes.map(v=>v.toFixed(2)).join(" / ");
+ $("gfnCompare").innerHTML=g.buttons.filter(v=>v>.12).length+" buttons active<br>"+g.axes.map(v=>v.toFixed(2)).join(" / ");
+}
+function updateView(){
+ const source=mode==="gfn"?"gfn":"our",s=sources[source];
+ $("modeBadge").textContent=mode==="gfn"?"GFN VIRTUAL GAMEPAD":mode==="compare"?"DUAL TEST · OUR + GFN":"OUR VIRTUAL GAMEPAD";
+ $("activeTitle").textContent=mode==="gfn"?"GFN NATIVE-MAP REFERENCE":mode==="compare"?"DUAL INPUT COMPARISON":"OUR STANDARD VIRTUAL GAMEPAD";
+ $("liveSummary").textContent=s.buttons.filter(v=>v>.12).length+" / 17 buttons · LX "+s.axes[0].toFixed(2)+" · LY "+s.axes[1].toFixed(2);
+ $("relaySummary").textContent=relayLinked?"TV relay connected · "+activeRelaySource().toUpperCase()+" source":"Local touchscreen test · no TV link";
+ $("compare").classList.toggle("show",mode==="compare");updateCompare();
+ $("gamepadMenu").setAttribute("aria-label","Open gamepad mode menu");
+ document.querySelectorAll(".mode-option").forEach(el=>el.classList.toggle("active",el.dataset.mode===mode));
+}
+function setMode(next){
+ if(!["our","gfn","compare"].includes(next))return;
+ mode=next;$("modePanel").classList.remove("open");
+ pushLocal(next==="gfn"?"gfn":"our","MODE SELECTED",next==="gfn"?"GeForce NOW native-style controller map":next==="compare"?"Both maps receive the same touch events":"Original Cloud Chrome standard gamepad");
+ targets().forEach(source=>queueRender(source,{event:"MODE_SELECTED",eventType:"SYSTEM",control:next.toUpperCase(),action:"SELECTED",nativeCode:-1,buttonIndex:-1}));
+ updateView();telemetrySourcesChanged();
+}
+
+function connectTelemetry(){
+ if(telemetry&&[WebSocket.OPEN,WebSocket.CONNECTING].includes(telemetry.readyState))return;
+ const telemetryUrl = window.CloudChromeNetwork.websocket("/gamepad-test/ws");
+ if(!telemetryUrl){$("colabBadge").textContent="BACKEND URL NEEDED";$("colabBadge").className="pill warn";$("logStatus").textContent=window.CloudChromeNetwork.configurationError();return;}
+ let socket;
+ try{socket=new WebSocket(telemetryUrl);}catch(_){telemetryFailed();return;}
+ telemetry=socket;
+ socket.onopen=()=>{if(telemetry!==socket)return;telemetryReady=true;telemetryRetry=1000;$("colabBadge").textContent="COLAB LOG · LIVE";$("colabBadge").className="pill good";$("logStatus").textContent="Connected to the local Colab /gamepad-test/ws diagnostics endpoint.";};
+ socket.onmessage=e=>{
+  if(telemetry!==socket)return;let msg;try{msg=JSON.parse(e.data)}catch(_){return;}
+  if(msg.type==="logged"){$("colabBadge").textContent="COLAB LOG · SAVED";$("colabBadge").className="pill good";telemetryAck=Date.now();}
+ };
+ socket.onerror=()=>{if(telemetry===socket)telemetryFailed();};
+ socket.onclose=()=>{if(telemetry!==socket)return;telemetry=null;telemetryReady=false;telemetryFailed();};
+}
+function telemetryFailed(){
+ $("colabBadge").textContent="COLAB LOG · RETRY";$("colabBadge").className="pill warn";
+ if(telemetryTimer)clearTimeout(telemetryTimer);
+ telemetryTimer=setTimeout(()=>{telemetryRetry=Math.min(telemetryRetry*2,8000);connectTelemetry();},telemetryRetry);
+}
+function telemetrySourcesChanged(){
+ if(!telemetryReady)return;
+ sendTelemetryBatch("our",[]);
+ sendTelemetryBatch("gfn",[]);
+}
+function sendTelemetryBatch(source,extraEvents){
+ if(!telemetryReady||!telemetry||telemetry.readyState!==WebSocket.OPEN)return;
+ const state=sources[source],events=state.queue.splice(0,24).concat(extraEvents||[]);
+ if(!events.length)return;
+ const packet={type:"batch",session,mode,source,events:events.map(e=>({
+  event:e.event,eventType:e.eventType??"",control:e.control,action:e.action,androidAction:e.androidAction??-1,
+  nativeCode:e.nativeCode??-1,buttonIndex:e.buttonIndex??-1,mappedControllerId:e.mappedControllerId??-1,
+  realGcId:e.realGcId??-1,captureTimestampUs:e.captureTimestampUs??0,
+  value:e.value??undefined,durationMs:e.durationMs??0,axes:e.axes??undefined,buttons:e.buttons??undefined
+ })),snapshot:{activeButtons:state.buttons.filter(v=>v>.12).length,buttons:state.buttons,axes:state.axes}};
+ try{telemetry.send(JSON.stringify(packet));}catch(_){telemetryFailed();}
+}
+setInterval(()=>{
+ connectTelemetry();
+ ["our","gfn"].forEach(source=>sendTelemetryBatch(source,[]));
+},1000);
+connectTelemetry();
+
+function sendRelayState(source){
+ if(!relayLinked||!relay||relay.readyState!==WebSocket.OPEN||source!==activeRelaySource())return;
+ const s=sources[source],seq=++relaySeq;
+ relay.send(JSON.stringify({type:"gamepad",axes:s.axes.slice(),buttons:s.buttons.slice(),seq,client_ts:performance.now(),ack:seq%12===0}));
+}
+function connectTV(pin){
+ if(relayTimer){clearTimeout(relayTimer);relayTimer=0;}
+ const relayUrl = window.CloudChromeNetwork.websocket("/controller/ws");
+ if(!relayUrl){$("linkError").textContent=window.CloudChromeNetwork.configurationError();return;}
+ const socket=new WebSocket(relayUrl);relay=socket;
+ $("connectBtn").disabled=true;$("connectBtn").textContent="CONNECTING…";
+ socket.onopen=()=>{if(relay===socket)socket.send(JSON.stringify({pin}));};
+ socket.onmessage=e=>{
+  if(relay!==socket)return;let msg;try{msg=JSON.parse(e.data)}catch(_){return;}
+  if(msg.type==="connected"){
+   relayLinked=true;relayRetry=1000;$("linkPanel").classList.remove("open");$("disconnect").classList.remove("hide");$("linkBtn").classList.add("active");$("linkBtn").textContent="TV LINKED";
+   $("linkError").textContent="";statusRelay();sendRelayState(activeRelaySource());
+  }else if(msg.type==="gamepad-ack"&&Number.isFinite(Number(msg.client_ts))){
+   const ms=Math.max(0,Math.round(performance.now()-Number(msg.client_ts)));$("relaySummary").textContent="TV input ACK · "+ms+" ms";
+  }else if(msg.type==="pong"){}
+  else if(msg.type==="error"){$("linkError").textContent=msg.message||"TV relay rejected the PIN.";try{socket.close()}catch(_){}}
+ };
+ socket.onerror=()=>{$("linkError").textContent="TV relay connection error.";};
+ socket.onclose=()=>{
+  if(relay!==socket)return;relay=null;relayLinked=false;$("disconnect").classList.add("hide");$("linkBtn").classList.remove("active");$("linkBtn").textContent="LINK TV";$("connectBtn").disabled=false;$("connectBtn").textContent="PAIR VIRTUAL PAD";
+  updateView();
+ };
+}
+function statusRelay(){updateView();$("connectBtn").disabled=false;$("connectBtn").textContent="PAIRED";}
+$("gamepadMenu").onclick=()=>{$("modePanel").classList.add("open");};
+$("closeModes").onclick=()=>$("modePanel").classList.remove("open");
+document.querySelectorAll(".mode-option").forEach(el=>el.onclick=()=>setMode(el.dataset.mode));
+$("logsBtn").onclick=()=>$("logPanel").classList.add("open");
+$("closeLogs").onclick=()=>$("logPanel").classList.remove("open");
+$("linkBtn").onclick=()=>$("linkPanel").classList.add("open");
+$("closeLink").onclick=()=>$("linkPanel").classList.remove("open");
+$("pin").addEventListener("input",()=>{$("pin").value=$("pin").value.replace(/\D/g,"").slice(0,6);});
+$("connectBtn").onclick=()=>{
+ const pin=$("pin").value.replace(/\D/g,"").slice(0,6);
+ if(pin.length!==6){$("linkError").textContent="Enter all six digits shown on the TV.";return;}
+ connectTV(pin);
+};
+$("disconnectBtn").onclick=()=>{
+ if(relay&&relay.readyState===WebSocket.OPEN){relay.send(JSON.stringify({type:"disconnect"}));relay.close(1000,"Manual disconnect");}
+ relayLinked=false;updateView();
+};
+$("disconnect").onclick=()=>{$("disconnectBtn").click();};
+function clearAll(){
+ ["our","gfn"].forEach(source=>{
+  const state=sources[source];state.buttons.fill(0);state.axes.fill(0);state.active.clear();
+  state.queue=[];state.wireEvents=[];state._lastAxisLog=0;
+  document.getElementById(source+"Log").replaceChildren();
+  state.logs=[];
+ });
+ document.querySelectorAll("[data-control]").forEach(el=>el.classList.remove("down"));
+ [0,2].forEach(axis=>updateStickKnob(axis,0,0));if(relayLinked)sendRelayState(activeRelaySource());updateView();
+}
+$("clearLogs").onclick=()=>clearAll();
+function exportReport(){
+ const report={
+  application:"Cloud Chrome dual virtual gamepad test lab",exportedAt:new Date().toISOString(),mode,
+  apkReference:{package:"com.nvidia.geforcenow",version:"6.41.39474672",kind:"static native-layout / DEX reference simulation; not live NVIDIA app code"},
+  mapping:{our:CONTROL,gfnNativeKeyCodes:{A:96,B:97,X:99,Y:100,LB:102,RB:103,LT:104,RT:105,BACK:4,START:108,L3:106,R3:107,DPAD_UP:19,DPAD_DOWN:20,DPAD_LEFT:21,DPAD_RIGHT:22,MENU:82,GUIDE:600},sticks:{left:{joystickId:0,axisScale:1,deadzone:.1,touchAreaExtra:.1},right:{joystickId:1,axisScale:.9,deadzone:.1,touchAreaExtra:.1},profileStickThreshold:.15,triggerThreshold:.9}},
+  relay:{connected:relayLinked,selectedSource:activeRelaySource(),endpoint:"/controller/ws",colabTelemetryEndpoint:"/gamepad-test/ws",colabTelemetryConnected:telemetryReady},
+  controllers:{our:{buttons:sources.our.buttons,axes:sources.our.axes,events:sources.our.logs,wireEvents:sources.our.wireEvents},gfn:{buttons:sources.gfn.buttons,axes:sources.gfn.axes,events:sources.gfn.logs,wireEvents:sources.gfn.wireEvents}},
+  limitations:["GFN mode simulates APK-observed Android key/motion mapping; it does not run NVIDIA native OSGButton/OSGJoystick or JNI code.","When linked to Cloud Chrome, GFN-mode values are normalized to Cloud Chrome Standard Gamepad 17-button / 4-axis packets.","The currently known Colab runtime lacked /dev/uinput; the browser Gamepad API fallback cannot guarantee GeForce NOW native controller recognition."]
+ };
+ const blob=new Blob([JSON.stringify(report,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download="cloud-chrome-dual-virtual-gamepad-diagnostics.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1200);
+}
+$("exportBtn").onclick=exportReport;$("exportLogs").onclick=exportReport;
+function releaseAll(){
+ ["our","gfn"].forEach(source=>{
+  const state=sources[source];state.buttons.fill(0);state.axes.fill(0);state.active.clear();
+ });
+ document.querySelectorAll("[data-control]").forEach(el=>el.classList.remove("down"));
+ [0,2].forEach(axis=>updateStickKnob(axis,0,0));
+ if(relayLinked){sendRelayState("our");sendRelayState("gfn");}
+ updateView();
+}
+window.addEventListener("blur",releaseAll);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible")releaseAll();});
+setInterval(()=>{
+ if(relayLinked&&relay&&relay.readyState===WebSocket.OPEN)relay.send(JSON.stringify({type:"ping",sent_at:performance.now()}));
+},10000);
+window.addEventListener("pagehide",()=>{
+ if(relayLinked&&relay&&relay.readyState===WebSocket.OPEN)relay.send(JSON.stringify({type:"disconnect"}));
+ if(telemetry&&telemetry.readyState===WebSocket.OPEN)telemetry.close();
+});
+mode="our";updateView();
+pushLocal("our","READY","Original Cloud Chrome 17-button / 4-axis virtual pad loaded");
+pushLocal("gfn","READY","GFN 6.41.39474672 native-layout reference loaded · key codes + stick profile");
+queueRender("our",{event:"SESSION_READY",eventType:"SYSTEM",control:"OUR_PAD",action:"READY",nativeCode:-1,buttonIndex:-1});
+queueRender("gfn",{event:"SESSION_READY",eventType:"SYSTEM",control:"GFN_REFERENCE",action:"READY",nativeCode:-1,buttonIndex:-1});
+})();
+</script>
+</body>
+</html>
