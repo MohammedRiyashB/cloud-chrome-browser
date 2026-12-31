@@ -5,3 +5,4 @@ aiortc==1.18.0
 numpy==2.6.0
 Pillow==13.0.0
 websockets==17.4
+evdev==2.0.0
