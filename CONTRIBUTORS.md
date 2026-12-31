@@ -65,10 +65,7 @@
 | 15 | [FastAPI](https://fastapi.tiangolo.com/) | HTTP and WebSocket application framework. |
 | 16 | [Uvicorn](https://www.uvicorn.org/) | ASGI server. |
 | 17 | [websockets](https://websockets.readthedocs.io/) | WebSocket client/protocol library used by the agent. |
-| 18 | [aiortc](https://github.com/aiortc/aiortc) | WebRTC implementation dependency used by the browser/media pipeline. |
-| 19 | [PyAV](https://pyav.org/) | Video/audio frame and media bindings used with the aiortc pipeline. |
-| 20 | [NumPy](https://numpy.org/) | Numerical array handling for image/frame processing. |
-| 21 | [Pillow](https://python-pillow.org/) | Image loading, conversion, and JPEG frame processing. |
+| 18 | [python-evdev](https://github.com/gvalkov/python-evdev) | Linux evdev/uinput binding used to create the native virtual gamepad. |
 
 ## 🧰 Runtime & automation utilities · 5
 
@@ -105,7 +102,7 @@ flowchart TB
   GPU["Media acceleration<br/>NVIDIA · FFmpeg · PyAV · aiortc"] --> AGENT
   HOST["Hosted relay<br/>Render · WebSockets"] --> TV["TV viewer + phone controller"]
   AGENT <--> HOST
-  WEB["Browser APIs<br/>MSE · Gamepad · WebRTC"] --> TV
+  WEB["Browser APIs<br/>MSE · Gamepad"] --> TV
 ```
 
 ## 🏷️ Recognition vs. GitHub contributor count
