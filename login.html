@@ -237,11 +237,11 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     try {
       const end = sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1);
       const ahead = end - videoScreen.currentTime;
-      if (ahead > 0.9) {
-        const target = Math.max(sourceBuffer.buffered.start(sourceBuffer.buffered.length - 1), end - 0.22);
-        if (target > videoScreen.currentTime + 0.35) videoScreen.currentTime = target;
+      if (ahead > 0.55) {
+        const target = Math.max(sourceBuffer.buffered.start(sourceBuffer.buffered.length - 1), end - 0.16);
+        if (target > videoScreen.currentTime + 0.20) videoScreen.currentTime = target;
       }
-      videoScreen.playbackRate = ahead > 0.35 ? 1.05 : 1.0;
+      videoScreen.playbackRate = ahead > 0.28 ? 1.04 : 1.0;
     } catch (_) {}
   }
   function requestAutoProfile(profile) {
@@ -282,9 +282,9 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     } catch (_) {}
     const stallDelta = qualityStallCount - qualityLastStallCount;
     qualityLastStallCount = qualityStallCount;
-    const overloaded = ahead > 0.82 || mseQueuedBytes > 768 * 1024
+    const overloaded = ahead > 0.65 || mseQueuedBytes > 768 * 1024
       || stallDelta >= 1 || (totalDelta >= 30 && droppedRatio > 0.06);
-    const healthy = ahead < 0.34 && mseQueuedBytes < 128 * 1024
+    const healthy = ahead < 0.25 && mseQueuedBytes < 128 * 1024
       && stallDelta === 0 && (totalDelta < 30 || droppedRatio < 0.025);
     qualityBadWindows = overloaded ? qualityBadWindows + 1 : 0;
     qualityGoodWindows = healthy ? qualityGoodWindows + 1 : 0;
@@ -306,8 +306,30 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
         }
       }
       if (mseQueue.length) {
-        const next = mseQueue.shift(); mseQueuedBytes -= next.byteLength;
-        sourceBuffer.appendBuffer(next);
+        // Merge chunks that are already waiting. This reduces SourceBuffer
+        // append/updateend overhead without waiting for more network data.
+        const batch = [];
+        let totalBytes = 0;
+        const maxBatchBytes = 64 * 1024;
+        while (mseQueue.length) {
+          const next = mseQueue[0];
+          if (batch.length && totalBytes + next.byteLength > maxBatchBytes) break;
+          batch.push(mseQueue.shift());
+          totalBytes += next.byteLength;
+          if (totalBytes >= maxBatchBytes) break;
+        }
+        mseQueuedBytes = Math.max(0, mseQueuedBytes - totalBytes);
+        if (batch.length === 1) {
+          sourceBuffer.appendBuffer(batch[0]);
+        } else {
+          const merged = new Uint8Array(totalBytes);
+          let offset = 0;
+          for (const part of batch) {
+            merged.set(part, offset);
+            offset += part.byteLength;
+          }
+          sourceBuffer.appendBuffer(merged);
+        }
       }
     } catch (error) {
       failH264("TV video buffer error: " + String(error.message || error).slice(0,80) + ".");
@@ -648,7 +670,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       if (!ready) return;
       const now = performance.now();
       if (event.pointerType === "mouse") lastPointerMouseMoveAt = now;
-      if (now - lastMove < 24) return;
+      if (now - lastMove < 16) return;
       lastMove = now;
       const point = imagePoint(event);
       lastPointerPoint = point;
