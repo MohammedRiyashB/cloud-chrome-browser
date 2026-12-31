@@ -20,6 +20,10 @@ input,select{width:100%;height:47px;padding:0 13px;border:1px solid #3c4937;bord
 button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#10150a;font-weight:800;padding:0 16px;cursor:pointer}
 #connect{width:100%;margin-top:12px}
 #gamepad-option{width:100%;margin-top:10px;background:#1c2419;color:#eaf1e3;border:1px solid #536348}
+#colab-open{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;margin:12px 0 16px;border:1px solid #4d86ff;border-radius:10px;background:linear-gradient(135deg,#2563eb,#1746a7);color:#fff;font-size:14px;font-weight:900;letter-spacing:.04em;text-decoration:none}
+#colab-open:focus{outline:3px solid #b8ee75;outline-offset:3px}
+#colab-note{margin:-7px 0 10px;text-align:center;color:#8f9b88;font-size:11px}
+
 #profile-note{font-size:11px;color:#8f9b88;margin:7px 0 0}
 #gamepad-help{margin-top:12px;padding:12px;border:1px solid #46543e;border-radius:10px;background:#0b100a;color:#c7d0bf;font-size:12px;line-height:1.55}
 #gamepad-help code{color:#a5df55;word-break:break-all}
@@ -134,6 +138,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   <form id="panel">
     <div id="logo">CLOUD <span>CHROME</span></div>
     <p>Your cloud gaming browser. Connect to your live Chromium session and continue on the big screen.</p>
+    <a id="colab-open" href="https://8765-gpu-t4-s-ft-usw4a0-2hwey166wmuuy-a.us-west4.prod.r.colab.dev">☁&nbsp; OPEN COLAB CLOUD&nbsp; →</a>
+    <div id="colab-note">Open the currently running Colab session</div>
     <label for="password">ACCESS PASSWORD</label>
     <input id="password" type="password" placeholder="Enter access password" autocomplete="current-password" autocapitalize="off" spellcheck="false">
     <label for="profile">STREAM PROFILE</label>
