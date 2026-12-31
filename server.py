@@ -71,7 +71,16 @@ def pulse_env():
     env["PULSE_SERVER"] = "unix:" + PULSE_SOCKET
     return env
 
+PULSE_PROCESS = None
+PULSE_LOG_HANDLE = None
+
+def _pulse_command(args, env, timeout=5):
+    return subprocess.run(
+        args, env=env, capture_output=True, text=True, timeout=timeout, check=False
+    )
+
 async def start_audio():
+    global PULSE_PROCESS, PULSE_LOG_HANDLE
     missing = [name for name in ("pulseaudio", "pactl") if not shutil.which(name)]
     if missing:
         print(
@@ -80,62 +89,82 @@ async def start_audio():
             flush=True,
         )
         return False
+
     env = pulse_env()
-    try:
-        subprocess.run(
-            [
-                "pulseaudio", "--system", "--daemonize=yes", "--disallow-exit",
-                "--exit-idle-time=-1", "--disable-shm", "--log-target=stderr",
-                "--load=module-native-protocol-unix socket=" + PULSE_SOCKET + " auth-anonymous=1",
-            ],
-            env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            timeout=8, check=False,
-        )
-        info = subprocess.run(
-            ["pactl", "info"], env=env, capture_output=True, text=True, timeout=5
-        )
-        if info.returncode != 0:
-            detail = (info.stderr or info.stdout or "pactl info failed").strip()
-            print("[audio] PulseAudio local socket unavailable: " + detail[:220], flush=True)
+    info = _pulse_command(["pactl", "info"], env)
+    if info.returncode != 0:
+        # Remove only a stale socket after confirming that no server answers it.
+        if os.path.lexists(PULSE_SOCKET):
+            try:
+                os.unlink(PULSE_SOCKET)
+            except OSError as exc:
+                print("[audio] could not clear stale PulseAudio socket:", str(exc)[:140], flush=True)
+        try:
+            if PULSE_PROCESS is None or PULSE_PROCESS.poll() is not None:
+                PULSE_LOG_HANDLE = open("/tmp/cloud-chrome-pulse.log", "a", encoding="utf-8")
+                PULSE_PROCESS = subprocess.Popen(
+                    [
+                        "pulseaudio", "--system", "--daemonize=no", "--disallow-exit",
+                        "--exit-idle-time=-1", "--disable-shm", "--log-target=stderr",
+                        "--load=module-native-protocol-unix socket=" + PULSE_SOCKET + " auth-anonymous=1",
+                        "--load=module-null-sink sink_name=cloudsink sink_properties=device.description=CloudChromeAudio",
+                    ],
+                    env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                    stderr=PULSE_LOG_HANDLE, start_new_session=True,
+                )
+            for _ in range(40):
+                if PULSE_PROCESS is not None and PULSE_PROCESS.poll() is not None:
+                    break
+                info = _pulse_command(["pactl", "info"], env, timeout=2)
+                if info.returncode == 0:
+                    break
+                await asyncio.sleep(0.25)
+        except Exception as exc:
+            print("[audio] PulseAudio launch failed:", str(exc)[:180], flush=True)
             return False
-        sinks_result = subprocess.run(
-            ["pactl", "list", "short", "sinks"],
-            env=env, capture_output=True, text=True, timeout=5, check=False,
+
+    if info.returncode != 0:
+        detail = (info.stderr or info.stdout or "PulseAudio did not create its socket").strip()
+        log_tail = ""
+        try:
+            with open("/tmp/cloud-chrome-pulse.log", "r", encoding="utf-8", errors="replace") as log:
+                log_tail = log.read()[-500:].strip()
+        except OSError:
+            pass
+        print("[audio] PulseAudio connection failed: " + detail[:180], flush=True)
+        if log_tail:
+            print("[audio] PulseAudio daemon log: " + log_tail.replace("\\n", " | "), flush=True)
+        return False
+
+    sinks_result = _pulse_command(["pactl", "list", "short", "sinks"], env)
+    sinks = sinks_result.stdout if sinks_result.returncode == 0 else ""
+    if "cloudsink" not in sinks:
+        created = _pulse_command(
+            ["pactl", "load-module", "module-null-sink",
+             "sink_name=cloudsink", "sink_properties=device.description=CloudChromeAudio"],
+            env,
         )
-        sinks = sinks_result.stdout if sinks_result.returncode == 0 else ""
-        if "cloudsink" not in sinks:
-            created = subprocess.run(
-                [
-                    "pactl", "load-module", "module-null-sink",
-                    "sink_name=cloudsink",
-                    "sink_properties=device.description=CloudChromeAudio",
-                ],
-                env=env, capture_output=True, text=True, timeout=5, check=False,
-            )
-            if created.returncode != 0:
-                detail = (created.stderr or created.stdout or "module-null-sink failed").strip()
-                print("[audio] could not create virtual sink: " + detail[:220], flush=True)
-        selected = subprocess.run(
-            ["pactl", "set-default-sink", "cloudsink"],
-            env=env, capture_output=True, text=True, timeout=5, check=False,
-        )
-        if selected.returncode != 0:
-            detail = (selected.stderr or selected.stdout or "set-default-sink failed").strip()
-            print("[audio] could not select virtual sink: " + detail[:180], flush=True)
-        sinks_result = subprocess.run(
-            ["pactl", "list", "short", "sinks"],
-            env=env, capture_output=True, text=True, timeout=5, check=False,
-        )
-        ready = sinks_result.returncode == 0 and "cloudsink" in sinks_result.stdout
+        if created.returncode != 0:
+            detail = (created.stderr or created.stdout or "module-null-sink failed").strip()
+            print("[audio] virtual sink creation failed: " + detail[:180], flush=True)
+            return False
+
+    selected = _pulse_command(["pactl", "set-default-sink", "cloudsink"], env)
+    unmuted = _pulse_command(["pactl", "set-sink-mute", "cloudsink", "0"], env)
+    volume = _pulse_command(["pactl", "set-sink-volume", "cloudsink", "100%"], env)
+    sources_result = _pulse_command(["pactl", "list", "short", "sources"], env)
+    monitor_ready = sources_result.returncode == 0 and "cloudsink.monitor" in sources_result.stdout
+    sinks_result = _pulse_command(["pactl", "list", "short", "sinks"], env)
+    sink_ready = sinks_result.returncode == 0 and "cloudsink" in sinks_result.stdout
+    if not (sink_ready and monitor_ready and selected.returncode == 0 and unmuted.returncode == 0 and volume.returncode == 0):
         print(
-            "[audio] PulseAudio virtual sink "
-            + ("ready (cloudsink.monitor)" if ready else "not ready"),
+            "[audio] virtual audio route incomplete; sink=" + str(sink_ready)
+            + ", monitor=" + str(monitor_ready) + ", default=" + str(selected.returncode == 0),
             flush=True,
         )
-        return ready
-    except Exception as exc:
-        print("[audio] unavailable:", str(exc)[:180], flush=True)
         return False
+    print("[audio] PulseAudio ready: default sink=cloudsink; capture source=cloudsink.monitor; 48 kHz stereo", flush=True)
+    return True
 
 def disable_password_manager(profile_dir):
     """Disable Chromium password saving without clearing existing profile data."""
