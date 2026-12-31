@@ -30,7 +30,7 @@ jobs:
         with:
           node-version: "24"
       - name: Compile Python modules
-        run: python -m compileall -q server.py relay_server.py kaggle_agent.py nvenc_stream.py
+        run: python -m compileall -q server.py relay_server.py kaggle_agent.py nvenc_stream.py virtual_gamepad.py
       - name: Parse embedded browser JavaScript
         run: |
           python - <<'PY'
@@ -67,5 +67,21 @@ jobs:
         run: python -m pip install --no-cache-dir -r requirements.txt
       - name: Verify imports and dependency consistency
         run: |
-          python -c "import aiortc, fastapi, numpy, PIL, playwright, uvicorn, websockets; print('All pinned agent dependencies import successfully')"
+          python -c "import evdev, fastapi, playwright, uvicorn, websockets; print('All pinned agent dependencies import successfully')"
           python -m pip check
+
+  unit-tests:
+    name: Relay and input contract tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Install relay and test dependencies
+        run: python -m pip install --no-cache-dir -r requirements-relay.txt -r requirements-test.txt
+      - name: Run unit and relay WebSocket integration tests
+        run: python -m unittest discover -s tests -v

@@ -65,10 +65,7 @@
 | 15 | [FastAPI](https://fastapi.tiangolo.com/) | HTTP and WebSocket application framework. |
 | 16 | [Uvicorn](https://www.uvicorn.org/) | ASGI server. |
 | 17 | [websockets](https://websockets.readthedocs.io/) | WebSocket client/protocol library used by the agent. |
-| 18 | [aiortc](https://github.com/aiortc/aiortc) | WebRTC implementation dependency used by the browser/media pipeline. |
-| 19 | [PyAV](https://pyav.org/) | Video/audio frame and media bindings used with the aiortc pipeline. |
-| 20 | [NumPy](https://numpy.org/) | Numerical array handling for image/frame processing. |
-| 21 | [Pillow](https://python-pillow.org/) | Image loading, conversion, and JPEG frame processing. |
+| 18 | [python-evdev](https://github.com/gvalkov/python-evdev) | Linux evdev/uinput binding used to create the native virtual gamepad. |
 
 ## 🧰 Runtime & automation utilities · 5
 
@@ -86,7 +83,7 @@
 |---:|---|---|
 | 27 | [WebRTC](https://webrtc.org/) | Real-time media technology used by the agent's media pipeline. |
 | 28 | [Media Source Extensions](https://developer.mozilla.org/docs/Web/API/Media_Source_Extensions_API) | Browser API used for streamed media playback. |
-| 29 | [Gamepad API](https://developer.mozilla.org/docs/Web/API/Gamepad_API) | Browser API used for phone-driven, browser-level gamepad emulation. |
+| 29 | [Gamepad API](https://developer.mozilla.org/docs/Web/API/Gamepad_API) | Browser compatibility path used when the Linux uinput gamepad is unavailable. |
 
 ## 🖼️ Supporting services & media · 2
 
@@ -102,10 +99,10 @@ flowchart TB
   AI["AI assistance<br/>ChatGPT · Copilot"] --> DEV["Project development<br/>Python · FastAPI · Playwright"]
   SRC["Source & automation<br/>GitHub · Actions · Docker · GHCR"] --> DEV
   DEV --> AGENT["Notebook browser agent<br/>Colab / Kaggle · Chromium"]
-  GPU["Media acceleration<br/>NVIDIA · FFmpeg · PyAV · aiortc"] --> AGENT
+  GPU["Media acceleration<br/>NVIDIA · FFmpeg · x11grab"] --> AGENT
   HOST["Hosted relay<br/>Render · WebSockets"] --> TV["TV viewer + phone controller"]
   AGENT <--> HOST
-  WEB["Browser APIs<br/>MSE · Gamepad · WebRTC"] --> TV
+  WEB["Browser APIs<br/>MSE · Gamepad"] --> TV
 ```
 
 ## 🏷️ Recognition vs. GitHub contributor count

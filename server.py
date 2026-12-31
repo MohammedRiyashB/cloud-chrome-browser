@@ -5,18 +5,12 @@ import os
 import re
 import shutil
 import subprocess
-from fractions import Fraction
-from io import BytesIO
 from urllib.parse import quote_plus, urlsplit
 
-import av
-import numpy as np
-from aiortc import RTCConfiguration, RTCIceServer, RTCPeerConnection, RTCSessionDescription
-from aiortc.mediastreams import MediaStreamTrack
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
-from PIL import Image
 from playwright.async_api import async_playwright
+from virtual_gamepad import create_virtual_gamepad
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PASSWORD = os.getenv("BROWSER_PASSWORD", "")
@@ -24,28 +18,27 @@ PASSWORD = os.getenv("BROWSER_PASSWORD", "")
 WIDTH = max(640, min(3840, int(os.getenv("BROWSER_WIDTH", "1280"))))
 HEIGHT = max(360, min(2160, int(os.getenv("BROWSER_HEIGHT", "720"))))
 FPS = max(5, min(120, int(os.getenv("STREAM_FPS", "60"))))
-QUALITY = max(35, min(90, int(os.getenv("STREAM_JPEG_QUALITY", "70"))))
 
 # FPS values are capture targets. Chromium emits compositor frames when it can;
 # Kaggle CPU, network throughput and TV decoding determine delivered FPS.
 STREAM_PROFILES = {
-    "720p30":   (1280, 720, 30, 55),
-    "720p60":   (1280, 720, 60, 72),
-    "720p120":  (1280, 720, 120, 60),
-    "1080p30":  (1920, 1080, 30, 76),
-    "1080p60":  (1920, 1080, 60, 68),
-    "1080p120": (1920, 1080, 120, 56),
-    "1440p60":  (2560, 1440, 60, 60),
-    "4k30":     (3840, 2160, 30, 50),
+    "720p30":   (1280, 720, 30),
+    "720p60":   (1280, 720, 60),
+    "720p120":  (1280, 720, 120),
+    "1080p30":  (1920, 1080, 30),
+    "1080p60":  (1920, 1080, 60),
+    "1080p120": (1920, 1080, 120),
+    "1440p60":  (2560, 1440, 60),
+    "4k30":     (3840, 2160, 30),
 }
 
 def configure_stream_profile(name):
-    global WIDTH, HEIGHT, FPS, QUALITY
+    global WIDTH, HEIGHT, FPS
     profile = str(name or "720p60").lower()
     if profile not in STREAM_PROFILES:
         profile = "1080p60"
-    WIDTH, HEIGHT, FPS, QUALITY = STREAM_PROFILES[profile]
-    return {"profile": profile, "width": WIDTH, "height": HEIGHT, "fps": FPS, "quality": QUALITY}
+    WIDTH, HEIGHT, FPS = STREAM_PROFILES[profile]
+    return {"profile": profile, "width": WIDTH, "height": HEIGHT, "fps": FPS}
 ENABLE_AUDIO = os.getenv("ENABLE_AUDIO", "1").strip().lower() in ("1", "true", "yes", "on")
 TURN_URL = os.getenv("TURN_URL", "").strip()
 TURN_USER = os.getenv("TURN_USERNAME", "").strip()
@@ -101,11 +94,20 @@ GAMEPAD_SCRIPT = r"""
  };
 
  try {
-  Object.defineProperty(navigator,"getGamepads",{
-   configurable:true,
-   enumerable:true,
-   value:getPads
-  });
+  const installGamepadGetter = name => {
+   try {
+    Object.defineProperty(navigator,name,{
+     configurable:true,
+     enumerable:true,
+     value:getPads
+    });
+   } catch(e) {
+    console.warn("[Cloud Chrome] "+name+" override failed",e);
+   }
+  };
+  installGamepadGetter("getGamepads");
+  // Older Chromium game integrations may still probe the prefixed alias.
+  installGamepadGetter("webkitGetGamepads");
  } catch(e) {
   console.warn("[Cloud Chrome] Gamepad API override failed",e);
  }
@@ -204,9 +206,7 @@ class BrowserSession:
         self.diag_frame_count = 0
         self.navigation_started = False
         self.navigation_task = None
-        self.stream_cdp = None
-        self.stream_page = None
-        self.stream_queue = None
+        self.native_gamepad = None
         self.touch_cdp = None
         self.touch_page = None
         self.gamepad_packet = {
@@ -237,14 +237,21 @@ class BrowserSession:
             pass
 
     async def _apply_gamepad_page(self, page):
-        for frame in list(page.frames):
-            await self._apply_gamepad_frame(frame)
+        if self.native_gamepad is not None:
+            return
+        # Browser compatibility mode only. Update embedded player frames in
+        # parallel so a slow cross-origin frame cannot queue each stick packet.
+        frames = list(page.frames)
+        if frames:
+            await asyncio.gather(
+                *(self._apply_gamepad_frame(frame) for frame in frames),
+                return_exceptions=True,
+            )
 
     async def _cleanup_unlocked(self):
         if self.navigation_task and not self.navigation_task.done():
             self.navigation_task.cancel()
             await asyncio.gather(self.navigation_task, return_exceptions=True)
-        await self.stop_screencast()
         if self.touch_cdp is not None:
             try:
                 await self.touch_cdp.send("Input.dispatchTouchEvent", {
@@ -288,6 +295,12 @@ class BrowserSession:
                     pass
             except ProcessLookupError:
                 pass
+        if self.native_gamepad is not None:
+            try:
+                self.native_gamepad.close()
+            except Exception as exc:
+                print("[gamepad] native device cleanup:", str(exc)[:160], flush=True)
+            self.native_gamepad = None
         self.display_process = None
         self.display_name = None
         self.started = False
@@ -315,32 +328,41 @@ class BrowserSession:
                     await self.playwright.stop()
                     self.playwright = None
                     raise RuntimeError(f"Chromium executable not found: {executable}")
-                # Prefer Chromium's native headless backend: it needs no X server,
-                # avoids Xvfb/NVIDIA EGL-GBM crashes, and still exposes CDP screenshots.
-                # Set BROWSER_HEADLESS=0 only for an explicitly required desktop window.
-                browser_headless = os.getenv("BROWSER_HEADLESS", "1").strip().lower() in ("1", "true", "yes", "on")
-                if not browser_headless:
-                    display_num = 100 + (os.getpid() % 500)
-                    self.display_name = f":{display_num}"
-                    self.display_process = await asyncio.create_subprocess_exec(
-                        "Xvfb", self.display_name, "-screen", "0",
-                        str(WIDTH)+"x"+str(HEIGHT)+"x24",
-                        "-ac", "+extension", "RANDR",
-                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
-                    )
-                    display_socket = f"/tmp/.X11-unix/X{display_num}"
-                    display_deadline = asyncio.get_running_loop().time() + 10
-                    while not os.path.exists(display_socket):
-                        if self.display_process.returncode is not None:
-                            error = await self.display_process.stderr.read()
-                            raise RuntimeError(
-                                "Virtual display failed: " + error.decode(errors="replace")[:300]
-                            )
-                        if asyncio.get_running_loop().time() >= display_deadline:
-                            raise RuntimeError("Virtual display did not become ready within 10 seconds.")
-                        await asyncio.sleep(0.1)
-                else:
-                    print("[display] native Chromium headless enabled; Xvfb is not started.", flush=True)
+                # H.264-only streaming captures Xvfb directly with FFmpeg x11grab.
+                capture_preference = os.getenv("CAPTURE_MODE", "x11grab").strip().lower()
+                if capture_preference not in ("display", "x11", "x11grab"):
+                    raise RuntimeError("H.264-only mode requires CAPTURE_MODE=x11grab; legacy capture is disabled.")
+                requested_headless = os.getenv("BROWSER_HEADLESS", "1").strip().lower() in ("1", "true", "yes", "on")
+                browser_headless = False
+                if requested_headless:
+                    print("[display] overriding BROWSER_HEADLESS=1 because direct X11 capture requires Xvfb.", flush=True)
+                if not shutil.which("Xvfb"):
+                    raise RuntimeError("Xvfb is not installed; direct X11 H.264 capture cannot start.")
+                display_num = 100 + (os.getpid() % 500)
+                self.display_name = f":{display_num}"
+                self.display_process = await asyncio.create_subprocess_exec(
+                    "Xvfb", self.display_name, "-screen", "0",
+                    str(WIDTH)+"x"+str(HEIGHT)+"x24",
+                    "-ac", "+extension", "RANDR",
+                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
+                )
+                display_socket = f"/tmp/.X11-unix/X{display_num}"
+                display_deadline = asyncio.get_running_loop().time() + 10
+                while not os.path.exists(display_socket):
+                    if self.display_process.returncode is not None:
+                        error = await self.display_process.stderr.read()
+                        raise RuntimeError("Xvfb failed: " + error.decode(errors="replace")[:300])
+                    if asyncio.get_running_loop().time() >= display_deadline:
+                        raise RuntimeError("Xvfb display socket did not become ready within 10 seconds.")
+                    await asyncio.sleep(0.1)
+                if self.native_gamepad is None:
+                    self.native_gamepad, gamepad_reason = create_virtual_gamepad()
+                    if self.native_gamepad is not None:
+                        print("[gamepad] backend: native Linux uinput Xbox 360-compatible controller", flush=True)
+                    else:
+                        print("[gamepad] backend: browser Gamepad API fallback; " + gamepad_reason, flush=True)
+                    if self.native_gamepad is not None:
+                        self.native_gamepad.update(self.gamepad_packet)
                 # PulseAudio is optional; ENABLE_AUDIO defaults to on and can be set to 0 to skip capture.
                 self.audio_enabled = await start_audio() if ENABLE_AUDIO else False
                 env = os.environ.copy()
@@ -507,7 +529,10 @@ class BrowserSession:
                         configurable: true, get: () => "Google Inc."
                     });
                 """)
-                await self.context.add_init_script(script=GAMEPAD_SCRIPT)
+                # Do not override navigator.getGamepads when Chromium can
+                # enumerate the native Linux uinput device.
+                if self.native_gamepad is None:
+                    await self.context.add_init_script(script=GAMEPAD_SCRIPT)
                 self.context.on("page",self._page_opened)
                 existing_pages = self.context.pages
                 if not existing_pages:
@@ -610,10 +635,11 @@ class BrowserSession:
         self._attach_page_diagnostics(page)
         # GeForce NOW may create or navigate nested frames for its web player.
         # Restore the latest virtual controller state whenever a frame reloads.
-        page.on("framenavigated", self._schedule_gamepad_sync)
-        page.on("domcontentloaded", lambda: self._schedule_gamepad_sync(page.main_frame))
-        for frame in list(page.frames):
-            self._schedule_gamepad_sync(frame)
+        if self.native_gamepad is None:
+            page.on("framenavigated", self._schedule_gamepad_sync)
+            page.on("domcontentloaded", lambda: self._schedule_gamepad_sync(page.main_frame))
+            for frame in list(page.frames):
+                self._schedule_gamepad_sync(frame)
 
     @property
     def page(self):
@@ -623,81 +649,6 @@ class BrowserSession:
             self.current = self.context.pages[-1]
             return self.current
         return None
-
-    async def start_screencast(self):
-        page = self.page
-        if not page or page.is_closed() or not self.context:
-            return False
-        if self.stream_cdp is not None and self.stream_page is page:
-            return True
-        await self.stop_screencast()
-        cdp = await self.context.new_cdp_session(page)
-        queue = asyncio.Queue(maxsize=1)
-        loop = asyncio.get_running_loop()
-
-        def on_frame(event):
-            # Keep only the newest frame; never build a seconds-long backlog.
-            self.diag_frame_count += 1
-            if self.diag_frame_count <= 3:
-                print(
-                    "[capture] CDP frame", self.diag_frame_count,
-                    "base64_chars=", len(event.get("data", "")),
-                    "metadata=", json.dumps(event.get("metadata", {})),
-                    flush=True
-                )
-            if queue.full():
-                try:
-                    queue.get_nowait()
-                except asyncio.QueueEmpty:
-                    pass
-            try:
-                queue.put_nowait(event.get("data", ""))
-            except asyncio.QueueFull:
-                pass
-
-            async def acknowledge():
-                try:
-                    await cdp.send("Page.screencastFrameAck", {"sessionId": event["sessionId"]})
-                except Exception:
-                    pass
-
-            loop.create_task(acknowledge())
-
-        cdp.on("Page.screencastFrame", on_frame)
-        self.stream_cdp = cdp
-        self.stream_page = page
-        self.stream_queue = queue
-        await cdp.send("Page.enable")
-        # A 120 FPS target is experimental; virtual displays may top out near 60.
-        every_nth = max(1, round(60 / max(1, FPS)))
-        await cdp.send("Page.startScreencast", {
-            "format": "jpeg",
-            "quality": QUALITY,
-            "maxWidth": WIDTH,
-            "maxHeight": HEIGHT,
-            "everyNthFrame": every_nth,
-        })
-        return True
-
-    async def next_screencast_frame(self):
-        if self.stream_queue is None:
-            return None
-        return await self.stream_queue.get()
-
-    async def stop_screencast(self):
-        cdp = self.stream_cdp
-        self.stream_cdp = None
-        self.stream_page = None
-        self.stream_queue = None
-        if cdp is not None:
-            try:
-                await cdp.send("Page.stopScreencast")
-            except Exception:
-                pass
-            try:
-                await cdp.detach()
-            except Exception:
-                pass
 
     async def tabs(self):
         result = []
@@ -718,19 +669,22 @@ class BrowserSession:
         kind = message.get("command","")
         if kind == "gamepad":
             try:
-                packet = {
-                    "connected":bool(message.get("connected")),
-                    "axes":[max(-1,min(1,float(v))) for v in message.get("axes",[])[:8]],
-                    "buttons":[max(0,min(1,float(v))) for v in message.get("buttons",[])[:32]]
-                }
+                axes = [max(-1.0, min(1.0, float(v))) for v in message.get("axes", [])[:4]]
+                buttons = [max(0.0, min(1.0, float(v))) for v in message.get("buttons", [])[:17]]
+                axes += [0.0] * (4 - len(axes))
+                buttons += [0.0] * (17 - len(buttons))
+                packet = {"connected": bool(message.get("connected")), "axes": axes, "buttons": buttons}
                 self.gamepad_packet = packet
+                if self.native_gamepad is not None:
+                    self.native_gamepad.update(packet)
+                    return {"ok": True, "pending": not self.started, "input": "native-uinput"}
                 page = self.page
                 if not self.started or not page:
-                    return {"ok":True,"pending":True,"input":"gamepad"}
+                    return {"ok": True, "pending": True, "input": "browser-gamepad"}
                 await self._apply_gamepad_page(page)
-                return {"ok":True,"input":"gamepad"}
+                return {"ok": True, "input": "browser-gamepad"}
             except Exception as exc:
-                return {"ok":False,"error":str(exc)[:180]}
+                return {"ok": False, "error": str(exc)[:180]}
 
         if not self.started or not self.page:
             return {"ok":False,"error":"Browser is not ready."}
@@ -853,7 +807,7 @@ class BrowserSession:
                 if value:
                     await page.keyboard.insert_text(value)
             elif kind in ("pointer", "keydown", "keyup", "text"):
-                # Allow the post-command active-tab check to reattach screencast
+                # Browser commands do not restart or alter the independent H.264 display capture.
                 # when a click opens a popup or a new browser tab.
                 pass
             elif kind == "zoom":
@@ -867,73 +821,11 @@ class BrowserSession:
                 return {"ok":False,"error":"Unknown browser command."}
         except Exception as exc:
             return {"ok":False,"error":str(exc)[:180]}
-        if self.stream_cdp is not None and self.stream_page is not self.page:
-            await self.start_screencast()
         return {"ok":True,"tabs":await self.tabs(),"url":self.page.url if self.page else ""}
 
     async def close(self):
         async with self.lock:
             await self._cleanup_unlocked()
-
-class BrowserVideoTrack(MediaStreamTrack):
-    kind = "video"
-    def __init__(self,session):
-        super().__init__()
-        self.session = session
-        self.count = 0
-        self.interval = 1.0/FPS
-
-    async def recv(self):
-        loop = asyncio.get_running_loop()
-        started = loop.time()
-        page = self.session.page
-        try:
-            if page and not page.is_closed():
-                data = await page.screenshot(type="jpeg",quality=QUALITY,animations="disabled",timeout=8000)
-                image = Image.open(BytesIO(data)).convert("RGB")
-            else:
-                image = Image.new("RGB",(WIDTH,HEIGHT),(10,12,16))
-        except Exception:
-            image = Image.new("RGB",(WIDTH,HEIGHT),(10,12,16))
-        frame = av.VideoFrame.from_ndarray(np.asarray(image),format="rgb24")
-        frame.pts = int(self.count*90000/FPS)
-        frame.time_base = Fraction(1,90000)
-        self.count += 1
-        await asyncio.sleep(max(0,self.interval-(loop.time()-started)))
-        return frame
-
-class BrowserAudioTrack(MediaStreamTrack):
-    kind = "audio"
-    @classmethod
-    async def create(cls):
-        process = await asyncio.create_subprocess_exec(
-            "parec","--device=cloudsink.monitor","--format=s16le",
-            "--rate=48000","--channels=2","--raw",
-            stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.DEVNULL,env=pulse_env()
-        )
-        track = cls()
-        track.process = process
-        track.samples = 0
-        return track
-
-    async def recv(self):
-        payload = await self.process.stdout.readexactly(960*2*2)
-        frame = av.AudioFrame(format="s16",layout="stereo",samples=960)
-        frame.planes[0].update(payload)
-        frame.sample_rate = 48000
-        frame.pts = self.samples
-        frame.time_base = Fraction(1,48000)
-        self.samples += 960
-        return frame
-
-    def stop(self):
-        super().stop()
-        process = getattr(self,"process",None)
-        if process and process.returncode is None:
-            try:
-                process.terminate()
-            except ProcessLookupError:
-                pass
 
 app = FastAPI(title="Cloud Chrome",docs_url=None,redoc_url=None)
 session = BrowserSession()
@@ -951,114 +843,10 @@ async def health():
         "chromium_available":bool(shutil.which("chromium") or shutil.which("chromium-browser")),
         "browser_started":session.started,
         "turn_configured":bool(TURN_URL and TURN_USER and TURN_SECRET),
-        "stream":"H.264 NVENC fragmented MP4 when supported; JPEG compatibility fallback",
+        "stream":"H.264 NVENC fragmented MP4 only; direct X11 capture; no JPEG fallback",
+        "capture":"x11grab",
+        "gamepad_backend":"native-uinput" if session.native_gamepad is not None else "browser-gamepad",
         "fps_target":FPS,
         "resolution":{"width":WIDTH,"height":HEIGHT}
     })
 
-@app.websocket("/ws")
-async def websocket_endpoint(ws:WebSocket):
-    global active_ws
-    await ws.accept()
-    pc = video = audio = None
-    reserved = False
-    try:
-        if not PASSWORD:
-            await ws.send_json({"type":"error","message":"Set BROWSER_PASSWORD in Render environment variables."})
-            await ws.close(code=1011)
-            return
-        try:
-            auth = await asyncio.wait_for(ws.receive_json(),timeout=20)
-        except Exception:
-            await ws.close(code=1008)
-            return
-        supplied = str(auth.get("password","")) if isinstance(auth,dict) else ""
-        if not hmac.compare_digest(supplied,PASSWORD):
-            await ws.send_json({"type":"error","message":"Incorrect browser password."})
-            await ws.close(code=1008)
-            return
-        previous_ws = None
-        async with active_lock:
-            previous_ws = active_ws
-            active_ws = ws
-            reserved = True
-        if previous_ws is not None and previous_ws is not ws:
-            try:
-                await previous_ws.close(code=4001, reason="Replaced by the newest connection")
-            except Exception:
-                pass
-
-        await ws.send_json({"type":"progress","message":"Starting cloud Chromium…"})
-        print("[ws] starting cloud browser",flush=True)
-        await session.start()
-        print("[ws] cloud browser ready",flush=True)
-        pc = RTCPeerConnection(RTCConfiguration(iceServers=get_ice_servers()))
-        video = BrowserVideoTrack(session)
-        pc.addTrack(video)
-        audio_enabled = False
-        if session.audio_enabled:
-            try:
-                audio = await BrowserAudioTrack.create()
-                pc.addTrack(audio)
-                audio_enabled = True
-            except Exception as exc:
-                print("[audio] track unavailable:",str(exc)[:180],flush=True)
-        await ws.send_json({
-            "type":"authenticated","tabs":await session.tabs(),
-            "iceServers":public_ice_servers(),"audio":audio_enabled,
-            "turnConfigured":bool(TURN_URL and TURN_USER and TURN_SECRET),
-            "resolution":{"width":WIDTH,"height":HEIGHT},"fps":FPS
-        })
-        while True:
-            message = await ws.receive_json()
-            if not isinstance(message,dict):
-                continue
-            if message.get("type") == "offer":
-                await pc.setRemoteDescription(RTCSessionDescription(sdp=message.get("sdp",""),type="offer"))
-                answer = await pc.createAnswer()
-                await pc.setLocalDescription(answer)
-                await ws.send_json({"type":"answer","sdp":pc.localDescription.sdp,"descriptionType":pc.localDescription.type})
-            elif message.get("type") == "command":
-                result = await session.command(message)
-                await ws.send_json({"type":"command-result",**result})
-                await ws.send_json({"type":"tabs","tabs":await session.tabs(),"url":session.page.url if session.page else ""})
-            elif message.get("type") == "ping":
-                await ws.send_json({"type":"pong"})
-            elif message.get("type") == "close":
-                break
-    except WebSocketDisconnect:
-        pass
-    except Exception as exc:
-        print("[ws] session error:",repr(exc)[:350],flush=True)
-        try:
-            await ws.send_json({"type":"error","message":"Browser session error: "+str(exc)[:160]})
-        except Exception:
-            pass
-    finally:
-        if pc:
-            try:
-                await pc.close()
-            except Exception:
-                pass
-        if video:
-            video.stop()
-        if audio:
-            audio.stop()
-        should_close_browser = False
-        if reserved:
-            async with active_lock:
-                if active_ws is ws:
-                    active_ws = None
-                    should_close_browser = True
-        # Release Chromium/Xvfb as soon as the viewer disconnects.
-        # A replacement connection owns the shared session and must not be closed here.
-        if should_close_browser:
-            await session.close()
-        try:
-            await ws.close()
-        except Exception:
-            pass
-
-@app.on_event("shutdown")
-async def shutdown():
-    await session.close()

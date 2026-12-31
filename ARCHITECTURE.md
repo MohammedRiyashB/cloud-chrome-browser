@@ -27,9 +27,9 @@ flowchart LR
   subgraph NOTEBOOK["Colab / Kaggle runtime"]
     AGENT["kaggle_agent.py"]
     CHROME["Playwright Chromium<br/>persistent app window"]
-    CAPTURE["CDP page capture<br/>or optional display capture"]
-    ENCODE["FFmpeg<br/>NVENC H.264 or JPEG"]
-    INPUT["Gamepad API injection<br/>and browser input"]
+    CAPTURE["Xvfb display<br/>FFmpeg x11grab"]
+    ENCODE["FFmpeg<br/>NVIDIA NVENC H.264 only"]
+    INPUT["Linux uinput Xbox pad<br/>or browser API fallback"]
   end
   TV <-->|HTTPS / WSS| RELAY
   PHONE <-->|PIN pairing / WSS| RELAY
@@ -54,7 +54,7 @@ This is a logical view; it is not a deployment diagram for a horizontally scaled
 | `requirements.txt` | Notebook/agent Python dependencies. |
 | `login.html` | Current TV login, playback, and browser-input client served by the relay. |
 | `controller.html` | Current phone pairing and touch-controller client. |
-| `server.py` | Notebook-side Playwright Chromium lifecycle, browser input, capture, and Gamepad API emulation. |
+| `server.py` | Notebook-side Playwright Chromium lifecycle, browser input, capture, and native uinput / Gamepad API compatibility. |
 | `tests/` | Contract, relay integration, release-manifest, legacy-hardening, and frontend syntax tests. |
 | `scripts/release_target.py` | Strict parser for the exact source SHA recorded in release trigger manifests. |
 | `tests/` | Contract, relay integration, and frontend syntax checks. |
@@ -99,20 +99,20 @@ All public deployment traffic should use HTTPS/WSS. Do not expose an unauthentic
 
 ### 5.2 Video delivery
 
-1. The agent captures the Chromium page through the CDP page-capture path by default.
-2. Full virtual-display capture is an opt-in mode, not the default.
-3. If the runtime exposes a usable NVIDIA encoder and the encode probe succeeds, the agent can use H.264/NVENC and fragmented MP4.
-4. Otherwise, the agent can use the JPEG compatibility path.
-5. The relay forwards frames/data to the TV client.
-6. The Auto profile starts at 720p60 and may step down to 720p30 in response to MSE playback-buffer and relay-backpressure signals. It does not directly measure raw internet bandwidth.
+1. The agent starts Xvfb and launches the persistent Chromium app window inside it.
+2. FFmpeg captures the Xvfb display directly with `x11grab`; CDP image capture is not part of the stream pipeline.
+3. FFmpeg encodes the captured frames with `h264_nvenc` into fragmented MP4/H.264.
+4. The relay forwards only H.264/MSE data to the TV; non-MSE stream configuration is rejected.
+5. If Xvfb, `x11grab`, NVENC, or TV MSE is unavailable, the stream stops with an error rather than changing transport.
+6. Auto changes the H.264 profile between 720p60 and 720p30 based on playback buffering and relay backpressure, not raw internet bandwidth.
 
 The capture FPS and resolution are targets, not guaranteed delivered or displayed rates.
 
 ### 5.3 Input and controller delivery
 
-The TV can send normal browser input events through the relay. The phone controller sends button/axis state after pairing. The agent injects the state into Chromium using a browser-level Gamepad API implementation.
+The TV can send normal browser input events through the relay. The phone controller sends the Standard Gamepad state (17 buttons and four axes) after PIN pairing. When `/dev/uinput` is exposed and writable, the notebook creates a persistent Linux virtual Xbox 360-compatible device before Chromium starts; it uses the kernel input subsystem and is visible to evdev consumers. Analog triggers use `ABS_Z`/`ABS_RZ`, stick axes use `ABS_X`/`ABS_Y`/`ABS_RX`/`ABS_RY`, and the D-pad uses `ABS_HAT0X`/`ABS_HAT0Y`.
 
-This does not create a physical USB/Bluetooth HID device or native XInput controller. A successful browser-side Gamepad API signal does not prove that a cloud-gaming website or game will recognise the controller.
+If `python-evdev` or `/dev/uinput` is unavailable, the agent falls back to the browser Gamepad API bridge. That browser-only fallback is not a native Linux input device. In either mode, GeForce NOW and the selected game must still be tested on the target TV.
 
 ## 6. Authentication and session model
 

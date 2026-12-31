@@ -1,5 +1,4 @@
 import asyncio
-import base64
 import json
 import os
 import time
@@ -33,36 +32,6 @@ async def send_json(ws, payload):
     await send_packet(ws, json.dumps(payload, separators=(",", ":")))
 
 
-async def jpeg_stream(ws):
-    last_error = 0.0
-    while True:
-        try:
-            if session.stream_cdp is not None:
-                encoded = await asyncio.wait_for(session.next_screencast_frame(), timeout=2.0)
-                if encoded:
-                    await send_packet(ws, base64.b64decode(encoded))
-            else:
-                page = session.page
-                if page and not page.is_closed():
-                    await send_packet(ws, await page.screenshot(type="jpeg", quality=server.QUALITY, timeout=5000))
-                await asyncio.sleep(1.0 / max(2, min(60, server.FPS)))
-        except asyncio.TimeoutError:
-            page = session.page
-            if page and not page.is_closed():
-                try:
-                    await send_packet(ws, await page.screenshot(type="jpeg", quality=server.QUALITY, timeout=5000))
-                except Exception:
-                    pass
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            now = time.monotonic()
-            if now - last_error > 5:
-                last_error = now
-                print("[jpeg] stream warning:", str(exc)[:180], flush=True)
-            await asyncio.sleep(0.05)
-
-
 async def h264_stream(ws, profile, audio_requested):
     audio_enabled = bool(audio_requested and session.audio_enabled)
     encoder = await NvencEncoder.start(
@@ -70,47 +39,20 @@ async def h264_stream(ws, profile, audio_requested):
         fps=profile["fps"], audio_enabled=audio_enabled,
         display=session.display_name,
     )
-    if encoder.capture_mode == "mjpeg":
-        await session.start_screencast()
+    if encoder.capture_mode != "x11grab":
+        await encoder.close()
+        raise RuntimeError("Direct X11 capture is required; no image capture path is permitted.")
     await send_json(ws, {
         "type":"stream-config", "mode":"mse", "mime":encoder.mime,
-        "encoder":"NVIDIA T4 H.264 NVENC", "capture":encoder.capture_mode,
+        "encoder":"NVIDIA H.264 NVENC", "capture":"x11grab",
         "audio":encoder.audio_enabled, "bitrate":encoder.bitrate,
         "profile":profile["profile"]
     })
-
-    async def feed_frames():
-        while True:
-            try:
-                encoded = await asyncio.wait_for(session.next_screencast_frame(), timeout=2.0)
-                if encoded:
-                    await encoder.write_jpeg(base64.b64decode(encoded))
-            except asyncio.TimeoutError:
-                page = session.page
-                if page and not page.is_closed():
-                    frame = await page.screenshot(type="jpeg", quality=server.QUALITY, timeout=5000)
-                    await encoder.write_jpeg(frame)
-
-    async def send_encoded():
+    try:
         async for chunk in encoder.read_chunks():
             await send_packet(ws, chunk)
-        raise RuntimeError("FFmpeg NVENC output ended unexpectedly")
-
-    tasks = [asyncio.create_task(send_encoded(),name="nvenc-mp4-output")]
-    if encoder.capture_mode == "mjpeg":
-        tasks.append(asyncio.create_task(feed_frames(),name="nvenc-frame-input"))
-    try:
-        done, pending = await asyncio.wait(tasks,return_when=asyncio.FIRST_COMPLETED)
-        for task in done:
-            error = task.exception()
-            if error:
-                raise error
-        raise RuntimeError("NVENC stream task stopped unexpectedly")
+        raise RuntimeError("FFmpeg H.264 output ended unexpectedly")
     finally:
-        for task in tasks:
-            if not task.done():
-                task.cancel()
-        await asyncio.gather(*tasks,return_exceptions=True)
         await encoder.close()
 
 
@@ -119,21 +61,17 @@ async def stream_session(ws, profile_name, video_mode, audio_mode):
         profile = server.configure_stream_profile(profile_name)
         print("[agent] selected profile:",profile,flush=True)
         await session.start()
-        if video_mode == "mse" and await nvenc_available():
-            try:
-                await h264_stream(ws,profile,audio_mode)
-                return
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                print("[nvenc] failed; switching to JPEG fallback:",str(exc)[:220],flush=True)
-
-        else:
-            reason = "not requested" if video_mode != "mse" else "NVENC encoder unavailable"
-            print("[nvenc] H.264 unavailable (" + reason + "); using JPEG compatibility fallback",flush=True)
-        await session.start_screencast()
-        await send_json(ws,{"type":"stream-config","mode":"jpeg","encoder":"JPEG fallback","profile":profile["profile"]})
-        await jpeg_stream(ws)
+        if video_mode != "mse":
+            raise RuntimeError("H.264-only mode enforced; image transport is disabled.")
+        if not await nvenc_available():
+            raise RuntimeError("NVIDIA NVENC is unavailable; refusing image fallback in H.264-only mode.")
+        try:
+            await h264_stream(ws,profile,audio_mode)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            print("[nvenc] H.264 failed; image fallback disabled:",str(exc)[:220],flush=True)
+            raise RuntimeError("H.264 NVENC stream failed; image fallback is disabled.") from exc
     except asyncio.CancelledError:
         raise
     except Exception as exc:
@@ -193,7 +131,6 @@ async def run_session(ws):
                     if previous_task is not None:
                         previous_task.cancel()
                         await asyncio.gather(previous_task,return_exceptions=True)
-                    await session.stop_screencast()
                     profile_name = requested
                     print("[agent] adaptive stream profile:",profile_name,flush=True)
                     stream_task = asyncio.create_task(
@@ -202,29 +139,7 @@ async def run_session(ws):
                     )
                     stream_task.add_done_callback(stream_finished)
             elif kind == "stream-mode" and started:
-                requested_mode = str(msg.get("mode", "")).lower()
-                requested_profile = str(msg.get("profile", "")).lower()
-                if requested_mode == "jpeg" and video_mode != "jpeg":
-                    if requested_profile in ("720p30", "720p60"):
-                        profile_name = requested_profile
-                    previous_task = stream_task
-                    stream_task = None
-                    if previous_task is not None:
-                        if not previous_task.done():
-                            previous_task.cancel()
-                        await asyncio.gather(previous_task, return_exceptions=True)
-                    await session.stop_screencast()
-                    video_mode = "jpeg"
-                    audio_mode = False
-                    print(
-                        "[agent] switching to JPEG compatibility stream without restarting Chromium",
-                        flush=True,
-                    )
-                    stream_task = asyncio.create_task(
-                        stream_session(ws, profile_name, video_mode, audio_mode),
-                        name="cloud-chrome-stream",
-                    )
-                    stream_task.add_done_callback(stream_finished)
+                await send_json(ws, {"type":"agent-error","message":"H.264-only mode enforced; stream mode switching is disabled."})
             elif kind == "stop":
                 if stream_task:
                     if not stream_task.done():
@@ -241,8 +156,6 @@ async def run_session(ws):
                         "seq":msg.get("seq"),
                         "client_ts":msg.get("client_ts")
                     })
-                if session.stream_cdp is not None and session.stream_page is not session.page:
-                    await session.start_screencast()
                 if msg.get("command") not in ("gamepad","pointer","touch","keydown","keyup","text"):
                     await send_json(ws,{"type":"status","result":result})
     finally:

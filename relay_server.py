@@ -146,7 +146,7 @@ async def agent_socket(ws: WebSocket):
     registered = False
     frame_queue = asyncio.Queue(maxsize=MSE_FRAME_QUEUE_SIZE)
     stream_mode = "mse"
-    mse_fallback_requested = False
+    slow_mse_viewer_close_pending = False
     blocked_viewer = None
 
     async def close_slow_viewer(target):
@@ -240,43 +240,16 @@ async def agent_socket(ws: WebSocket):
                 if current_viewer is None or current_viewer is blocked_viewer:
                     continue
                 if stream_mode == "mse":
-                    # MP4 chunks cannot be dropped safely. Ask the agent to switch
-                    # transports in place before disconnecting the TV or Chromium.
-                    if mse_fallback_requested:
+                    # H.264 MP4 chunks must remain ordered. Never switch codecs.
+                    if slow_mse_viewer_close_pending:
                         continue
                     try:
                         frame_queue.put_nowait(message["bytes"])
                     except asyncio.QueueFull:
-                        queued_chunks = frame_queue.qsize()
-                        while not frame_queue.empty():
-                            try:
-                                frame_queue.get_nowait()
-                            except asyncio.QueueEmpty:
-                                break
-                        mse_fallback_requested = True
-                        print(
-                            "[relay] MSE queue full (", queued_chunks,
-                            "chunks); requesting in-place 720p30 JPEG fallback",
-                            flush=True,
-                        )
-                        sent = await send_agent({
-                            "type": "stream-mode", "mode": "jpeg", "profile": "720p30"
-                        })
-                        if not sent:
-                            blocked_viewer = current_viewer
-                            print("[relay] in-place fallback could not reach agent; reconnecting slow TV viewer", flush=True)
-                            asyncio.create_task(close_slow_viewer(current_viewer))
-                else:
-                    # JPEG frames are independent: retain only the newest frame.
-                    while not frame_queue.empty():
-                        try:
-                            frame_queue.get_nowait()
-                        except asyncio.QueueEmpty:
-                            break
-                    try:
-                        frame_queue.put_nowait(message["bytes"])
-                    except asyncio.QueueFull:
-                        pass
+                        slow_mse_viewer_close_pending = True
+                        blocked_viewer = current_viewer
+                        print("[relay] H.264 queue full; closing slow viewer; alternate transports are disabled", flush=True)
+                        asyncio.create_task(close_slow_viewer(current_viewer))
             elif message.get("text") is not None:
                 try:
                     payload = json.loads(message["text"])
@@ -289,8 +262,12 @@ async def agent_socket(ws: WebSocket):
                 elif kind == "stream-config":
                     if viewer is not blocked_viewer:
                         blocked_viewer = None
-                    stream_mode = "mse" if payload.get("mode") == "mse" else "jpeg"
-                    mse_fallback_requested = False
+                    if payload.get("mode") != "mse":
+                        print("[relay] rejected non-MSE stream configuration; H.264/MSE is mandatory", flush=True)
+                        await send_viewer({"type": "agent-error", "message": "The agent did not configure the required H.264/MSE stream."})
+                        continue
+                    stream_mode = "mse"
+                    slow_mse_viewer_close_pending = False
                     print("[relay] stream configured:", stream_mode,
                           "capture:", payload.get("capture", "unknown"),
                           "bitrate:", payload.get("bitrate", "unknown"), flush=True)
@@ -420,8 +397,8 @@ async def client_socket(ws: WebSocket):
         )
         if profile not in allowed_profiles:
             profile = "720p60"
-        video_mode = "jpeg" if auth.get("videoMode") == "jpeg" else "mse"
-        audio_mode = bool(auth.get("audioMode")) and video_mode == "mse"
+        video_mode = "mse"
+        audio_mode = bool(auth.get("audioMode"))
         started = await send_agent({
             "type": "start", "profile": profile,
             "videoMode": video_mode, "audioMode": audio_mode
@@ -456,13 +433,9 @@ async def client_socket(ws: WebSocket):
             elif message.get("type") == "stream-mode":
                 requested_mode = str(message.get("mode", "")).lower()
                 requested_profile = str(message.get("profile", "")).lower()
-                if requested_mode == "jpeg":
-                    payload = {"type": "stream-mode", "mode": "jpeg"}
-                    if requested_profile in ("720p30", "720p60"):
-                        payload["profile"] = requested_profile
-                    reason = str(message.get("reason", ""))[:140]
-                    print("[viewer] in-place JPEG fallback requested:", reason, flush=True)
-                    await send_agent(payload)
+                if requested_mode and requested_mode != "mse":
+                    print("[viewer] rejected non-H.264 transport request; H.264/MSE is mandatory", flush=True)
+                    await send_client(ws, {"type": "error", "message": "Only the H.264/MSE stream is supported."})
             elif message.get("type") == "close":
                 break
     except WebSocketDisconnect:

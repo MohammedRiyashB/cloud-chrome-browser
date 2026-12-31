@@ -1,7 +1,5 @@
 fastapi==0.170.7
 uvicorn==0.58.0
 playwright==1.66.1
-aiortc==1.18.0
-numpy==2.6.0
-Pillow==13.0.0
 websockets==17.4
+evdev==2.0.0

@@ -115,24 +115,44 @@ button{font:inherit;cursor:pointer}
     const seq = ++sequence;
     send({type:"gamepad",axes:axes,buttons:buttons,seq,client_ts:now,ack:seq%12===0});
   }
-  function setButton(index,on){
-    const value = on ? 1 : 0;
-    if(buttons[index] === value) return;
-    buttons[index] = value;
-    if(on && navigator.vibrate) navigator.vibrate(8);
+  function setButtonValue(index,value){
+    const next = Math.max(0,Math.min(1,Number(value)||0));
+    if(Math.abs(buttons[index]-next)<0.004) return;
+    const wasPressed = buttons[index] > 0.5;
+    const isPressed = next > 0.5;
+    buttons[index] = next;
+    if(!wasPressed && isPressed && navigator.vibrate) navigator.vibrate(8);
     const el = document.querySelector('[data-button="'+index+'"]');
-    if(el) el.classList.toggle("down",!!on);
+    if(el) el.classList.toggle("down",isPressed);
     markChanged();
+  }
+  function setButton(index,on){ setButtonValue(index,on?1:0); }
+  function triggerPressure(event){
+    if(event.pointerType === "touch" && Number.isFinite(event.pressure) && event.pressure > 0){
+      return Math.max(0,Math.min(1,event.pressure));
+    }
+    return 1;
   }
   document.querySelectorAll("[data-button]").forEach(el => {
     const index = Number(el.dataset.button);
+    let pointer = null;
     el.addEventListener("pointerdown", e => {
-      e.preventDefault(); el.setPointerCapture(e.pointerId); setButton(index,true);
+      e.preventDefault(); pointer=e.pointerId; el.setPointerCapture(e.pointerId);
+      if(index===6 || index===7) setButtonValue(index,triggerPressure(e));
+      else setButton(index,true);
     });
-    const release = e => { e.preventDefault(); setButton(index,false); };
+    el.addEventListener("pointermove",e=>{
+      if(pointer===e.pointerId && (index===6 || index===7)){
+        setButtonValue(index,triggerPressure(e));
+      }
+    });
+    const release = e => {
+      if(pointer!==null && e.pointerId!==pointer) return;
+      e.preventDefault(); pointer=null; setButton(index,false);
+    };
     el.addEventListener("pointerup",release);
     el.addEventListener("pointercancel",release);
-    el.addEventListener("lostpointercapture",() => setButton(index,false));
+    el.addEventListener("lostpointercapture",() => {pointer=null;setButton(index,false);});
     el.addEventListener("contextmenu",e => e.preventDefault());
   });
 
@@ -164,9 +184,13 @@ button{font:inherit;cursor:pointer}
       let y = (e.clientY - (r.top+r.height/2))/radius;
       if(window.innerWidth < window.innerHeight){const screenX=x;x=y;y=-screenX;}
       const length = Math.hypot(x,y);
-      if(length>1){x/=length;y/=length;}
-      if(Math.abs(x)<.10)x=0;
-      if(Math.abs(y)<.10)y=0;
+      if(length <= 0.035){
+        x=0; y=0;
+      }else{
+        const scaled = Math.min(1,(Math.min(1,length)-0.035)/(1-0.035));
+        x = (x/length)*scaled;
+        y = (y/length)*scaled;
+      }
       axes[axis]=x; axes[axis+1]=y;
       knob.style.left=(50+x*36)+"%";
       knob.style.top=(50+y*36)+"%";

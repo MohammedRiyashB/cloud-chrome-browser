@@ -11,8 +11,8 @@ Cloud Chrome is an experimental remote Chromium prototype. It separates a notebo
 - [x] FastAPI/WebSocket relay with TV, controller, and authenticated agent paths.
 - [x] Playwright Chromium agent for Colab/Kaggle notebook runtimes.
 - [x] TV-oriented viewer with pointer, keyboard, touch, wheel, and remote-key forwarding.
-- [x] Phone touch controller using browser-level Gamepad API emulation.
-- [x] H.264/NVENC path when supported, with a JPEG compatibility fallback.
+- [x] Phone touch controller with native Linux uinput virtual Xbox gamepad and browser Gamepad API fallback.
+- [x] Direct Xvfb `x11grab` → NVIDIA NVENC → H.264/MSE-only transport; failures close/reconnect without image fallback.
 - [x] Connection and frontend validation workflows.
 - [x] Project governance documents, issue templates, CODEOWNERS, and Dependabot configuration.
 
@@ -37,7 +37,7 @@ The checked items describe files and workflow definitions committed to the repos
 ## Next priorities
 
 1. **Real-device validation** — test video, audio, keyboard, remote keys, pointer movement, and controller behavior on the intended Samsung TV and browser versions.
-2. **Controller compatibility evidence** — separately document browser Gamepad API behavior and actual GeForce NOW game recognition. Do not describe browser emulation as a native Bluetooth/USB controller.
+2. **Controller compatibility evidence** — verify that the notebook kernel exposes `/dev/uinput`, Chromium discovers the virtual evdev gamepad, and GeForce NOW/game recognition succeeds on actual hardware. Do not describe a virtual uinput device as a physical Bluetooth/USB controller.
 3. **Release confidence** — verify the first downloadable archives, SHA-256 checksums, SPDX SBOM, and provenance attestations from a fresh release.
 4. **Operational reliability** — improve reconnect diagnostics, service health reporting, stale-agent handling, and bounded-buffer observability.
 5. **Configuration safety** — document required environment variables, safe secret rotation, and supported deployment combinations.

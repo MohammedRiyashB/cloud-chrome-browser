@@ -105,31 +105,39 @@ class ConnectionContractTests(unittest.TestCase):
         source = (ROOT / "relay_server.py").read_text(encoding="utf-8")
         self.assertIn('frame_queue.put_nowait(message["bytes"])', source)
         self.assertIn("TV stream could not keep up; reconnect", source)
-        self.assertIn("mse_fallback_requested", source)
-        self.assertIn("requesting in-place 720p30 JPEG fallback", source)
+        self.assertIn("slow_mse_viewer_close_pending", source)
+        self.assertIn("alternate transports are disabled", source)
+        self.assertNotIn("requesting in-place 720p30 JPEG fallback", source)
         self.assertNotIn('await frame_queue.put(message["bytes"])', source)
 
-    def test_mse_backpressure_falls_back_to_tv_safe_jpeg_profile(self):
+    def test_mse_backpressure_fails_closed_without_image_fallback(self):
         relay = (ROOT / "relay_server.py").read_text(encoding="utf-8")
         login = (ROOT / "login.html").read_text(encoding="utf-8")
         server = (ROOT / "server.py").read_text(encoding="utf-8")
+        agent = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
+        encoder = (ROOT / "nvenc_stream.py").read_text(encoding="utf-8")
         self.assertIn("MSE_FRAME_QUEUE_SIZE = 24", relay)
         self.assertIn("asyncio.Queue(maxsize=MSE_FRAME_QUEUE_SIZE)", relay)
-        agent = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
-        self.assertIn('const wasMse = streamMode === "mse";', login)
-        self.assertIn('Auto · Network adaptive (recommended)', login)
+        self.assertIn('stream_mode = "mse"', relay)
+        self.assertIn('if payload.get("mode") != "mse":', relay)
+        self.assertIn('videoMode:"mse"', login)
+        self.assertNotIn("jpeg", login.lower())
+        self.assertNotIn("jpeg", relay.lower())
+        self.assertNotIn("jpeg", agent.lower())
+        self.assertNotIn("write_jpeg", encoder)
+        self.assertIn('os.getenv("CAPTURE_MODE", "x11grab")', encoder)
+        self.assertIn("x11grab", encoder)
+        self.assertIn("x11grab", server)
         self.assertIn("function monitorNetworkQuality()", login)
         self.assertIn("syncMseToLiveEdge()", login)
-        self.assertIn("event.code === 1013 && !forceJpeg", login)
-        self.assertIn('$("profile").value = "720p30";', login)
-        self.assertIn('type:"stream-mode"', login)
-        self.assertIn("fallbackPending", login)
-        self.assertNotIn('ws.close(1013, "MSE playback fallback")', login)
+        self.assertIn("event.code === 1013", login)
+        self.assertIn('requestAutoProfile("720p30")', login)
         self.assertIn('message.get("type") == "stream-mode"', relay)
         self.assertIn('elif kind == "stream-mode" and started:', agent)
-        self.assertIn("without restarting Chromium", agent)
-        self.assertIn('"720p30":   (1280, 720, 30, 55)', server)
-        self.assertIn('"720p30", "720p60"', relay)
+        self.assertIn("H.264-only mode enforced", agent)
+        self.assertNotIn("Page.startScreencast", server)
+        self.assertNotIn('type="jpeg"', server)
+
 
     def test_relay_rejection_stops_duplicate_agent_retry_loop(self):
         source = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
@@ -145,11 +153,11 @@ class ConnectionContractTests(unittest.TestCase):
             'window.addEventListener("keydown"',
             'window.addEventListener("keyup"',
             'window.addEventListener("beforeunload"',
-            'videoMode:canMse && !forceJpeg ? "mse" : "jpeg"',
+            'videoMode:"mse"',
         ):
             self.assertIn(marker, source)
 
-    def test_jpeg_frames_do_not_steal_focus_from_controls(self):
+    def test_first_h264_frame_does_not_steal_focus_from_controls(self):
         source = (ROOT / "login.html").read_text(encoding="utf-8")
         self.assertIn("const wasReady = ready;", source)
         self.assertIn("if (!wasReady) activeScreen().focus({preventScroll:true});", source)
@@ -199,48 +207,58 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn("Array.from({length:17},makeButton)", script)
         self.assertNotIn("state.gamepad={", script)
 
-    def test_gfn_runs_in_a_chromeless_app_window_and_streams_page_only(self):
+
+    def test_gfn_uses_direct_x11_h264_capture_only(self):
         server = (ROOT / "server.py").read_text(encoding="utf-8")
         encoder = (ROOT / "nvenc_stream.py").read_text(encoding="utf-8")
-
-        # A persistent context owns the --app window. A separate incognito
-        # browser.new_context() would open the normal Chrome tab/address UI.
+        agent = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
         self.assertIn("launch_persistent_context", server)
         self.assertIn('"--app=data:text/html,"', server)
         self.assertIn("existing_pages = self.context.pages", server)
         self.assertIn("refusing to open a normal Chrome window", server)
         self.assertNotIn("self.browser.new_context(", server)
+        self.assertIn('os.getenv("CAPTURE_MODE", "x11grab")', encoder)
+        self.assertIn('capture_preference not in ("display", "x11", "x11grab")', encoder)
+        self.assertIn('"-f","x11grab"', encoder)
+        self.assertNotIn("Page.startScreencast", server)
+        self.assertNotIn("write_jpeg", encoder)
+        self.assertNotIn("jpeg_stream", agent)
 
-        # The video stream must capture the web page, not the complete X11
-        # desktop where Chromium's tab and address bars would be visible.
-        self.assertIn('os.getenv("CAPTURE_MODE", "page")', encoder)
-        self.assertIn('capture_preference in ("display", "x11", "x11grab")', encoder)
 
-    def test_gamepad_packets_are_queued_during_startup_and_replayed(self):
+    def test_gamepad_packets_route_to_native_device_or_browser_fallback(self):
         source = (ROOT / "server.py").read_text(encoding="utf-8")
         command = source.split("    async def command(self,message):", 1)[1].split(
             "\n    async def close", 1
         )[0]
-        gamepad_handler = command.split(
-            "        if not self.started or not self.page:", 1
+        handler = command.split('        if kind == "gamepad":', 1)[1].split(
+            "\n\n        if not self.started or not self.page:", 1
         )[0]
-        self.assertIn('if kind == "gamepad":', gamepad_handler)
-        self.assertLess(
-            gamepad_handler.index("self.gamepad_packet = packet"),
-            gamepad_handler.index("if not self.started or not page:"),
-        )
-        self.assertIn(
-            'return {"ok":True,"pending":True,"input":"gamepad"}',
-            gamepad_handler,
-        )
-
+        self.assertIn("self.gamepad_packet = packet", handler)
+        self.assertIn("self.native_gamepad.update(packet)", handler)
+        self.assertIn('"input": "native-uinput"', handler)
+        self.assertIn('"input": "browser-gamepad"', handler)
+        self.assertIn("asyncio.gather(", source)
         startup = source.split("    async def start(self):", 1)[1].split(
             "\n    def _attach_page_diagnostics", 1
         )[0]
+        self.assertLess(startup.index("create_virtual_gamepad()"), startup.index("launch_persistent_context("))
         self.assertLess(
             startup.index("self.started = True"),
             startup.index("await self._apply_gamepad_page(self.current)"),
         )
+
+    def test_uinput_gamepad_exposes_standard_xbox_axes_buttons_and_triggers(self):
+        device = (ROOT / "virtual_gamepad.py").read_text(encoding="utf-8")
+        controller = (ROOT / "controller.html").read_text(encoding="utf-8")
+        self.assertIn('name="Microsoft X-Box 360 pad"', device)
+        self.assertIn("ecodes.ABS_HAT0X", device)
+        self.assertIn("ecodes.ABS_HAT0Y", device)
+        self.assertIn("ecodes.ABS_Z", device)
+        self.assertIn("ecodes.ABS_RZ", device)
+        self.assertIn("UInput(", device)
+        self.assertIn("function triggerPressure(event)", controller)
+        self.assertIn("length <= 0.035", controller)
+        self.assertIn("const scaled =", controller)
 
     def test_chromium_sandbox_is_disabled_only_for_root(self):
         source = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -295,8 +313,10 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn('video_mode = "mse"', agent)
         self.assertIn('video_mode = msg.get("videoMode","mse")', agent)
         self.assertIn('stream_mode = "mse"', relay)
-        self.assertIn('video_mode = "jpeg" if auth.get("videoMode") == "jpeg" else "mse"', relay)
-        self.assertIn('videoMode:canMse && !forceJpeg ? "mse" : "jpeg"', login)
+        self.assertIn('video_mode = "mse"', relay)
+        self.assertNotIn('video_mode = "jpeg"', relay)
+        self.assertIn('videoMode:"mse"', login)
+        self.assertNotIn('videoMode:"jpeg"', login)
 
 if __name__ == "__main__":
     unittest.main()

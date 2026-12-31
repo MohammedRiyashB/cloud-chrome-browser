@@ -2,9 +2,10 @@
 
 ## [Unreleased]
 
-- Made H.264 over Media Source Extensions (MSE) the default streaming transport when supported by the TV; JPEG remains an explicit compatibility fallback.
-- Changed the relay and notebook agent defaults to request H.264/NVIDIA NVENC instead of starting in JPEG mode.
-- Added regression coverage for H.264-first negotiation and JPEG opt-in fallback.
+- Removed CDP image-frame capture and switched to direct Xvfb `x11grab` capture encoded by NVIDIA H.264 NVENC.
+- Enforced H.264/MSE as the only viewer transport; encoder, capture, decoder, and backpressure failures fail closed without format switching.
+- Added a native Linux uinput Xbox 360-compatible virtual gamepad when `/dev/uinput` is available, with browser Gamepad API fallback otherwise.
+- Reduced touch-stick radial deadzone and added pressure-aware analog trigger values.
 
 ## [v2027.1.11] — 2026-12-31
 
