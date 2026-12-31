@@ -465,7 +465,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     };
     socket.onerror = () => {
       if (ws !== socket) return;
-      $("error").textContent = "Cannot reach the Render gateway. Checking the connection…";
+      $("error").textContent = "Cannot reach the Cloud Chrome Colab gateway. Checking the connection…";
       $("connect").disabled = true; $("connect").textContent = "RETRYING…";
     };
     socket.onclose = event => {
