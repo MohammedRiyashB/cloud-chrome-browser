@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import math
 import os
+import shutil
+import subprocess
 
 
 BUTTON_KEYS = {
@@ -85,8 +87,21 @@ class NativeVirtualGamepad:
 def create_virtual_gamepad():
     """Return (device, reason). The device is None when native uinput is unavailable."""
     path = os.getenv("UINPUT_DEVICE", "/dev/uinput")
+    if not os.path.exists(path) and path == "/dev/uinput" and getattr(os, "geteuid", lambda: 1)() == 0:
+        modprobe = shutil.which("modprobe")
+        if modprobe:
+            try:
+                subprocess.run(
+                    [modprobe, "uinput"],
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                    check=False,
+                )
+            except Exception:
+                pass
     if not os.path.exists(path):
-        return None, f"{path} is not present in this runtime"
+        return None, f"{path} is not present (the uinput kernel module may be unavailable)"
     if not os.access(path, os.W_OK):
         return None, f"{path} is not writable by the notebook process"
 
