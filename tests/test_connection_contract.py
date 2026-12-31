@@ -287,5 +287,16 @@ class ConnectionContractTests(unittest.TestCase):
                     msg=f"{workflow_path.name} contains an unpinned action: {action}",
                 )
 
+
+    def test_h264_mse_is_the_default_stream_transport(self):
+        agent = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
+        relay = (ROOT / "relay_server.py").read_text(encoding="utf-8")
+        login = (ROOT / "login.html").read_text(encoding="utf-8")
+        self.assertIn('video_mode = "mse"', agent)
+        self.assertIn('video_mode = msg.get("videoMode","mse")', agent)
+        self.assertIn('stream_mode = "mse"', relay)
+        self.assertIn('video_mode = "jpeg" if auth.get("videoMode") == "jpeg" else "mse"', relay)
+        self.assertIn('videoMode:canMse && !forceJpeg ? "mse" : "jpeg"', login)
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-No unreleased changes yet.
+- Made H.264 over Media Source Extensions (MSE) the default streaming transport when supported by the TV; JPEG remains an explicit compatibility fallback.
+- Changed the relay and notebook agent defaults to request H.264/NVIDIA NVENC instead of starting in JPEG mode.
+- Added regression coverage for H.264-first negotiation and JPEG opt-in fallback.
 
 ## [v2027.1.11] — 2026-12-31
 

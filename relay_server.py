@@ -145,7 +145,7 @@ async def agent_socket(ws: WebSocket):
     forward_task = None
     registered = False
     frame_queue = asyncio.Queue(maxsize=MSE_FRAME_QUEUE_SIZE)
-    stream_mode = "jpeg"
+    stream_mode = "mse"
     mse_fallback_requested = False
     blocked_viewer = None
 
@@ -420,7 +420,7 @@ async def client_socket(ws: WebSocket):
         )
         if profile not in allowed_profiles:
             profile = "720p60"
-        video_mode = "mse" if auth.get("videoMode") == "mse" else "jpeg"
+        video_mode = "jpeg" if auth.get("videoMode") == "jpeg" else "mse"
         audio_mode = bool(auth.get("audioMode")) and video_mode == "mse"
         started = await send_agent({
             "type": "start", "profile": profile,
