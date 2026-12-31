@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from playwright.async_api import async_playwright
 from virtual_gamepad import create_virtual_gamepad
+from virtual_gamepad import create_virtual_gamepad
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PASSWORD = os.getenv("BROWSER_PASSWORD", "")
