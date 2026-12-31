@@ -231,7 +231,7 @@ Install the notebook-side system packages and Python requirements:
 ```bash
 apt-get update -qq
 apt-get install -y ffmpeg xvfb pulseaudio xdotool
-python -m pip install -r requirements.txt
+python -m pip install --no-cache-dir -r requirements.txt
 python -m playwright install chromium --with-deps
 ```
 
@@ -260,7 +260,7 @@ Keep the notebook session running. The agent should report:
 Authenticated to Render relay; control channel ready
 ```
 
-The agent probes FFmpeg's H.264 NVENC capability with a short real encode. If the encoder or X11 capture path is unavailable, the agent reports a clear startup/stream error; no alternate video transport is used.
+The agent probes FFmpeg's H.264 NVENC capability with a short real encode. It also verifies Xvfb and direct `x11grab` capture. If these or TV MSE support are unavailable, the stream reports a clear error; no alternate video transport is used. At startup, the log reports whether the native uinput gamepad or browser Gamepad API compatibility backend was selected.
 
 ### 3. Connect the TV
 
@@ -396,7 +396,7 @@ Useful links: [CI workflow](https://github.com/MohammedRiyashB/cloud-chrome-brow
 | `login.html` | TV viewer, login, playback, quality selection and TV input handling |
 | `controller.html` | Phone pairing screen and touch gamepad |
 | `kaggle_agent.py` | Notebook-side authenticated agent, streaming loop and reconnect logic |
-| `server.py` | Notebook-side Playwright Chromium session, browser input, capture and Gamepad API emulation |
+| `server.py` | Notebook-side Playwright Chromium lifecycle, direct X11 capture setup, and gamepad routing |
 | `nvenc_stream.py` | FFmpeg H.264 NVENC capability probe and optional encoding path |
 | `Dockerfile` | Python 3.15.3 slim Render relay image |
 | `requirements-relay.txt` | Dependencies installed in the Render relay container |
