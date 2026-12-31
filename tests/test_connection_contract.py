@@ -262,7 +262,7 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn('document.querySelectorAll("[data-button]").forEach(el => el.classList.remove("down"))', source)
         self.assertIn("stickResetters.forEach(reset => reset())", source)
         self.assertIn("stickResetters.push(center)", source)
-        self.assertIn("linked=false;resetControls();", source)
+        self.assertIn("linked=false;closeRTC();resetControls();", source)
 
     def test_tv_physical_gamepad_uses_the_production_login_page_and_relay(self):
         login = (ROOT / "login.html").read_text(encoding="utf-8")

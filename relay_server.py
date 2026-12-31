@@ -175,7 +175,12 @@ async def agent_socket(ws: WebSocket):
         async with agent_lock:
             current = agent
             age = (time.monotonic() - agent_last_seen) if agent_last_seen else float("inf")
-            if current is not None and current is not ws and age < AGENT_STALE_SECONDS:
+            current_socket_is_live = (
+                current is not None
+                and current is not ws
+                and current.client_state == WebSocketState.CONNECTED
+            )
+            if current_socket_is_live and age < AGENT_STALE_SECONDS:
                 busy = True
             else:
                 old = current
@@ -607,11 +612,14 @@ async def controller_socket(ws: WebSocket):
                 controller = None
                 was_owner = True
         if authenticated and was_owner:
-            await send_agent({"type": "webrtc-close"})
+            # Release every input before closing the WebRTC data channel.
+            # The zero-state packet must reach the browser/native backend even
+            # when the peer connection is being torn down at the same time.
             await send_agent({
                 "type": "command", "command": "gamepad", "connected": False,
                 "axes": [0, 0, 0, 0], "buttons": [0] * 17
             })
+            await send_agent({"type": "webrtc-close"})
             await send_viewer({"type": "controller-status", "connected": False})
         try:
             await ws.close()
