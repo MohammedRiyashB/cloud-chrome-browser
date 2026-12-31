@@ -374,6 +374,12 @@ class ConnectionContractTests(unittest.TestCase):
             'mapping:"standard"',
             "const pad=state.gamepad;",
             "Array.from({length:17},makeButton)",
+            "Vendor: 045e Product: 028e",
+            "trigger?value>0.05:value>0.5",
+            "trigger?value>0.02:value>0.5",
+            "vibrationActuator:{type:\"dual-rumble\"",
+            "if(signature!==state.signature)",
+            "let slot=1",
         ):
             self.assertIn(marker, script)
         self.assertNotIn("window._virtualGamepadState", source)
