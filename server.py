@@ -101,11 +101,20 @@ GAMEPAD_SCRIPT = r"""
  };
 
  try {
-  Object.defineProperty(navigator,"getGamepads",{
-   configurable:true,
-   enumerable:true,
-   value:getPads
-  });
+  const installGamepadGetter = name => {
+   try {
+    Object.defineProperty(navigator,name,{
+     configurable:true,
+     enumerable:true,
+     value:getPads
+    });
+   } catch(e) {
+    console.warn("[Cloud Chrome] "+name+" override failed",e);
+   }
+  };
+  installGamepadGetter("getGamepads");
+  // Older Chromium game integrations may still probe the prefixed alias.
+  installGamepadGetter("webkitGetGamepads");
  } catch(e) {
   console.warn("[Cloud Chrome] Gamepad API override failed",e);
  }
@@ -237,8 +246,16 @@ class BrowserSession:
             pass
 
     async def _apply_gamepad_page(self, page):
-        for frame in list(page.frames):
-            await self._apply_gamepad_frame(frame)
+        # Update the top page and every embedded player frame concurrently.
+        # Serial Playwright evaluations across several cross-origin frames can
+        # queue controller packets for seconds and make the sticks feel frozen.
+        frames = list(page.frames)
+        if not frames:
+            return
+        await asyncio.gather(
+            *(self._apply_gamepad_frame(frame) for frame in frames),
+            return_exceptions=True,
+        )
 
     async def _cleanup_unlocked(self):
         if self.navigation_task and not self.navigation_task.done():
