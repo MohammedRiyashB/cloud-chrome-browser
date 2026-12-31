@@ -1,0 +1,2 @@
+# Optional low-latency phone-to-Colab input transport. The relay uses SDP signalling only.
+aiortc==1.18.1

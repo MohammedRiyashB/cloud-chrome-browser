@@ -64,10 +64,10 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install pinned notebook-agent dependencies
-        run: python -m pip install --no-cache-dir -r requirements.txt
+        run: python -m pip install --no-cache-dir -r requirements.txt -r requirements-webrtc.txt
       - name: Verify imports and dependency consistency
         run: |
-          python -c "import evdev, fastapi, playwright, uvicorn, websockets; print('All pinned agent dependencies import successfully')"
+          python -c "import aiortc, evdev, fastapi, playwright, uvicorn, websockets; print('All pinned agent and WebRTC dependencies import successfully')"
           python -m pip check
 
   unit-tests:

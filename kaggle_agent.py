@@ -5,6 +5,15 @@ import time
 
 import websockets
 
+try:
+    from aiortc import RTCConfiguration, RTCIceServer, RTCPeerConnection, RTCSessionDescription
+    WEBRTC_AVAILABLE = True
+    WEBRTC_IMPORT_ERROR = ""
+except ImportError as exc:
+    RTCConfiguration = RTCIceServer = RTCPeerConnection = RTCSessionDescription = None
+    WEBRTC_AVAILABLE = False
+    WEBRTC_IMPORT_ERROR = str(exc)
+
 import server
 from server import session
 from nvenc_stream import NvencEncoder, nvenc_available
@@ -90,6 +99,133 @@ async def run_session(ws):
     profile_name = "720p60"
     video_mode = "mse"
     audio_mode = False
+    active_pc = None
+    peer_connections = set()
+    input_lock = asyncio.Lock()
+
+    async def apply_webrtc_gamepad(data, channel, owner_pc):
+        if not started or owner_pc is not active_pc:
+            return
+        command = {
+            "type": "command",
+            "command": "gamepad",
+            "connected": True,
+            "axes": data.get("axes", []),
+            "buttons": data.get("buttons", []),
+        }
+        async with input_lock:
+            if started and owner_pc is active_pc:
+                await session.command(command)
+        if data.get("ack") is True and channel.readyState == "open":
+            try:
+                channel.send(json.dumps({
+                    "type": "gamepad-ack",
+                    "seq": data.get("seq"),
+                    "client_ts": data.get("client_ts"),
+                }, separators=(",", ":")))
+            except Exception:
+                pass
+
+    async def close_webrtc():
+        nonlocal active_pc
+        pc = active_pc
+        active_pc = None
+        if pc is not None:
+            peer_connections.discard(pc)
+            try:
+                await pc.close()
+            except Exception:
+                pass
+
+    async def handle_webrtc_offer(signal):
+        nonlocal active_pc
+        if not WEBRTC_AVAILABLE:
+            await send_json(ws, {
+                "type": "webrtc-status",
+                "state": "unavailable",
+                "message": "Install requirements-webrtc.txt in the notebook runtime.",
+            })
+            print("[webrtc] aiortc unavailable:", WEBRTC_IMPORT_ERROR[:180], flush=True)
+            return
+        if (
+            not isinstance(signal, dict)
+            or signal.get("type") != "offer"
+            or not isinstance(signal.get("sdp"), str)
+            or not signal["sdp"]
+            or len(signal["sdp"]) > 65536
+        ):
+            return
+
+        await close_webrtc()
+        ice_servers = [
+            RTCIceServer(urls="stun:stun.l.google.com:19302"),
+            RTCIceServer(urls="stun:stun.cloudflare.com:3478"),
+        ]
+        pc = RTCPeerConnection(
+            configuration=RTCConfiguration(iceServers=ice_servers)
+        )
+        active_pc = pc
+        peer_connections.add(pc)
+
+        @pc.on("datachannel")
+        def on_datachannel(channel):
+            print("[webrtc] phone data channel received:", channel.label, flush=True)
+
+            @channel.on("open")
+            def on_channel_open():
+                print("[webrtc] phone data channel OPEN", flush=True)
+
+            @channel.on("message")
+            def on_channel_message(raw):
+                try:
+                    if isinstance(raw, bytes):
+                        raw = raw.decode("utf-8")
+                    data = json.loads(raw)
+                except (UnicodeDecodeError, TypeError, ValueError):
+                    return
+                if isinstance(data, dict) and data.get("type") == "gamepad":
+                    asyncio.create_task(
+                        apply_webrtc_gamepad(data, channel, pc),
+                        name="webrtc-gamepad-input",
+                    )
+
+        @pc.on("connectionstatechange")
+        async def on_connection_state_change():
+            nonlocal active_pc
+            state = pc.connectionState
+            print("[webrtc] peer connection state:", state, flush=True)
+            try:
+                await send_json(ws, {"type": "webrtc-status", "state": state})
+            except Exception:
+                pass
+            if state in ("failed", "closed") and active_pc is pc:
+                active_pc = None
+                peer_connections.discard(pc)
+
+        try:
+            await pc.setRemoteDescription(
+                RTCSessionDescription(sdp=signal["sdp"], type="offer")
+            )
+            answer = await pc.createAnswer()
+            await pc.setLocalDescription(answer)
+            local = pc.localDescription
+            await send_json(ws, {
+                "type": "webrtc-signal",
+                "signal": {"type": local.type, "sdp": local.sdp},
+            })
+            await send_json(ws, {"type": "webrtc-status", "state": "answer-sent"})
+            print("[webrtc] SDP answer sent to Render signalling relay", flush=True)
+        except Exception as exc:
+            print("[webrtc] offer negotiation failed:", repr(exc)[:220], flush=True)
+            await send_json(ws, {
+                "type": "webrtc-status",
+                "state": "failed",
+                "message": str(exc)[:160],
+            })
+            if active_pc is pc:
+                active_pc = None
+            peer_connections.discard(pc)
+            await pc.close()
 
     async def heartbeat():
         while True:
@@ -141,6 +277,16 @@ async def run_session(ws):
                     stream_task.add_done_callback(stream_finished)
             elif kind == "stream-mode" and started:
                 await send_json(ws, {"type":"agent-error","message":"H.264-only mode enforced; stream mode switching is disabled."})
+            elif kind == "webrtc-signal":
+                await handle_webrtc_offer(msg.get("signal"))
+            elif kind == "webrtc-close":
+                await close_webrtc()
+                if started:
+                    async with input_lock:
+                        await session.command({
+                            "type": "command", "command": "gamepad", "connected": False,
+                            "axes": [0, 0, 0, 0], "buttons": [0] * 17,
+                        })
             elif kind == "stop-stream":
                 if stream_task:
                     previous_stream = stream_task
@@ -162,7 +308,11 @@ async def run_session(ws):
                 await session.close()
                 started = False
             elif kind == "command" and started:
-                result = await session.command(msg)
+                if msg.get("command") == "gamepad":
+                    async with input_lock:
+                        result = await session.command(msg)
+                else:
+                    result = await session.command(msg)
                 if msg.get("command") == "gamepad" and msg.get("ack"):
                     await send_json(ws,{
                         "type":"gamepad-ack",
@@ -177,6 +327,13 @@ async def run_session(ws):
         if stream_task:
             stream_task.cancel()
             await asyncio.gather(stream_task,return_exceptions=True)
+        await close_webrtc()
+        for pc in list(peer_connections):
+            try:
+                await pc.close()
+            except Exception:
+                pass
+        peer_connections.clear()
         await session.close()
 
 

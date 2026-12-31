@@ -470,6 +470,28 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn('sendGamepadEvent(GamepadEvent)', audit)
         self.assertIn('does not inject proprietary NVIDIA JNI events', audit)
 
+    def test_phone_gamepad_prefers_webrtc_datachannel_with_authenticated_ws_fallback(self):
+        relay = (ROOT / "relay_server.py").read_text(encoding="utf-8")
+        agent = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
+        controller = (ROOT / "controller.html").read_text(encoding="utf-8")
+        webrtc_requirements = (ROOT / "requirements-webrtc.txt").read_text(encoding="utf-8")
+
+        self.assertIn('kind in ("webrtc-signal", "webrtc-status")', relay)
+        self.assertIn('message.get("type") == "webrtc-signal"', relay)
+        self.assertIn('await send_agent({"type": "webrtc-close"})', relay)
+        self.assertIn("RTCPeerConnection", agent)
+        self.assertIn('channel.on("message")', agent)
+        self.assertIn("await pc.setRemoteDescription(", agent)
+        self.assertIn("await pc.setLocalDescription(answer)", agent)
+        self.assertIn("async with input_lock:", agent)
+        self.assertIn("aiortc==1.18.1", webrtc_requirements)
+        self.assertIn("new RTCPeerConnection", controller)
+        self.assertIn('createDataChannel("gamepad"', controller)
+        self.assertIn("sendInput(", controller)
+        self.assertIn("WS BACKUP ACTIVE", controller)
+        self.assertIn('type:"webrtc-signal"', controller)
+
+
 if __name__ == "__main__":
     unittest.main()
 
