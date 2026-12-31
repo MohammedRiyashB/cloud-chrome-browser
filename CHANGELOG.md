@@ -2,9 +2,9 @@
 
 ## [Unreleased]
 
-- Made H.264 over Media Source Extensions (MSE) the default streaming transport when supported by the TV; JPEG remains an explicit compatibility fallback.
-- Changed the relay and notebook agent defaults to request H.264/NVIDIA NVENC instead of starting in JPEG mode.
-- Added regression coverage for H.264-first negotiation and JPEG opt-in fallback.
+- Enforced H.264/MSE as the only viewer transport; disabled JPEG fallback and runtime codec switching.
+- On NVENC failure or TV backpressure, report an H.264 error/reconnect instead of silently switching to JPEG.
+- Chromium CDP capture still supplies JPEG frames internally to FFmpeg NVENC; this is not a JPEG viewer stream.
 
 ## [v2027.1.11] — 2026-12-31
 
