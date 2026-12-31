@@ -146,7 +146,7 @@ async def agent_socket(ws: WebSocket):
     registered = False
     frame_queue = asyncio.Queue(maxsize=MSE_FRAME_QUEUE_SIZE)
     stream_mode = "mse"
-    mse_fallback_requested = False
+    slow_mse_viewer_close_pending = False
     blocked_viewer = None
 
     async def close_slow_viewer(target):
@@ -241,12 +241,12 @@ async def agent_socket(ws: WebSocket):
                     continue
                 if stream_mode == "mse":
                     # H.264 MP4 chunks must remain ordered. Never switch codecs.
-                    if mse_fallback_requested:
+                    if slow_mse_viewer_close_pending:
                         continue
                     try:
                         frame_queue.put_nowait(message["bytes"])
                     except asyncio.QueueFull:
-                        mse_fallback_requested = True
+                        slow_mse_viewer_close_pending = True
                         blocked_viewer = current_viewer
                         print("[relay] H.264 queue full; closing slow viewer; alternate transports are disabled", flush=True)
                         asyncio.create_task(close_slow_viewer(current_viewer))
@@ -267,7 +267,7 @@ async def agent_socket(ws: WebSocket):
                         await send_viewer({"type": "agent-error", "message": "The agent did not configure the required H.264/MSE stream."})
                         continue
                     stream_mode = "mse"
-                    mse_fallback_requested = False
+                    slow_mse_viewer_close_pending = False
                     print("[relay] stream configured:", stream_mode,
                           "capture:", payload.get("capture", "unknown"),
                           "bitrate:", payload.get("bitrate", "unknown"), flush=True)
