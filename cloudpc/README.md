@@ -20,7 +20,7 @@ Create a session using:
 python -m cloudpc.session_cli --control-plane https://cloud-chrome-browser.onrender.com
 ```
 
-The command prints the session ID, host/TV credentials, a phone URL and a six-digit phone PIN. Open that URL on the Android phone and enter the PIN. The PIN is exchanged over HTTPS for a high-entropy phone token; failed PIN attempts are rate-limited. The phone token stays in page memory, and a refresh requires entering the PIN again.
+The command prints the session ID, host/TV credentials, a phone URL and a six-digit phone PIN. Open that URL on the Android phone and enter only the six-digit PIN; the phone does not need the session ID. PIN lookup is rate-limited and exchanges the code over HTTPS for a high-entropy phone token. The phone tab keeps that token in session storage, so a refresh reconnects automatically. The three-dot menu offers sound, vibration, fullscreen, reconnect, lock and authenticated PIN rotation. A fresh PIN can be generated from the menu while the phone is paired, or from the Cloud PC session setup flow.
 
 Set the host token and paths, then run:
 
