@@ -249,7 +249,9 @@ class ConnectionContractTests(unittest.TestCase):
         ):
             self.assertIn(marker, page)
         self.assertIn('message.get("type") == "gamepad"', relay)
-        self.assertIn('await send_agent(packet)', relay)
+        self.assertNotIn("await send_agent(packet)", relay)
+        self.assertIn('@app.websocket("/gamepad-test/ws")', relay)
+        self.assertIn('"[gamepad-lab] " + json.dumps', relay)
         self.assertIn("COPY gamepad-test.html /app/gamepad-test.html", dockerfile)
         self.assertIn('@app.get("/gamepad-test")', relay)
         self.assertNotIn("Connect your USB controller", page)
