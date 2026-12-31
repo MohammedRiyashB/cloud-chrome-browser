@@ -1,4 +1,4 @@
-name: Cloud Chrome validation
+name: Windows Cloud PC validation
 
 on:
   push:
@@ -10,14 +10,14 @@ permissions:
   contents: read
 
 jobs:
-  static-checks:
-    name: Static checks · Python ${{ matrix.python-version }}
+  tests:
+    name: Python ${{ matrix.python-version }} · Cloud PC checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.12", "3.15"]
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -25,63 +25,11 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "24"
-      - name: Compile Python modules
-        run: python -m compileall -q server.py relay_server.py kaggle_agent.py nvenc_stream.py gpu_runtime.py
-      - name: Parse embedded browser JavaScript
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          import re
-          import subprocess
-          import tempfile
-
-          for name in ("login.html", "controller.html", "gamepad-test.html"):
-              html = Path(name).read_text(encoding="utf-8")
-              scripts = re.findall(r"<script\b[^>]*>([\s\S]*?)</script>", html, re.IGNORECASE)
-              if not scripts:
-                  raise SystemExit(f"{name}: no inline scripts found")
-              for index, script in enumerate(scripts, 1):
-                  with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as source:
-                      source.write(script)
-                      source.flush()
-                      subprocess.run(["node", "--check", source.name], check=True)
-              print(f"{name}: {len(scripts)} inline script(s) passed")
-          PY
-
-  agent-dependencies:
-    name: Agent dependency installation
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.12"
-      - name: Install pinned notebook-agent dependencies
-        run: python -m pip install --no-cache-dir -r requirements.txt -r requirements-webrtc.txt
-      - name: Verify imports and dependency consistency
-        run: |
-          python -c "import aiortc, fastapi, playwright, uvicorn, websockets; print('All pinned agent and WebRTC dependencies import successfully')"
-          python -m pip check
-
-  unit-tests:
-    name: Relay and input contract tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.12"
-      - name: Install relay and test dependencies
-        run: python -m pip install --no-cache-dir -r requirements-relay.txt -r requirements-test.txt
-      - name: Run unit and relay WebSocket integration tests
-        run: python -m unittest discover -s tests -v
+      - name: Install control-plane dependencies
+        run: python -m pip install --no-cache-dir -r requirements-cloudpc.txt
+      - name: Compile Cloud PC modules
+        run: python -m compileall -q cloudpc
+      - name: Run unit tests
+        run: python -m unittest discover -s cloudpc/tests -v
+      - name: Check host diagnostics are fail-closed
+        run: python -m cloudpc.vm_host.diagnostics
