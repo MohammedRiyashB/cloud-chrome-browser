@@ -129,7 +129,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);c
   </button>
   <button class="mode-option" data-mode="gfn">
    <b>2 · GeForce NOW Virtual Gamepad</b>
-   <small>GFN 6.41 native-layout reference simulation. Uses Android key codes, NVIDIA stick deadzone / scale, and GFN-style event logging.</small>
+   <small>GFN 6.41 native-layout reference simulation. Uses Android key codes, left/right stick scale 1.00 / 0.90, 0.10 overlay deadspot, +10% touch area, and GFN-style event logging. The DEX profile also exposes 0.15 stick and 0.90 trigger thresholds.</small>
   </button>
   <button class="mode-option" data-mode="compare">
    <b>3 · Dual Test · Our Pad + GFN</b>
@@ -445,14 +445,14 @@ function clearAll(){
   state.logs=[];
  });
  document.querySelectorAll("[data-control]").forEach(el=>el.classList.remove("down"));
- [0,2].forEach(axis=>updateStickKnob(axis,0,0));updateView();
+ [0,2].forEach(axis=>updateStickKnob(axis,0,0));if(relayLinked)sendRelayState(activeRelaySource());updateView();
 }
 $("clearLogs").onclick=()=>clearAll();
 function exportReport(){
  const report={
   application:"Cloud Chrome dual virtual gamepad test lab",exportedAt:new Date().toISOString(),mode,
   apkReference:{package:"com.nvidia.geforcenow",version:"6.41.39474672",kind:"static native-layout / DEX reference simulation; not live NVIDIA app code"},
-  mapping:{our:CONTROL,gfnNativeKeyCodes:{A:96,B:97,X:99,Y:100,LB:102,RB:103,LT:104,RT:105,BACK:4,START:108,L3:106,R3:107,DPAD_UP:19,DPAD_DOWN:20,DPAD_LEFT:21,DPAD_RIGHT:22,MENU:82,GUIDE:600},sticks:{left:{joystickId:0,axisScale:1,deadzone:.1},right:{joystickId:1,axisScale:.9,deadzone:.1}}},
+  mapping:{our:CONTROL,gfnNativeKeyCodes:{A:96,B:97,X:99,Y:100,LB:102,RB:103,LT:104,RT:105,BACK:4,START:108,L3:106,R3:107,DPAD_UP:19,DPAD_DOWN:20,DPAD_LEFT:21,DPAD_RIGHT:22,MENU:82,GUIDE:600},sticks:{left:{joystickId:0,axisScale:1,deadzone:.1,touchAreaExtra:.1},right:{joystickId:1,axisScale:.9,deadzone:.1,touchAreaExtra:.1},profileStickThreshold:.15,triggerThreshold:.9}},
   relay:{connected:relayLinked,selectedSource:activeRelaySource(),endpoint:"/controller/ws",renderTelemetryEndpoint:"/gamepad-test/ws",renderTelemetryConnected:telemetryReady},
   controllers:{our:{buttons:sources.our.buttons,axes:sources.our.axes,events:sources.our.logs,wireEvents:sources.our.wireEvents},gfn:{buttons:sources.gfn.buttons,axes:sources.gfn.axes,events:sources.gfn.logs,wireEvents:sources.gfn.wireEvents}},
   limitations:["GFN mode simulates APK-observed Android key/motion mapping; it does not run NVIDIA native OSGButton/OSGJoystick or JNI code.","When linked to Cloud Chrome, GFN-mode values are normalized to Cloud Chrome Standard Gamepad 17-button / 4-axis packets.","The currently known Colab runtime lacked /dev/uinput; the browser Gamepad API fallback cannot guarantee GeForce NOW native controller recognition."]
