@@ -59,6 +59,28 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn("await asyncio.wait_for(ws.recv(), timeout=12)", source)
         self.assertIn('ack.get("type") != "agent-authenticated"', source)
 
+    def test_relay_reconnect_keeps_browser_alive_and_uses_stable_keepalive(self):
+        source = (ROOT / "kaggle_agent.py").read_text(encoding="utf-8")
+        cleanup = source.split("    finally:\n        heartbeat_task.cancel()", 1)[1].split(
+            "\n\n\nasync def main():", 1
+        )[0]
+        self.assertNotIn("await session.close()", cleanup)
+        self.assertIn('elif kind == "stop":', source)
+        self.assertIn("ping_interval=10", source)
+        self.assertIn("ping_timeout=30", source)
+        self.assertIn("max_queue=4", source)
+        self.assertIn("websockets.exceptions.ConnectionClosed", source)
+        self.assertIn("connection ended after", source)
+
+    def test_audio_uses_private_authenticated_local_pulse_socket(self):
+        server = (ROOT / "server.py").read_text(encoding="utf-8")
+        encoder = (ROOT / "nvenc_stream.py").read_text(encoding="utf-8")
+        self.assertIn('PULSE_SOCKET = "/tmp/cloud-chrome-pulse.sock"', server)
+        self.assertIn("auth-anonymous=1", server)
+        self.assertIn('env["PULSE_SERVER"] = "unix:" + PULSE_SOCKET', server)
+        self.assertIn('env["PULSE_SERVER"] = "unix:/tmp/cloud-chrome-pulse.sock"', encoder)
+        self.assertNotIn('unix:/run/pulse/native', server + encoder)
+
     def test_relay_processes_control_messages_without_a_viewer(self):
         source = (ROOT / "relay_server.py").read_text(encoding="utf-8")
         marker = "# Control/status messages must be processed even before a TV viewer connects."
