@@ -226,7 +226,7 @@ class BrowserSession:
         }
         try:
             return bool(await frame.evaluate(
-                "(p)=>{if(!window.__cloudSetGamepad)return false;window.__cloudSetGamepad(p);return !!window.__cloudGamepadStatus}",
+                "(p)=>{if(typeof window.__cloudSetGamepad!==\"function\")return false;window.__cloudSetGamepad(p);const s=window.__cloudGamepadStatus?.();return !!(s&&s.apiInstalled)}",
                 packet,
             ))
         except Exception:

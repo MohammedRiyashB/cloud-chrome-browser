@@ -356,6 +356,12 @@ class ConnectionContractTests(unittest.TestCase):
             startup.index("await self._apply_gamepad_page(self.current)"),
         )
 
+
+    def test_browser_frame_sync_requires_installed_gamepad_api(self):
+        source = (ROOT / "server.py").read_text(encoding="utf-8")
+        self.assertIn("window.__cloudGamepadStatus?.()", source)
+        self.assertIn("s&&s.apiInstalled", source)
+
     def test_padshim_style_gamepad_api_has_stable_xbox_surface_and_events(self):
         source = (ROOT / "server.py").read_text(encoding="utf-8")
         script = source.split('GAMEPAD_SCRIPT = r"""', 1)[1].split('"""', 1)[0]
