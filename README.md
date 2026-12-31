@@ -84,7 +84,7 @@ Cloud Chrome separates the browser, the relay, and the screen:
 
 - Direct X11/Xvfb display capture encoded as fragmented MP4 H.264 with NVIDIA NVENC.
 - H.264/MSE is the only viewer transport; startup and playback failures stop/reconnect instead of changing to another image format.
-- Optional AAC audio in the supported MSE path.
+- AAC stereo audio at 48 kHz / 192 kbps in the supported MSE path; PulseAudio startup verifies both the virtual output sink and its monitor capture source.
 - Bounded relay queues for slow viewers.
 - Auto profile switches between 720p60 and 720p30.
 
@@ -164,7 +164,7 @@ flowchart LR
 
 | Profile | Resolution target | Capture target | Intended use |
 |---|---:|---:|---|
-| **Auto · Network adaptive** | 1280 × 720 | 60 ↔ 30 FPS | Recommended starting profile |
+| **Auto · Network adaptive** | 1920 × 1080 first | 60 FPS, falls back to 720p60/30 | Recommended quality-first profile |
 | `720p60` | 1280 × 720 | 60 FPS | Balanced manual profile |
 | `720p30` | 1280 × 720 | 30 FPS | Compatibility and weaker links |
 | `1080p30` | 1920 × 1080 | 30 FPS | Higher detail, lower frame target |
@@ -172,7 +172,7 @@ flowchart LR
 | `720p120` / `1080p120` | 720p / 1080p | 120 FPS | Experimental capture targets |
 | `1440p60` / `4k30` | 1440p / 4K | 60 / 30 FPS | Very high-load targets |
 
-**What Auto actually does:** it starts at 720p60 and can move to 720p30 when the MSE playback-buffer and relay-backpressure signals show that the TV is falling behind. It can restore 60 FPS when playback stabilizes. This is playback adaptation—not a direct measurement of raw hotspot or internet bandwidth. The adaptation changes the H.264 capture profile only; the transport remains H.264/MSE.
+**What Auto actually does:** it starts at 1080p60 and steps down to 720p60 or 720p30 when MSE playback-buffer and relay-backpressure signals show that the TV is falling behind. It can recover to 1080p60 after sustained healthy playback. This is playback adaptation—not a direct measurement of raw hotspot or internet bandwidth. The adaptation changes the H.264 capture profile only; the transport remains H.264/MSE.
 
 The listed FPS values are capture targets, not guaranteed display or game frame rates. Resolution and FPS depend on the notebook runtime, encoder, network, TV browser, and GeForce NOW session.
 
@@ -247,7 +247,7 @@ Install the notebook-side system packages and Python requirements:
 
 ```bash
 apt-get update -qq
-apt-get install -y build-essential ffmpeg xvfb pulseaudio xdotool
+apt-get install -y build-essential ffmpeg xvfb pulseaudio pulseaudio-utils xdotool
 python -m pip install --no-cache-dir -r requirements.txt
 python -m playwright install chromium --with-deps
 ```
