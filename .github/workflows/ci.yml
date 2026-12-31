@@ -1,35 +1,46 @@
 name: Windows Cloud PC validation
-
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
-
 permissions:
   contents: read
-
 jobs:
   tests:
-    name: Python ${{ matrix.python-version }} · Cloud PC checks
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.11","3.12","3.13"]
     steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Install control-plane dependencies
-        run: python -m pip install --no-cache-dir -r requirements-cloudpc.txt
-      - name: Compile Cloud PC modules
+        run: python -m pip install -r requirements-cloudpc.txt
+      - name: Compile
         run: python -m compileall -q cloudpc
-      - name: Run unit tests
+      - name: Unit tests
         run: python -m unittest discover -s cloudpc/tests -v
-      - name: Check host diagnostics are fail-closed
+      - name: Browser JavaScript syntax
+        run: python scripts/check_frontend_js.py
+      - name: Host capability diagnostics
         run: python -m cloudpc.vm_host.diagnostics
+  host-dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install host requirements
+        run: python -m pip install -r requirements-cloudpc.txt -r requirements-host.txt
+      - name: Import host stack
+        run: python -c "import aiortc,av,mss,numpy,psutil,websockets; import cloudpc.host_agent; import cloudpc.streaming.capture"
