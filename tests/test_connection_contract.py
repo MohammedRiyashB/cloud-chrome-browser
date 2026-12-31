@@ -97,7 +97,7 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn('Auto HD · 1080p60 → 720p60 fallback', viewer)
         # The working phone controller and PadShim implementation must remain unchanged.
         self.assertIn('ordered:false,maxRetransmits:0', controller)
-        self.assertIn('navigator.getGamepads', padshim)
+        self.assertIn('Navigator.prototype.getGamepads', padshim)
 
     def test_relay_processes_control_messages_without_a_viewer(self):
         source = (ROOT / "relay_server.py").read_text(encoding="utf-8")
