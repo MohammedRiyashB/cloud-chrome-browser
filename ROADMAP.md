@@ -40,7 +40,7 @@ Cloud Chrome is an experimental remote Chromium system with a split deployment: 
 ## Known constraints
 
 - Colab runtimes can be reclaimed or disconnected; Firebase Hosting being online does not keep the browser backend alive.
-- Quick Tunnel hostnames are temporary. A hostname change requires updating \`firebase/public/backend-config.js\` and redeploying Hosting.
+- Quick Tunnel hostnames are temporary. A hostname change requires updating `firebase/public/backend-config.js` and redeploying Hosting.
 - The current backend is a single active relay/agent session with in-memory state. Multiple workers or replicas require shared coordination and session routing.
 - The current phone WebRTC path is optional; direct P2P connectivity and low latency are not guaranteed.
 - The project is experimental, not a production multi-tenant or 24/7 cloud-browser service.
