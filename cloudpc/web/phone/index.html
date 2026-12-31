@@ -1,23 +1,12 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#090b0f"><title>Cloud Chrome · Remote Keyboard</title>
+<meta name="theme-color" content="#080a08"><title>Cloud Chrome · Remote Keyboard</title>
 <style>
 :root{color-scheme:dark;--bg:#090b0f;--line:#48515d;--muted:#9ba4b1}
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:#f4f4f4;font-family:Arial,Roboto,system-ui,sans-serif}
 body{overscroll-behavior:none;touch-action:manipulation}button,input{font:inherit}button{cursor:pointer;touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
 #unlock-screen{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:16px;background:radial-gradient(ellipse at 50% 12%,#202733,#0d1118 52%,#07090d)}
-.unlock-card{width:min(380px,100%);border:1px solid #343b46;border-radius:22px;padding:22px;background:linear-gradient(155deg,#1b2029,#11151c 70%);box-shadow:0 24px 70px #000b,inset 0 1px #ffffff18;text-align:center}
-.mark{width:53px;height:53px;margin:0 auto 12px;border:1px solid #59616d;border-radius:15px;display:grid;place-items:center;background:linear-gradient(145deg,#4a4f57,#181c22);box-shadow:0 4px 12px #0008;font-weight:900;font-size:12px}
-.unlock-card h1{font-size:19px;letter-spacing:.5px;margin:0 0 4px}.hint{font-size:12px;color:#aab2bf;margin:0 0 18px}
-#session-wrap{margin-bottom:13px;text-align:left}#session-wrap label{display:block;color:#aab2bf;font-size:10px;font-weight:700;letter-spacing:1px;margin:0 0 5px 3px}
-#session{height:42px;width:100%;border-radius:10px;border:1px solid #434c59;background:#0c1016;color:white;padding:0 12px;font-size:13px;outline:none}
-.pin-title{font-size:10px;letter-spacing:1.6px;font-weight:800;color:#b9c3d1;margin-bottom:10px}
-.pin-dots{display:flex;justify-content:center;gap:12px;margin:0 0 16px}.pin-dot{height:12px;width:12px;border:1px solid #788392;border-radius:50%;background:#0b0e13}.pin-dot.filled{background:#e8eef8;border-color:white;box-shadow:0 0 10px #dce8ff55}
-.pin-pad{width:min(250px,100%);margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.pin-key{height:48px;border-radius:11px;border:1px solid #404957;background:linear-gradient(180deg,#383e48,#222832);box-shadow:0 3px 0 #090b10,inset 0 1px #ffffff1b;color:#f5f7fb;font-size:18px;font-weight:650}
-.pin-key:active{transform:translateY(2px);box-shadow:0 1px 0 #090b10;background:#465365}.pin-key.utility{font-size:11px;color:#bac5d5}
-.pin-actions{margin-top:13px}#unlock{height:46px;width:100%;border:0;border-radius:11px;background:linear-gradient(180deg,#8fb8ff,#477fe6);color:#061225;font-size:12px;font-weight:900;letter-spacing:1px;box-shadow:0 4px 15px #407de54a}
 #unlock:disabled{opacity:.42;filter:grayscale(.4)}#pin-error{min-height:16px;margin-top:8px;color:#ff9b9b;font-size:11px}.unlock-foot{font-size:9px;color:#788493;margin-top:12px}
 #keyboard-screen{position:fixed;inset:0;z-index:1;display:grid;grid-template-rows:33px minmax(0,1fr);gap:5px;padding:max(4px,env(safe-area-inset-top)) max(5px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(5px,env(safe-area-inset-left));background:radial-gradient(ellipse at 45% 0%,#222833,#0d1016 62%,#080a0e)}
 .topbar{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px}
