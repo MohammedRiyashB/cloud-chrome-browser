@@ -667,10 +667,15 @@ async def gamepad_test_telemetry(ws: WebSocket):
                     continue
                 record = {
                     "event": gamepad_lab_bounded_text(item.get("event"), 24),
+                    "eventType": gamepad_lab_bounded_text(item.get("eventType"), 16),
                     "control": gamepad_lab_bounded_text(item.get("control"), 20),
                     "action": gamepad_lab_bounded_text(item.get("action"), 12),
+                    "androidAction": gamepad_lab_bounded_int(item.get("androidAction"), -1, 2),
                     "nativeCode": gamepad_lab_bounded_int(item.get("nativeCode"), -1, 1023),
                     "buttonIndex": gamepad_lab_bounded_int(item.get("buttonIndex"), -1, 16),
+                    "mappedControllerId": gamepad_lab_bounded_int(item.get("mappedControllerId"), -1, 255),
+                    "realGcId": gamepad_lab_bounded_int(item.get("realGcId"), -1, 65535),
+                    "captureTimestampUs": gamepad_lab_bounded_int(item.get("captureTimestampUs"), 0, 9007199254740991, 0),
                     "durationMs": gamepad_lab_bounded_int(item.get("durationMs"), 0, 60000, 0),
                 }
                 if "value" in item:
