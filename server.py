@@ -361,6 +361,8 @@ class BrowserSession:
                         print("[gamepad] backend: native Linux uinput Xbox 360-compatible controller", flush=True)
                     else:
                         print("[gamepad] backend: browser Gamepad API fallback; " + gamepad_reason, flush=True)
+                    if self.native_gamepad is not None:
+                        self.native_gamepad.update(self.gamepad_packet)
                 # PulseAudio is optional; ENABLE_AUDIO defaults to on and can be set to 0 to skip capture.
                 self.audio_enabled = await start_audio() if ENABLE_AUDIO else False
                 env = os.environ.copy()
@@ -527,7 +529,10 @@ class BrowserSession:
                         configurable: true, get: () => "Google Inc."
                     });
                 """)
-                await self.context.add_init_script(script=GAMEPAD_SCRIPT)
+                # Do not override navigator.getGamepads when Chromium can
+                # enumerate the native Linux uinput device.
+                if self.native_gamepad is None:
+                    await self.context.add_init_script(script=GAMEPAD_SCRIPT)
                 self.context.on("page",self._page_opened)
                 existing_pages = self.context.pages
                 if not existing_pages:
@@ -802,7 +807,7 @@ class BrowserSession:
                 if value:
                     await page.keyboard.insert_text(value)
             elif kind in ("pointer", "keydown", "keyup", "text"):
-                # Allow the post-command active-tab check to reattach screencast
+                // Browser command completes; the H.264 display capture stays independent of CDP.
                 # when a click opens a popup or a new browser tab.
                 pass
             elif kind == "zoom":
