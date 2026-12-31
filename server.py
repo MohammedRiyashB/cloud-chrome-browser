@@ -12,6 +12,8 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from playwright.async_api import async_playwright
 from virtual_gamepad import create_virtual_gamepad
+from gpu_runtime import chromium_gpu_args, is_nvidia_renderer, probe_nvidia_egl
+from gpu_runtime import chromium_gpu_args, is_nvidia_renderer, probe_nvidia_egl
 
 def clean_gamepad_values(values, count, low, high):
     if not isinstance(values, (list, tuple)):
@@ -62,33 +64,16 @@ TURN_SECRET = os.getenv("TURN_CREDENTIAL", "").strip()
 
 GAMEPAD_SCRIPT = r"""
 (() => {
- const state = {
-  connected:false,
-  axes:[0,0,0,0],
-  buttons:Array(17).fill(0),
-  timestamp:0,
-  gamepad:null
- };
-
+ const state = {connected:false,axes:[0,0,0,0],buttons:Array(17).fill(0),timestamp:0,gamepad:null};
  const makeButton = () => ({value:0,pressed:false,touched:false});
  state.gamepad = {
-  id:"Xbox 360 Controller (XInput STANDARD GAMEPAD)",
-  index:0,
-  connected:false,
-  mapping:"standard",
-  timestamp:0,
-  axes:[0,0,0,0],
-  buttons:Array.from({length:17},makeButton),
-  vibrationActuator:undefined,
-  hapticActuators:[]
+  id:"Xbox 360 Controller (XInput STANDARD GAMEPAD)",index:0,connected:false,
+  mapping:"standard",timestamp:0,axes:new Float32Array(4),
+  buttons:Array.from({length:17},makeButton),vibrationActuator:undefined,hapticActuators:[]
  };
-
- // Keep the same Gamepad and GamepadButton objects for the whole connection.
- // Games can retain these references between navigator.getGamepads() polls.
  const refresh = () => {
   const pad=state.gamepad;
-  pad.connected=state.connected;
-  pad.timestamp=state.timestamp;
+  pad.connected=state.connected;pad.timestamp=state.timestamp;
   for(let i=0;i<4;i++){
    const value=Number(state.axes[i] ?? 0);
    pad.axes[i]=Number.isFinite(value)?Math.max(-1,Math.min(1,value)):0;
@@ -96,64 +81,46 @@ GAMEPAD_SCRIPT = r"""
   for(let i=0;i<17;i++){
    const value=Number(state.buttons[i] ?? 0);
    const safe=Number.isFinite(value)?Math.max(0,Math.min(1,value)):0;
-   pad.buttons[i].value=safe;
-   pad.buttons[i].pressed=safe>0.5;
-   pad.buttons[i].touched=safe>0;
+   pad.buttons[i].value=safe;pad.buttons[i].pressed=safe>0.5;pad.buttons[i].touched=safe>0;
   }
  };
-
  const getPads = () => {
   refresh();
-  const pads=[];
-  if(state.connected) pads[0]=state.gamepad;
+  const pads=new Array(4).fill(null);
+  if(state.connected)pads[0]=state.gamepad;
   return pads;
  };
-
- try {
-  const installGamepadGetter = name => {
-   try {
-    Object.defineProperty(navigator,name,{
-     configurable:true,
-     enumerable:true,
-     value:getPads
-    });
-   } catch(e) {
-    console.warn("[Cloud Chrome] "+name+" override failed",e);
-   }
-  };
-  installGamepadGetter("getGamepads");
-  // Older Chromium game integrations may still probe the prefixed alias.
-  installGamepadGetter("webkitGetGamepads");
- } catch(e) {
-  console.warn("[Cloud Chrome] Gamepad API override failed",e);
- }
-
+ const installGamepadGetter = name => {
+  for(const target of [navigator,Object.getPrototypeOf(navigator)]){
+   try{
+    Object.defineProperty(target,name,{configurable:true,enumerable:true,writable:true,value:getPads});
+    return true;
+   }catch(e){}
+  }
+  console.warn("[Cloud Chrome] "+name+" override failed");
+  return false;
+ };
+ const apiInstalled=installGamepadGetter("getGamepads");
+ installGamepadGetter("webkitGetGamepads");
+ const dispatchGamepadEvent = type => {
+  let event;
+  try{event=new GamepadEvent(type,{gamepad:state.gamepad});}
+  catch(e){event=new Event(type);try{Object.defineProperty(event,"gamepad",{value:state.gamepad});}catch(_){}}
+  window.dispatchEvent(event);
+ };
  window.__cloudSetGamepad = packet => {
   const was=state.connected;
   state.connected=!!packet.connected;
   state.axes=Array.isArray(packet.axes)?packet.axes.slice(0,4):[0,0,0,0];
   state.buttons=Array.isArray(packet.buttons)?packet.buttons.slice(0,17):Array(17).fill(0);
-  state.timestamp=performance.now();
-  refresh();
-
-  if(state.connected&&!was){
-   const event=new Event("gamepadconnected");
-   Object.defineProperty(event,"gamepad",{value:state.gamepad});
-   window.dispatchEvent(event);
-  } else if(!state.connected&&was){
-   const event=new Event("gamepaddisconnected");
-   Object.defineProperty(event,"gamepad",{value:state.gamepad});
-   window.dispatchEvent(event);
-  }
+  state.timestamp=performance.now();refresh();
+  if(state.connected&&!was)dispatchGamepadEvent("gamepadconnected");
+  else if(!state.connected&&was)dispatchGamepadEvent("gamepaddisconnected");
  };
-
  refresh();
  window.__cloudGamepadStatus=()=>({
-  connected:state.connected,
-  id:state.gamepad.id,
-  mapping:state.gamepad.mapping,
-  axes:state.gamepad.axes.slice(),
-  buttons:state.gamepad.buttons.length
+  connected:state.connected,id:state.gamepad.id,mapping:state.gamepad.mapping,
+  axes:state.gamepad.axes.length,buttons:state.gamepad.buttons.length,apiInstalled
  });
 })();"""
 
@@ -223,6 +190,7 @@ class BrowserSession:
         self.navigation_started = False
         self.navigation_task = None
         self.native_gamepad = None
+        self.gamepad_bridge_logged = False
         self.touch_cdp = None
         self.touch_page = None
         self.gamepad_packet = {
@@ -244,13 +212,13 @@ class BrowserSession:
             "buttons": list(self.gamepad_packet.get("buttons", [])),
         }
         try:
-            await frame.evaluate(
-                "(p)=>{if(window.__cloudSetGamepad)window.__cloudSetGamepad(p)}",
+            return bool(await frame.evaluate(
+                "(p)=>{if(!window.__cloudSetGamepad)return false;window.__cloudSetGamepad(p);return !!window.__cloudGamepadStatus}",
                 packet,
-            )
+            ))
         except Exception:
             # A frame can detach while GeForce NOW replaces an embedded player.
-            pass
+            return False
 
     async def _apply_gamepad_page(self, page):
         if self.native_gamepad is not None:
@@ -259,10 +227,19 @@ class BrowserSession:
         # parallel so a slow cross-origin frame cannot queue each stick packet.
         frames = list(page.frames)
         if frames:
-            await asyncio.gather(
+            results = await asyncio.gather(
                 *(self._apply_gamepad_frame(frame) for frame in frames),
                 return_exceptions=True,
             )
+            applied = sum(result is True for result in results)
+            if applied and not self.gamepad_bridge_logged:
+                print(
+                    "[gamepad] browser Gamepad API fallback installed in "
+                    + str(applied) + "/" + str(len(frames))
+                    + " frame(s); standard mapping, 4 axes, 17 buttons",
+                    flush=True,
+                )
+                self.gamepad_bridge_logged = True
 
     async def _cleanup_unlocked(self):
         if self.navigation_task and not self.navigation_task.done():
@@ -396,7 +373,9 @@ class BrowserSession:
                     if self.display_name:
                         env["DISPLAY"] = self.display_name
 
-                # Only enable the hardware path when a real device is visible to Colab.
+                # Probe driver devices, NVIDIA EGL libraries and GLVND independently
+                # of NVENC; create a GLVND vendor manifest if the real driver library exists.
+                gpu_probe = probe_nvidia_egl()
                 gpu_detail = ""
                 try:
                     probe = subprocess.run(
@@ -409,27 +388,28 @@ class BrowserSession:
                     pass
                 has_render_node = os.path.exists("/dev/dri/renderD128")
                 nvenc_device = os.path.exists("/dev/nvidia0")
-                nvidia_egl_vendor_file = os.getenv(
-                    "NVIDIA_EGL_VENDOR_FILE",
-                    "/usr/share/glvnd/egl_vendor.d/10_nvidia.json"
-                )
-                nvidia_egl_available = nvenc_device and os.path.isfile(nvidia_egl_vendor_file)
-                force_nvidia_egl = os.getenv("FORCE_NVIDIA_EGL", "1").strip().lower() in ("1", "true", "yes", "on")
-                explicit_drm_gpu = has_render_node and os.getenv("ENABLE_HARDWARE_GPU", "0").strip().lower() in ("1", "true", "yes", "on")
-                # Colab T4 exposes NVIDIA EGL even when its container has no /dev/dri/renderD128.
-                # Prefer that real NVIDIA EGL path instead of incorrectly forcing SwiftShader.
-                hardware_gpu = nvidia_egl_available and (force_nvidia_egl or explicit_drm_gpu)
+                hardware_gpu = bool(gpu_probe.get("available"))
                 if hardware_gpu:
-                    env["__EGL_VENDOR_LIBRARY_FILENAMES"] = nvidia_egl_vendor_file
+                    env["__EGL_VENDOR_LIBRARY_FILENAMES"] = gpu_probe["vendor_file"]
                     env["__GLX_VENDOR_LIBRARY_NAME"] = "nvidia"
+                    env["EGL_PLATFORM"] = "x11"
                     env.pop("LIBGL_ALWAYS_SOFTWARE", None)
+                else:
+                    env.pop("__EGL_VENDOR_LIBRARY_FILENAMES", None)
+                    env.pop("__GLX_VENDOR_LIBRARY_NAME", None)
+                    print(
+                        "[GPU] NVIDIA EGL prerequisites unavailable: "
+                        + str(gpu_probe.get("reason", "unknown EGL probe failure"))[:260],
+                        flush=True,
+                    )
                 print(
-                    "[GPU] Chromium renderer: " + (
-                        "FORCED NVIDIA EGL (renderer verification follows)" if hardware_gpu
-                        else "software fallback (NVIDIA EGL device/vendor config unavailable)"
-                    ) +
+                    "[GPU] Chromium launch mode: "
+                    + ("NVIDIA EGL hardware path (renderer will be verified)" if hardware_gpu
+                       else "automatic GL selection; no forced SwiftShader flags") +
                     "; NVIDIA device: " + ("present" if nvenc_device else "not detected") +
                     "; DRM render node: " + ("present" if has_render_node else "absent") +
+                    "; NVIDIA EGL library: " + str(gpu_probe.get("library") or "missing") +
+                    "; NVIDIA GPU: " + (gpu_detail or "not reported by nvidia-smi") +
                     "; NVENC device: " + ("present" if nvenc_device else "not detected"),
                     flush=True
                 )
@@ -480,23 +460,12 @@ class BrowserSession:
                     )
                 else:
                     print("[security] Chromium sandbox remains enabled for non-root execution.", flush=True)
+                args += chromium_gpu_args(
+                    gpu_probe,
+                    allow_unsafe_swiftshader=os.getenv("ALLOW_UNSAFE_SWIFTSHADER", "0").strip() == "1",
+                )
                 if hardware_gpu:
-                    args += [
-                        "--use-gl=egl",
-                        "--use-angle=gl",
-                        "--ignore-gpu-blocklist",
-                        "--enable-gpu-rasterization",
-                        "--enable-gpu-compositing",
-                        "--enable-accelerated-2d-canvas",
-                        "--enable-zero-copy",
-                        "--disable-software-rasterizer"
-                    ]
-                else:
-                    args += ["--use-gl=angle", "--use-angle=swiftshader"]
-                    # This opt-in weakens Chromium's WebGL security boundary. Keep it
-                    # disabled unless the user explicitly enables it for a trusted test.
-                    if os.getenv("ALLOW_UNSAFE_SWIFTSHADER", "0").strip() == "1":
-                        args += ["--use-angle=swiftshader-webgl", "--enable-unsafe-swiftshader"]
+                    print("[GPU] NVIDIA EGL Chromium flags enabled; software rasterizer disabled.", flush=True)
                 # Chromium --app windows must be launched as the persistent
                 # Playwright context. browser.new_context() creates a separate
                 # regular Chrome window with tabs and an address bar.
@@ -590,7 +559,24 @@ class BrowserSession:
                         print("[browser] fullscreen kiosk window enforced", flush=True)
                     except Exception as fullscreen_exc:
                         print("[browser] CDP fullscreen fallback unavailable:", str(fullscreen_exc)[:180], flush=True)
-                await self._log_browser_capabilities(self.current)
+                capabilities = await self._log_browser_capabilities(self.current)
+                renderer = capabilities.get("renderer", "") if isinstance(capabilities, dict) else ""
+                if hardware_gpu and not is_nvidia_renderer(renderer):
+                    message = (
+                        "NVIDIA EGL prerequisites were found, but Chromium WebGL did not identify "
+                        "an NVIDIA renderer (reported: " + str(renderer or "unavailable")[:140] + ")."
+                    )
+                    print("[GPU] HARDWARE RENDERING NOT VERIFIED: " + message, flush=True)
+                    if os.getenv("ALLOW_SOFTWARE_GPU_FALLBACK", "0").strip().lower() not in ("1", "true", "yes", "on"):
+                        raise RuntimeError(message + " Refusing a silent SwiftShader/software fallback.")
+                elif is_nvidia_renderer(renderer):
+                    print("[GPU] VERIFIED: Chromium WebGL renderer is NVIDIA hardware: " + str(renderer)[:180], flush=True)
+                elif "swiftshader" in str(renderer).lower():
+                    print(
+                        "[GPU] SwiftShader is active because the NVIDIA EGL prerequisites were not complete: "
+                        + str(gpu_probe.get("reason", ""))[:180],
+                        flush=True,
+                    )
                 self.started = True
                 # A phone can pair while Chromium is still starting. Replay the
                 # latest queued controller state as soon as the page is ready.
@@ -648,8 +634,10 @@ class BrowserSession:
                 };
             }""")
             print("[browser] media/GPU capabilities: " + json.dumps(info, ensure_ascii=False), flush=True)
+            return info
         except Exception as exc:
             print("[browser] capability probe failed:", str(exc)[:220], flush=True)
+            return None
 
     def _page_opened(self,page):
         self.current = page
