@@ -1,9 +1,11 @@
 import asyncio, hmac, json, math, os, secrets, time
+from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.websockets import WebSocketState
 
 app = FastAPI(docs_url=None, redoc_url=None)
+APP_DIR = Path(__file__).resolve().parent
 SECRET = os.getenv("RELAY_SECRET", "")
 BROWSER_PASSWORD = os.getenv("BROWSER_PASSWORD", "")
 agent = None
@@ -172,11 +174,11 @@ async def health():
 
 @app.get("/")
 async def home():
-    return FileResponse("/app/login.html", headers={"Cache-Control": "no-store"})
+    return FileResponse(APP_DIR / "login.html", headers={"Cache-Control": "no-store"})
 
 @app.get("/controller")
 async def controller_home():
-    return FileResponse("/app/controller.html", headers={"Cache-Control": "no-store"})
+    return FileResponse(APP_DIR / "controller.html", headers={"Cache-Control": "no-store"})
 
 @app.websocket("/agent")
 async def agent_socket(ws: WebSocket):
@@ -202,7 +204,7 @@ async def agent_socket(ws: WebSocket):
             try:
                 await ws.send_json({
                     "type": "agent-error",
-                    "message": "Render relay rejected the agent: RELAY_SECRET does not match."
+                    "message": "Local Colab relay rejected the agent: RELAY_SECRET does not match."
                 })
             except Exception:
                 pass
@@ -696,7 +698,7 @@ async def controller_socket(ws: WebSocket):
 
 @app.get("/gamepad-test")
 async def gamepad_test_page():
-    return FileResponse("/app/gamepad-test.html", headers={"Cache-Control": "no-store"})
+    return FileResponse(APP_DIR / "gamepad-test.html", headers={"Cache-Control": "no-store"})
 
 
 # The virtual gamepad lab sends bounded, non-sensitive diagnostic batches here.
