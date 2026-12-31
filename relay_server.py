@@ -490,7 +490,7 @@ async def client_socket(ws: WebSocket):
                 await send_client(ws, {"type": "pong"})
             elif message.get("type") == "quality":
                 requested = str(message.get("profile", "")).lower()
-                if requested in ("720p30", "720p60", "1080p60"):
+                if requested in ("720p30", "720p60", "1080p30", "1080p60"):
                     await send_agent({"type": "quality", "profile": requested})
             elif message.get("type") == "stream-mode":
                 requested_mode = str(message.get("mode", "")).lower()
