@@ -366,7 +366,7 @@ class ConnectionContractTests(unittest.TestCase):
         source = (ROOT / "server.py").read_text(encoding="utf-8")
         script = source.split('GAMEPAD_SCRIPT = r"""', 1)[1].split('"""', 1)[0]
         for marker in (
-            "navigator.getGamepads",
+            'installGetter("getGamepads")',
             "window.__cloudSetGamepad",
             "window.__cloudGamepadStatus",
             "gamepadconnected",
