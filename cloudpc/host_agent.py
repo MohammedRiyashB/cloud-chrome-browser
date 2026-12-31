@@ -11,7 +11,9 @@ log=logging.getLogger("cloudpc.host")
 class HostAgent:
  def __init__(self,control_plane,session_id,host_token,config):
   self.control_plane=control_plane.rstrip("/");self.session_id=session_id;self.token=host_token;self.cfg=config
-  self.ws=None;self.peers={};self.input=InputController(str(config.qmp_socket),config.display)
+  self.ws=None;self.peers={};self.peer_roles={};self.closing_peers=set()
+  self.held_keys=defaultdict(set);self.held_buttons=defaultdict(set);self.input_lock=asyncio.Lock()
+  self.input=InputController(str(config.qmp_socket),config.display)
   self.video_tracks={};self.audio_tracks={};self.nvenc=probe_nvenc();self.started=time.monotonic()
   self.input_queue=asyncio.Queue(maxsize=512);self.latest_pointer={};self.event_rates=defaultdict(deque)
  def _ice_servers(self):
@@ -25,18 +27,36 @@ class HostAgent:
   return f"{scheme}://{self.control_plane.split('://',1)[1]}/ws/{self.session_id}/host"
  async def send(self,payload):
   if self.ws:await self.ws.send(json.dumps(payload,separators=(",",":")))
+ @staticmethod
+ def _event_allowed(role,event_type):
+  if role=="phone":return event_type in {"key","text"}
+  if role=="tv":return event_type in {"pointer","button","wheel"}
+  return False
  def _accept_input(self,peer_id,event):
+  role=self.peer_roles.get(peer_id)
+  if peer_id in self.closing_peers or not self._event_allowed(role,event.get("type")):return False
   now=time.monotonic();q=self.event_rates[peer_id]
   while q and now-q[0]>1:q.popleft()
   limit=240 if event.get("type")=="pointer" else 120
-  if len(q)>=limit:return
+  if len(q)>=limit:return False
   q.append(now)
   if event.get("type")=="pointer":
-   # Unreliable pointer channel: retain only the newest position, never build a stale backlog.
+   # Unreliable TV mouse channel: keep only the newest position.
    self.latest_pointer[peer_id]=event
   else:
    try:self.input_queue.put_nowait((peer_id,event))
-   except asyncio.QueueFull:log.warning("input queue full; dropping event for %s",peer_id)
+   except asyncio.QueueFull:
+    log.warning("input queue full; dropping event for %s",peer_id)
+    return False
+  return True
+ def _record_input_state(self,peer_id,event):
+  kind=event.get("type")
+  if kind=="key":
+   if event.get("action")=="down":self.held_keys[peer_id].add(event["code"])
+   else:self.held_keys[peer_id].discard(event["code"])
+  elif kind=="button":
+   if event.get("action")=="down":self.held_buttons[peer_id].add(event["button"])
+   else:self.held_buttons[peer_id].discard(event["button"])
  async def _input_worker(self):
   while True:
    item=None
@@ -44,14 +64,18 @@ class HostAgent:
    except asyncio.TimeoutError:pass
    if item:
     peer_id,event=item
-    if peer_id in self.peers:
-     try:await asyncio.to_thread(self.input.handle,event)
-     except Exception as exc:log.debug("input injection failed: %s",exc)
+    async with self.input_lock:
+     if peer_id in self.peers and peer_id not in self.closing_peers:
+      try:
+       await asyncio.to_thread(self.input.handle,event)
+       self._record_input_state(peer_id,event)
+      except Exception as exc:log.debug("input injection failed: %s",exc)
    if self.latest_pointer:
     peer_id=next(iter(self.latest_pointer));event=self.latest_pointer.pop(peer_id)
-    if peer_id in self.peers:
-     try:await asyncio.to_thread(self.input.handle,event)
-     except Exception as exc:log.debug("pointer injection failed: %s",exc)
+    async with self.input_lock:
+     if peer_id in self.peers and peer_id not in self.closing_peers and self.peer_roles.get(peer_id)=="tv":
+      try:await asyncio.to_thread(self.input.handle,event)
+      except Exception as exc:log.debug("pointer injection failed: %s",exc)
  async def run(self):
   delay=1
   while True:
@@ -68,12 +92,15 @@ class HostAgent:
     log.warning("signaling reconnect: %s",exc);await self.close_all();await asyncio.sleep(delay);delay=min(30,delay*2)
    finally:self.ws=None
  async def handle_signal(self,peer_id,role,message):
-  if not isinstance(peer_id,str) or len(peer_id)>64 or role not in {"tv","phone"}:return
+  if not isinstance(peer_id,str) or len(peer_id)>64 or role not in {"tv","phone"} or not isinstance(message,dict):return
+  registered_role=self.peer_roles.get(peer_id)
+  if registered_role is not None and registered_role!=role:
+   log.warning("signal role mismatch for peer %s",peer_id);return
   if message.get("type")=="bye":await self.close_peer(peer_id);return
   if message.get("type")!="offer" or peer_id in self.peers:return
   if not isinstance(message.get("sdp"),str) or len(message["sdp"])>60000:return
   ice=await asyncio.to_thread(self._ice_servers)
-  pc=RTCPeerConnection(RTCConfiguration(iceServers=ice));self.peers[peer_id]=pc
+  pc=RTCPeerConnection(RTCConfiguration(iceServers=ice));self.peers[peer_id]=pc;self.peer_roles[peer_id]=role
   @pc.on("datachannel")
   def on_datachannel(channel):
    @channel.on("message")
@@ -100,13 +127,29 @@ class HostAgent:
   while pc.iceGatheringState!="complete" and time.monotonic()<deadline:await asyncio.sleep(.05)
   await self.send({"type":"deliver","peer_id":peer_id,"message":{"type":"answer","sdp":pc.localDescription.sdp}})
  async def close_peer(self,peer_id):
-  pc=self.peers.pop(peer_id,None);self.latest_pointer.pop(peer_id,None);self.event_rates.pop(peer_id,None)
-  for group in (self.video_tracks,self.audio_tracks):
-   track=group.pop(peer_id,None)
-   if track:track.stop()
-  if pc:
-   try:await pc.close()
-   except Exception:pass
+  if peer_id in self.closing_peers:return
+  self.closing_peers.add(peer_id)
+  self.latest_pointer.pop(peer_id,None)
+  try:
+   # Serialize with the worker: any in-flight key/button down completes before
+   # the matching release, while queued future events are rejected by the
+   # closing-peers guard.
+   async with self.input_lock:
+    keys=self.held_keys.pop(peer_id,set())
+    buttons=self.held_buttons.pop(peer_id,set())
+    if keys or buttons:
+     try:await asyncio.to_thread(self.input.release,keys,buttons)
+     except Exception as exc:log.error("failed to release held input for %s: %s",peer_id,exc)
+   pc=self.peers.pop(peer_id,None);self.peer_roles.pop(peer_id,None);self.event_rates.pop(peer_id,None)
+   for group in (self.video_tracks,self.audio_tracks):
+    track=group.pop(peer_id,None)
+    if track:track.stop()
+   if pc:
+    try:await pc.close()
+    except Exception:pass
+  finally:
+   self.held_keys.pop(peer_id,None);self.held_buttons.pop(peer_id,None)
+   self.latest_pointer.pop(peer_id,None);self.closing_peers.discard(peer_id)
  async def close_all(self):
   for peer_id in list(self.peers):await self.close_peer(peer_id)
  async def telemetry(self):
