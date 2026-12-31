@@ -20,7 +20,7 @@ def start_display(cfg):
    if "cloudpc" not in sinks:
     subprocess.run(["pactl","load-module","module-null-sink","sink_name=cloudpc","rate=48000","channels=2"],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=8)
    subprocess.run(["pactl","set-default-sink","cloudpc"],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=5)
-   env["CLOUDPC_AUDIO_MONITOR"]="cloudpc.monitor"
+   env["CLOUDPC_AUDIO_MONITOR"]="cloudpc.monitor";os.environ["CLOUDPC_AUDIO_MONITOR"]="cloudpc.monitor"
  return proc,env
 
 async def supervise(vm,control_plane,session_id,token,cfg):
