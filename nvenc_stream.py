@@ -128,7 +128,7 @@ class NvencEncoder:
         )
         command += [
             "-map","0:v:0","-vf",video_filter,
-            "-c:v","h264_nvenc","-preset","p2","-tune","ull",
+            "-c:v","h264_nvenc","-preset","p4","-tune","ull",
             "-rc","cbr","-b:v",str(bitrate),"-maxrate",str(bitrate),
             "-bufsize",str(bitrate),"-profile:v","main","-level:v","4.2",
             "-g",str(max(1,fps)),"-bf","0","-rc-lookahead","0","-pix_fmt","yuv420p",
