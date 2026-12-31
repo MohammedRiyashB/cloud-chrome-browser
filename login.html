@@ -148,7 +148,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       <option value="1440p60">1440p · 60 FPS — High load</option>
       <option value="4k30">4K · 30 FPS — Extreme load</option>
     </select>
-    <div id="profile-note">Auto starts at 720p60 and drops to 720p30 when the TV falls behind; it restores 60 FPS when stable.</div>
+    <div id="profile-note">Auto starts at 720p60 and drops to 720p30 when the TV falls behind; it restores 60 FPS when stable. Connect a controller to the TV, focus the stream and press any button to use it.</div>
     <button id="connect" type="submit">CONNECT TO TV&nbsp; →</button>
     <button id="gamepad-option" type="button">🎮&nbsp; SET UP PHONE GAMEPAD</button>
     <div id="gamepad-help" class="hide">
@@ -167,6 +167,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   let ws = null, mseUrl = null, ready = false;
   let retryTimer = null, retryDelay = 1000, startupTimer = null, lastPassword = "";
   let lastMove = 0, touchPointer = null, controllerLinked = false;
+  let tvGamepadConnected = false, tvGamepadIndex = -1, tvGamepadSignature = "";
   let frameCount = 0, fpsStart = performance.now();
   let streamMode = "mse", mediaSource = null, sourceBuffer = null;
   let mseQueue = [], mseQueuedBytes = 0, mseFallbackTimer = null, mseFrameSeen = false;
@@ -325,7 +326,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     if (now - fpsStart >= 1000) {
       const fps = Math.round(frameCount * 1000 / (now - fpsStart));
       frameCount = 0; fpsStart = now;
-      status((controllerLinked ? "PHONE GAMEPAD · " : "LIVE · ") + fps + " FPS · T4 H.264");
+      status((controllerLinked ? "PHONE GAMEPAD · " : tvGamepadConnected ? "TV GAMEPAD · " : "LIVE · ") + fps + " FPS · T4 H.264");
     }
     if (videoScreen.requestVideoFrameCallback) videoScreen.requestVideoFrameCallback(countVideoFrames);
   }
@@ -335,7 +336,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   videoScreen.addEventListener("playing", () => {
     setConnected();
     if (videoScreen.requestVideoFrameCallback) videoScreen.requestVideoFrameCallback(countVideoFrames);
-    status(controllerLinked ? "PHONE GAMEPAD · T4 H.264" : "LIVE · T4 H.264");
+    status(controllerLinked ? "PHONE GAMEPAD · T4 H.264" : tvGamepadConnected ? "TV GAMEPAD · T4 H.264" : "LIVE · T4 H.264");
   });
 
   function connect(password, automatic = false) {
@@ -354,11 +355,14 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       retryTimer = null;
     }
     if (ws) {
+      sendTvGamepadDisconnect();
       const previous = ws;
       ws = null;
       try { previous.close(1000, "Replaced by a new connection attempt"); } catch (_) {}
     }
     resetVideo(); ready = false;
+    controllerLinked = false;
+    tvGamepadConnected = false; tvGamepadIndex = -1; tvGamepadSignature = "";
     $("error").textContent = automatic ? "Connection interrupted. Retrying automatically…" : "";
     $("connect").disabled = true; $("connect").textContent = automatic ? "RETRYING…" : "CONNECTING…";
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
@@ -412,7 +416,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       if (message.type === "controller-status") {
         controllerLinked = !!message.connected;
         $("pair-pin").classList.toggle("hide", controllerLinked);
-        status(message.connected ? "PHONE GAMEPAD · LINKED" : (streamMode === "mse" ? "T4 H.264 STREAM" : "BROWSER · CONNECTED"));
+        if (controllerLinked) sendTvGamepadDisconnect();
+      status(message.connected ? "PHONE GAMEPAD · LINKED" : (tvGamepadConnected ? "TV GAMEPAD · LINKED" : (streamMode === "mse" ? "T4 H.264 STREAM" : "BROWSER · CONNECTED")));
       }
       if (message.type === "progress") status(message.message);
       if (message.type === "error" || message.type === "agent-error") {
@@ -433,6 +438,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       if (startupTimer) clearTimeout(startupTimer);
       startupTimer = null;
       ready = false;
+      controllerLinked = false;
+      tvGamepadConnected = false; tvGamepadIndex = -1; tvGamepadSignature = "";
       $("pair-pin").style.display = "none";
       resetVideo();
       const retryable = [1006, 1011, 1012, 1013].includes(event.code);
@@ -785,6 +792,77 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   window.addEventListener("popstate",() => {
     if (ready) cmd("keydown",{key:"Escape"});
   });
+  function cleanGamepadNumber(value, low, high) {
+    let number;
+    try { number = Number(value); } catch (_) { return 0; }
+    return Number.isFinite(number) ? Math.max(low, Math.min(high, number)) : 0;
+  }
+  function sendTvGamepadDisconnect() {
+    const wasConnected = tvGamepadConnected;
+    if (wasConnected && ws && ws.readyState === WebSocket.OPEN) {
+      cmd("gamepad", {
+        connected:false,
+        axes:[0,0,0,0],
+        buttons:Array(17).fill(0)
+      });
+    }
+    tvGamepadConnected = false;
+    tvGamepadIndex = -1;
+    tvGamepadSignature = "";
+    if (wasConnected && ready && !controllerLinked) status("LIVE · T4 H.264");
+  }
+  function pollTvGamepad() {
+    try {
+      let pads = null;
+      if (ready && !controllerLinked && ws && ws.readyState === WebSocket.OPEN &&
+          typeof navigator.getGamepads === "function") {
+        try { pads = navigator.getGamepads(); } catch (_) { pads = null; }
+      }
+      let pad = null;
+      if (pads) {
+        for (let index = 0; index < pads.length; index++) {
+          const candidate = pads[index];
+          if (candidate && candidate.connected) { pad = candidate; break; }
+        }
+      }
+      if (pad) {
+        const axes = Array.from({length:4},(_,i) =>
+          cleanGamepadNumber(pad.axes && pad.axes[i] !== undefined ? pad.axes[i] : 0,-1,1)
+        );
+        const buttons = Array.from({length:17},(_,i) => {
+          const button = pad.buttons && pad.buttons[i];
+          if (!button) return 0;
+          const value = button.value !== undefined ? button.value : (button.pressed ? 1 : 0);
+          return cleanGamepadNumber(value,0,1);
+        });
+        const signature = String(pad.index) + "|" +
+          axes.map(value => value.toFixed(3)).join(",") + "|" +
+          buttons.map(value => value.toFixed(3)).join(",");
+        if (!tvGamepadConnected || tvGamepadIndex !== pad.index || signature !== tvGamepadSignature) {
+          cmd("gamepad",{connected:true,axes,buttons});
+          const newlyConnected = !tvGamepadConnected || tvGamepadIndex !== pad.index;
+          tvGamepadConnected = true;
+          tvGamepadIndex = pad.index;
+          tvGamepadSignature = signature;
+          if (newlyConnected) status("TV GAMEPAD · CONNECTED");
+        }
+      } else if (tvGamepadConnected) {
+        sendTvGamepadDisconnect();
+      }
+    } catch (error) {
+      console.warn("[Cloud Chrome] TV gamepad polling failed:",error);
+    }
+    requestAnimationFrame(pollTvGamepad);
+  }
+  window.addEventListener("gamepadconnected",() => {
+    // Polling starts immediately; this event helps TV browsers that enumerate
+    // controllers only after the first physical button press.
+  });
+  window.addEventListener("gamepaddisconnected",() => {
+    // The next poll sends a neutral 17-button / four-axis release packet.
+  });
+  requestAnimationFrame(pollTvGamepad);
+
   function releaseRemoteKeys() {
     for (const key of pressedKeys) cmd("keyup",{key});
     pressedKeys.clear();
@@ -804,10 +882,11 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   }
   window.addEventListener("blur",releaseRemoteKeys);
   document.addEventListener("visibilitychange",() => {
-    if (document.hidden) releaseRemoteKeys();
+    if (document.hidden) { releaseRemoteKeys(); sendTvGamepadDisconnect(); }
   });
   window.addEventListener("beforeunload",() => {
     releaseRemoteKeys();
+    sendTvGamepadDisconnect();
     if (ws && ws.readyState === WebSocket.OPEN) {
       try { ws.send(JSON.stringify({type:"close"})); } catch (_) {}
       try { ws.close(1000,"TV page closed"); } catch (_) {}

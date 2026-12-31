@@ -41,8 +41,8 @@ Cloud Chrome separates the browser, the relay, and the screen:
 
 - **Notebook runtime** — launches Playwright Chromium in a virtual display; GeForce NOW is the default start page.
 - **Render relay** — serves the TV interface, authenticates the browser session, pairs the phone, and forwards video and input over WebSockets.
-- **TV browser** — displays the remote browser session in a full-screen interface.
-- **Phone controller** — streams touch-gamepad state through the relay to a native Linux uinput Xbox-style virtual controller when the notebook permits it; otherwise it uses the browser Gamepad API bridge.
+- **TV browser** — displays the remote browser session in a full-screen interface and forwards a gamepad connected to the TV (17 buttons / four axes).
+- **Phone controller** — streams touch-gamepad state through the relay to a native Linux uinput Xbox-style virtual controller when the notebook permits it; otherwise it uses the browser Gamepad API bridge. When paired, phone input has priority over the TV-connected pad.
 
 > [!IMPORTANT]
 > Cloud Chrome is an experimental remote-browser and streaming project. It is **not** an official NVIDIA GeForce NOW client, a native Xbox controller, or a certified Samsung TV application. Actual TV playback, DRM compatibility, and GeForce NOW controller recognition must be tested on the target device.

@@ -1,6 +1,7 @@
 import asyncio
 import hmac
 import json
+import math
 import os
 import re
 import shutil
@@ -11,6 +12,21 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from playwright.async_api import async_playwright
 from virtual_gamepad import create_virtual_gamepad
+
+def clean_gamepad_values(values, count, low, high):
+    if not isinstance(values, (list, tuple)):
+        values = []
+    result = []
+    for value in values[:count]:
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            number = 0.0
+        if not math.isfinite(number):
+            number = 0.0
+        result.append(max(low, min(high, number)))
+    return result + [0.0] * (count - len(result))
+
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PASSWORD = os.getenv("BROWSER_PASSWORD", "")
@@ -301,6 +317,11 @@ class BrowserSession:
             except Exception as exc:
                 print("[gamepad] native device cleanup:", str(exc)[:160], flush=True)
             self.native_gamepad = None
+        self.gamepad_packet = {
+            "connected": False,
+            "axes": [0.0, 0.0, 0.0, 0.0],
+            "buttons": [0.0] * 17,
+        }
         self.display_process = None
         self.display_name = None
         self.started = False
@@ -669,11 +690,13 @@ class BrowserSession:
         kind = message.get("command","")
         if kind == "gamepad":
             try:
-                axes = [max(-1.0, min(1.0, float(v))) for v in message.get("axes", [])[:4]]
-                buttons = [max(0.0, min(1.0, float(v))) for v in message.get("buttons", [])[:17]]
-                axes += [0.0] * (4 - len(axes))
-                buttons += [0.0] * (17 - len(buttons))
-                packet = {"connected": bool(message.get("connected")), "axes": axes, "buttons": buttons}
+                connected = message.get("connected") is True
+                axes = clean_gamepad_values(message.get("axes"), 4, -1.0, 1.0)
+                buttons = clean_gamepad_values(message.get("buttons"), 17, 0.0, 1.0)
+                if not connected:
+                    axes = [0.0] * 4
+                    buttons = [0.0] * 17
+                packet = {"connected": connected, "axes": axes, "buttons": buttons}
                 self.gamepad_packet = packet
                 if self.native_gamepad is not None:
                     self.native_gamepad.update(packet)

@@ -199,6 +199,41 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn("stickResetters.push(center)", source)
         self.assertIn("linked=false;resetControls();", source)
 
+    def test_tv_physical_gamepad_uses_the_production_login_page_and_relay(self):
+        login = (ROOT / "login.html").read_text(encoding="utf-8")
+        relay = (ROOT / "relay_server.py").read_text(encoding="utf-8")
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        for marker in (
+            "navigator.getGamepads",
+            "function pollTvGamepad()",
+            'cmd("gamepad",{connected:true,axes,buttons})',
+            'cmd("gamepad", {',
+            "gamepaddisconnected",
+            "tvGamepadConnected",
+        ):
+            self.assertIn(marker, login)
+        self.assertIn('controllerLinked = false;', login)
+        self.assertIn('await send_agent(forwarded)', relay)
+        self.assertIn('message.get("command") == "gamepad"', relay)
+        self.assertIn("COPY login.html /app/login.html", dockerfile)
+        self.assertIn("COPY controller.html /app/controller.html", dockerfile)
+        self.assertNotIn("COPY viewer.html", dockerfile)
+
+    def test_relay_gamepad_sanitizers_are_finite_and_standard_width(self):
+        relay = (ROOT / "relay_server.py").read_text(encoding="utf-8")
+        self.assertIn("math.isfinite(number)", relay)
+        self.assertIn("values[:4]", relay)
+        self.assertIn("values[:17]", relay)
+        self.assertIn("return result + [0.0] * (4 - len(result))", relay)
+        self.assertIn("return result + [0.0] * (17 - len(result))", relay)
+
+    def test_agent_gamepad_sanitizer_is_finite_and_fixed_width(self):
+        source = (ROOT / "server.py").read_text(encoding="utf-8")
+        self.assertIn("def clean_gamepad_values(values, count, low, high):", source)
+        self.assertIn("math.isfinite(number)", source)
+        self.assertIn('message.get("connected") is True', source)
+        self.assertIn('"buttons": [0.0] * 17', source)
+
     def test_gamepad_api_object_identity_is_stable_between_polls(self):
         source = (ROOT / "server.py").read_text(encoding="utf-8")
         script = source.split('GAMEPAD_SCRIPT = r"""', 1)[1].split('"""', 1)[0]
