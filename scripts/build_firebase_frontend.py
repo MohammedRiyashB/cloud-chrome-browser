@@ -82,10 +82,10 @@ def build_gamepad_lab() -> str:
         r'catch\(_\)\{telemetryFailed\(\);return;\}'
     )
     telemetry_replacement = (
-        '  const telemetryUrl = window.CloudChromeNetwork.websocket("/gamepad-test/ws");\n'
-        '  if(!telemetryUrl){$("colabBadge").textContent="BACKEND URL NEEDED";$("colabBadge").className="pill warn";$("logStatus").textContent=window.CloudChromeNetwork.configurationError();return;}\n'
-        '  let socket;\n'
-        '  try{socket=new WebSocket(telemetryUrl);}catch(_){telemetryFailed();return;}'
+        ' const telemetryUrl = window.CloudChromeNetwork.websocket("/gamepad-test/ws");\n'
+        ' if(!telemetryUrl){$("colabBadge").textContent="BACKEND URL NEEDED";$("colabBadge").className="pill warn";$("logStatus").textContent=window.CloudChromeNetwork.configurationError();return;}\n'
+        ' let socket;\n'
+        ' try{socket=new WebSocket(telemetryUrl);}catch(_){telemetryFailed();return;}'
     )
     html = replace_once(html, telemetry_pattern, telemetry_replacement, "Gamepad lab telemetry", regex=True)
 
@@ -94,9 +94,9 @@ def build_gamepad_lab() -> str:
         r'[ \t]+const socket=new WebSocket\(proto\+"//"\+location\.host\+"/controller/ws"\);relay=socket;'
     )
     relay_replacement = (
-        '  const relayUrl = window.CloudChromeNetwork.websocket("/controller/ws");\n'
-        '  if(!relayUrl){$("linkError").textContent=window.CloudChromeNetwork.configurationError();return;}\n'
-        '  const socket=new WebSocket(relayUrl);relay=socket;'
+        ' const relayUrl = window.CloudChromeNetwork.websocket("/controller/ws");\n'
+        ' if(!relayUrl){$("linkError").textContent=window.CloudChromeNetwork.configurationError();return;}\n'
+        ' const socket=new WebSocket(relayUrl);relay=socket;'
     )
     html = replace_once(html, relay_pattern, relay_replacement, "Gamepad lab controller relay", regex=True)
     return inject_network_adapter(html, "Gamepad lab")
