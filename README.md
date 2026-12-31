@@ -24,6 +24,8 @@ Run Chromium in a Colab or Kaggle notebook, relay it through a lightweight Rende
   &nbsp;·&nbsp;
   <a href="https://cloud-chrome-browser.onrender.com/controller"><strong>🎮 Open phone controller</strong></a>
   &nbsp;·&nbsp;
+  <a href="https://cloud-chrome-browser.onrender.com/gamepad-test"><strong>🕹️ Virtual Gamepad Lab</strong></a>
+  &nbsp;·&nbsp;
   <a href="https://cloud-chrome-browser.onrender.com/healthz"><strong>Health check</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/MohammedRiyashB/cloud-chrome-browser/releases/tag/v2027.1.11"><strong>Release notes</strong></a>
@@ -143,6 +145,7 @@ flowchart LR
 | TV interface | `/` | Password-protected viewer and stream controls |
 | TV WebSocket | `/ws` | Video stream, browser input, status and quality messages |
 | Phone interface | `/controller` | Touch gamepad and PIN entry |
+| Virtual gamepad lab | `/gamepad-test` | Local touchscreen gamepad testing and optional live relay pairing |
 | Phone WebSocket | `/controller/ws` | Pairing and controller packets |
 | Notebook agent | `/agent` | Authenticated browser-agent connection |
 | Health endpoint | `/healthz` | Relay and agent connection status |
@@ -392,6 +395,7 @@ Useful links: [CI workflow](https://github.com/MohammedRiyashB/cloud-chrome-brow
 | `relay_server.py` | Render FastAPI/WebSocket relay, authentication, phone pairing and stream forwarding |
 | `login.html` | TV viewer, login, playback, quality selection and TV input handling |
 | `controller.html` | Phone pairing screen and touch gamepad |
+| `gamepad-test.html` | Touchscreen virtual gamepad test lab with 17 buttons, four axes, diagnostics, and optional relay pairing |
 | `kaggle_agent.py` | Notebook-side authenticated agent, streaming loop and reconnect logic |
 | `server.py` | Notebook-side Playwright Chromium lifecycle, direct X11 capture setup, and gamepad routing |
 | `nvenc_stream.py` | FFmpeg H.264 NVENC capability probe and optional encoding path |
