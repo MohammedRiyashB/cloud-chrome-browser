@@ -94,11 +94,11 @@ class NvencEncoder:
         mime = 'video/mp4; codecs="' + codec + (",mp4a.40.2" if audio_enabled else "") + '"'
         capture_preference = os.getenv("CAPTURE_MODE", "x11grab").strip().lower()
         if capture_preference not in ("display", "x11", "x11grab"):
-            raise RuntimeError("H.264-only mode requires direct X11 capture; JPEG/CDP capture is disabled.")
+            raise RuntimeError("H.264-only mode requires direct X11 capture; legacy image capture is disabled.")
         if not display:
             raise RuntimeError("H.264-only mode requires an Xvfb display; set BROWSER_HEADLESS=0 or allow the agent to force Xvfb.")
         if not await x11grab_available(display,width,height):
-            raise RuntimeError("FFmpeg x11grab cannot capture the Xvfb display; JPEG capture is disabled.")
+            raise RuntimeError("FFmpeg x11grab cannot capture the Xvfb display; legacy image capture is disabled.")
         capture_mode = "x11grab"
         input_args = [
             "-thread_queue_size","4","-f","x11grab","-draw_mouse","0",
