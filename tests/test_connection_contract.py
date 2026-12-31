@@ -197,7 +197,18 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertIn("state.gamepad = {", script)
         self.assertIn("const pad=state.gamepad;", script)
         self.assertIn("Array.from({length:17},makeButton)", script)
+        self.assertIn('installGamepadGetter("getGamepads")', script)
+        self.assertIn('installGamepadGetter("webkitGetGamepads")', script)
         self.assertNotIn("state.gamepad={", script)
+
+    def test_gamepad_updates_all_browser_frames_concurrently(self):
+        source = (ROOT / "server.py").read_text(encoding="utf-8")
+        sync = source.split("    async def _apply_gamepad_page(self, page):", 1)[1].split(
+            "\n    async def _cleanup_unlocked", 1
+        )[0]
+        self.assertIn("asyncio.gather(", sync)
+        self.assertIn("*(self._apply_gamepad_frame(frame) for frame in frames)", sync)
+        self.assertIn("return_exceptions=True", sync)
 
     def test_gfn_runs_in_a_chromeless_app_window_and_streams_page_only(self):
         server = (ROOT / "server.py").read_text(encoding="utf-8")
