@@ -83,7 +83,7 @@
 |---:|---|---|
 | 27 | [WebRTC](https://webrtc.org/) | Real-time media technology used by the agent's media pipeline. |
 | 28 | [Media Source Extensions](https://developer.mozilla.org/docs/Web/API/Media_Source_Extensions_API) | Browser API used for streamed media playback. |
-| 29 | [Gamepad API](https://developer.mozilla.org/docs/Web/API/Gamepad_API) | Browser API used for phone-driven, browser-level gamepad emulation. |
+| 29 | [Gamepad API](https://developer.mozilla.org/docs/Web/API/Gamepad_API) | Browser compatibility path used when the Linux uinput gamepad is unavailable. |
 
 ## 🖼️ Supporting services & media · 2
 
