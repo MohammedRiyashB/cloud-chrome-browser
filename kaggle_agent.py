@@ -200,6 +200,30 @@ async def run_session(ws):
                         name="cloud-chrome-stream",
                     )
                     stream_task.add_done_callback(stream_finished)
+            elif kind == "stream-mode" and started:
+                requested_mode = str(msg.get("mode", "")).lower()
+                requested_profile = str(msg.get("profile", "")).lower()
+                if requested_mode == "jpeg" and video_mode != "jpeg":
+                    if requested_profile in ("720p30", "720p60"):
+                        profile_name = requested_profile
+                    previous_task = stream_task
+                    stream_task = None
+                    if previous_task is not None:
+                        if not previous_task.done():
+                            previous_task.cancel()
+                        await asyncio.gather(previous_task, return_exceptions=True)
+                    await session.stop_screencast()
+                    video_mode = "jpeg"
+                    audio_mode = False
+                    print(
+                        "[agent] switching to JPEG compatibility stream without restarting Chromium",
+                        flush=True,
+                    )
+                    stream_task = asyncio.create_task(
+                        stream_session(ws, profile_name, video_mode, audio_mode),
+                        name="cloud-chrome-stream",
+                    )
+                    stream_task.add_done_callback(stream_finished)
             elif kind == "stop":
                 if stream_task:
                     if not stream_task.done():

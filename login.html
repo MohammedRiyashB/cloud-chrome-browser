@@ -170,6 +170,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   let frameCount = 0, fpsStart = performance.now();
   let streamMode = "jpeg", mediaSource = null, sourceBuffer = null, forceJpeg = false;
   let mseQueue = [], mseQueuedBytes = 0, mseFallbackTimer = null, mseFrameSeen = false;
+  let fallbackPending = false;
   let autoQuality = true, activeProfile = "720p60", qualityBadWindows = 0, qualityGoodWindows = 0, lastQualityChange = 0;
   const H264_MIME = 'video/mp4; codecs="avc1.4D002A"';
   const H264_AAC_MIME = 'video/mp4; codecs="avc1.4D002A,mp4a.40.2"';
@@ -187,12 +188,20 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   function switchToJpeg(reason) {
     if (forceJpeg) return;
     forceJpeg = true;
+    fallbackPending = true;
     clearMseFallbackTimer();
     $("profile").value = "720p30";
-    $("error").textContent = reason + " Switching to JPEG compatibility mode…";
-    status("MSE UNAVAILABLE · SWITCHING TO JPEG");
-    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
-      try { ws.close(1013, "MSE playback fallback"); } catch (_) {}
+    activeProfile = "720p30";
+    $("error").textContent = reason + " Switching to JPEG compatibility mode without restarting the browser…";
+    status("SWITCHING VIDEO MODE · BROWSER SESSION KEPT");
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      send({
+        type:"stream-mode",
+        mode:"jpeg",
+        profile:"720p30",
+        reason:String(reason || "").slice(0,140)
+      });
+      startJpeg();
     }
   }
   $("controller-url").textContent = location.origin + "/controller";
@@ -399,6 +408,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
       if (ws !== socket) return;
       if (event.data instanceof ArrayBuffer) {
         retryDelay = 1000;
+        // Drop any in-flight MP4 chunks while the relay changes the agent to JPEG.
+        if (fallbackPending) return;
         if (streamMode === "mse") appendMse(event.data);
         else updateJpegFrame(event.data);
         return;
@@ -415,6 +426,7 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
             switchToJpeg("This TV does not support the H.264 video format.");
           }
         } else {
+          fallbackPending = false;
           startJpeg(); status("COMPATIBILITY MODE · JPEG");
         }
       }
