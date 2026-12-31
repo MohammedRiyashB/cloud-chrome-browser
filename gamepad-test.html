@@ -1,49 +1,333 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#090d12"><title>Cloud Chrome · Controller Lab</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090d12">
+<title>Cloud Chrome · Controller Lab</title>
 <style>
-:root{color-scheme:dark;--bg:#090d12;--panel:#111923;--line:#263443;--muted:#91a1b3;--lime:#b8f36b;--red:#ff7474;--blue:#77baff}
+:root{color-scheme:dark;--bg:#090d12;--panel:#111923;--line:#263443;--muted:#91a1b3;--lime:#b8f36b;--red:#ff7474;--blue:#77baff;--amber:#ffc66d}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -10%,#1d3040 0,transparent 50%),var(--bg);color:#edf4fb;font:14px Inter,system-ui,Arial,sans-serif}
-header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px clamp(14px,3vw,34px);background:#090d12eF;border-bottom:1px solid var(--line);backdrop-filter:blur(16px)}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px clamp(12px,3vw,34px);background:#090d12ed;border-bottom:1px solid var(--line);backdrop-filter:blur(16px)}
 .brand{font-weight:900;letter-spacing:.04em}.brand span{color:var(--lime)}.sub{color:var(--muted);font-size:11px;margin-top:3px}
-main{width:min(1200px,100%);margin:auto;padding:18px clamp(12px,2.5vw,28px) 42px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
-h1{font-size:clamp(22px,3vw,34px);margin:0;letter-spacing:-.04em}.hint{color:var(--muted);font-size:12px;margin-top:6px}
-.status{border:1px solid var(--line);border-radius:99px;padding:9px 13px;color:var(--muted);font-size:11px}.status.live{color:var(--lime);border-color:#b8f36b66}
-.grid{display:grid;grid-template-columns:1.15fr .85fr;gap:14px}.panel{background:linear-gradient(145deg,#141e29,#0e151d);border:1px solid var(--line);border-radius:18px;padding:16px;min-width:0}.panel h2{font-size:13px;letter-spacing:.1em;text-transform:uppercase;margin:0 0 14px;color:#c5d3e0}
-.device{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:#0b121a;margin-bottom:12px}.device strong{display:block;font-size:13px;overflow-wrap:anywhere}.device small{display:block;color:var(--muted);font-size:11px;margin-top:4px}
-.btns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.key{min-height:43px;display:grid;place-items:center;border:1px solid #344556;border-radius:10px;background:#182431;color:#c9d6e2;font-weight:800;font-size:12px;transition:.06s}.key.on{background:#b8f36b;color:#10170b;border-color:#e0ffad;box-shadow:0 0 18px #b8f36b55}
-.axes{display:grid;grid-template-columns:1fr 1fr;gap:12px}.axis{padding:10px;border:1px solid var(--line);border-radius:12px;background:#0b121a}.axis strong{font-size:12px}.track{height:8px;background:#253443;border-radius:9px;margin:12px 0 7px;position:relative}.track:before{content:"";position:absolute;left:50%;top:-4px;height:16px;width:1px;background:#91a1b3}.dot{position:absolute;top:-3px;left:50%;width:14px;height:14px;border-radius:50%;background:var(--lime);transform:translateX(-50%);box-shadow:0 0 12px #b8f36b66}.val{display:flex;justify-content:space-between;color:var(--muted);font:11px ui-monospace,monospace}
-.mousepad{height:190px;border:1px dashed #476074;border-radius:14px;background:repeating-linear-gradient(0deg,#101923,#101923 29px,#15212d 30px),repeating-linear-gradient(90deg,transparent,transparent 29px,#15212d 30px);display:grid;place-items:center;text-align:center;color:#91a1b3;touch-action:pan-y;position:relative;overflow:hidden}.mousepad strong{display:block;color:#e8f0f7;font-size:15px}.mousepad .cross{position:absolute;width:18px;height:18px;border:2px solid var(--lime);border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);display:none}
-.mousebuttons{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.pill{border:1px solid var(--line);background:#111c27;border-radius:9px;padding:8px 11px;color:#aebdcb;font-size:11px}.pill.on{color:#111;background:var(--lime);border-color:var(--lime)}
-.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}.metric{background:#0b121a;border:1px solid var(--line);border-radius:10px;padding:9px}.metric small{display:block;color:var(--muted);font-size:10px}.metric strong{display:block;margin-top:4px;font:700 14px ui-monospace,monospace}
-.log{height:220px;overflow:auto;background:#080e14;border:1px solid var(--line);border-radius:12px;padding:9px;font:11px/1.6 ui-monospace,monospace;color:#b9c8d6}.entry{border-bottom:1px solid #1b2834;padding:3px 0;overflow-wrap:anywhere}.entry b{color:var(--lime)}.actions{display:flex;gap:8px;flex-wrap:wrap}.action{border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:#1a2835;color:#e8f0f7;font-weight:700}.action.primary{background:var(--lime);color:#111a0b;border-color:var(--lime)}.note{font-size:11px;color:var(--muted);line-height:1.5;margin-top:12px}
-@media(max-width:760px){.grid{grid-template-columns:1fr}.btns{grid-template-columns:repeat(4,1fr)}}
-</style></head>
+main{width:min(1360px,100%);margin:auto;padding:18px clamp(12px,2.5vw,28px) 44px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+h1{font-size:clamp(22px,3vw,34px);margin:0;letter-spacing:-.04em}.hint{color:var(--muted);font-size:12px;margin-top:6px;line-height:1.5}
+.status{border:1px solid var(--line);border-radius:99px;padding:8px 12px;color:var(--muted);font-size:11px;white-space:nowrap}.status.live{color:var(--lime);border-color:#b8f36b66}.status.warn{color:var(--amber);border-color:#ffc66d66}
+.actions{display:flex;gap:7px;flex-wrap:wrap}.action{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:#1a2835;color:#e8f0f7;font-size:12px;font-weight:750}.action.primary{background:var(--lime);color:#111a0b;border-color:var(--lime)}
+.grid{display:grid;grid-template-columns:1.05fr .95fr;gap:13px}.stack{display:grid;gap:13px}.panel{background:linear-gradient(145deg,#141e29,#0e151d);border:1px solid var(--line);border-radius:17px;padding:15px;min-width:0}.panel h2{font-size:12px;letter-spacing:.1em;text-transform:uppercase;margin:0 0 12px;color:#c5d3e0}
+.device{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:#0b121a;margin-bottom:10px}.device strong{display:block;font-size:13px;overflow-wrap:anywhere}.device small{display:block;color:var(--muted);font-size:11px;margin-top:4px;line-height:1.45}
+select{max-width:100%;background:#0b121a;color:#edf4fb;border:1px solid var(--line);padding:9px 10px;border-radius:9px;font-size:12px}.device select{width:min(260px,48%)}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:10px 0}.metric{background:#0b121a;border:1px solid var(--line);border-radius:10px;padding:9px;min-width:0}.metric small{display:block;color:var(--muted);font-size:10px}.metric strong{display:block;margin-top:4px;font:700 13px ui-monospace,monospace;overflow-wrap:anywhere}
+.capabilities{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 12px}.chip{border:1px solid var(--line);border-radius:99px;padding:5px 8px;color:var(--muted);font-size:10px}.chip.good{color:var(--lime);border-color:#b8f36b55}.chip.bad{color:var(--red);border-color:#ff747455}
+.buttons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}.key{border:1px solid #344556;border-radius:9px;background:#182431;color:#c9d6e2;padding:8px 7px;min-width:0}.key.on{background:#b8f36b;color:#10170b;border-color:#e0ffad;box-shadow:0 0 14px #b8f36b33}.keyhead{display:flex;justify-content:space-between;gap:4px;font-weight:850;font-size:11px}.key small{display:block;margin-top:5px;font:10px ui-monospace,monospace;opacity:.8}.meter{height:4px;background:#304252;border-radius:8px;overflow:hidden;margin-top:5px}.meter i{height:100%;width:0;display:block;background:var(--lime)}
+.axes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.axis{padding:9px;border:1px solid var(--line);border-radius:10px;background:#0b121a;min-width:0}.axis strong{font-size:11px}.track{height:7px;background:#253443;border-radius:9px;margin:11px 0 7px;position:relative}.track:before{content:"";position:absolute;left:50%;top:-4px;height:15px;width:1px;background:#91a1b3}.dot{position:absolute;top:-3px;left:50%;width:13px;height:13px;border-radius:50%;background:var(--lime);transform:translateX(-50%);box-shadow:0 0 9px #b8f36b66}.val{display:flex;justify-content:space-between;color:var(--muted);font:10px ui-monospace,monospace}
+.sticks{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:10px}.stickbox{display:grid;grid-template-columns:66px 1fr;align-items:center;gap:10px;padding:9px;border:1px solid var(--line);border-radius:10px;background:#0b121a}.stickbox strong{font-size:11px}.stickbox small{display:block;color:var(--muted);font-size:10px;margin-top:4px}.stick{width:64px;height:64px;border:1px solid #455b6e;border-radius:50%;position:relative;background:radial-gradient(circle,#172531 0 30%,transparent 31%),linear-gradient(90deg,transparent 49%,#314657 50%,transparent 51%),linear-gradient(0deg,transparent 49%,#314657 50%,transparent 51%)}.stick i{position:absolute;width:13px;height:13px;left:50%;top:50%;border-radius:50%;background:var(--lime);transform:translate(-50%,-50%);box-shadow:0 0 12px #b8f36b77}
+.triggergrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}.trigger{border:1px solid var(--line);border-radius:10px;background:#0b121a;padding:9px}.trigger strong{font-size:11px}.trigger .meter{height:7px;margin-top:9px}.trigger .meter i{background:var(--blue)}
+.controlsline{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:9px}.mousepad{height:166px;border:1px dashed #476074;border-radius:13px;background:repeating-linear-gradient(0deg,#101923,#101923 29px,#15212d 30px),repeating-linear-gradient(90deg,transparent,transparent 29px,#15212d 30px);display:grid;place-items:center;text-align:center;color:#91a1b3;touch-action:pan-y;position:relative;overflow:hidden;user-select:none}.mousepad:focus{outline:2px solid #77baff88;outline-offset:2px}.mousepad strong{display:block;color:#e8f0f7;font-size:14px}.cross{position:absolute;width:17px;height:17px;border:2px solid var(--lime);border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);display:none;box-shadow:0 0 12px #b8f36b66}
+.pills{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}.pill{border:1px solid var(--line);background:#111c27;border-radius:8px;padding:6px 9px;color:#aebdcb;font-size:10px}.pill.on{color:#111;background:var(--lime);border-color:var(--lime)}
+.keyzone{border:1px dashed #476074;background:#0b121a;border-radius:12px;padding:12px;outline:none}.keyzone:focus{border-color:var(--blue);box-shadow:0 0 0 2px #77baff33}.keyzone strong{display:block;font-size:12px}.keyzone small{color:var(--muted);font-size:10px;line-height:1.5}.keychips{display:flex;gap:5px;flex-wrap:wrap;margin-top:9px;min-height:26px}.keychip{padding:5px 8px;border:1px solid #77baff66;border-radius:7px;color:var(--blue);font:11px ui-monospace,monospace}
+.log{height:220px;overflow:auto;background:#080e14;border:1px solid var(--line);border-radius:11px;padding:9px;font:10px/1.6 ui-monospace,monospace;color:#b9c8d6}.entry{border-bottom:1px solid #1b2834;padding:3px 0;overflow-wrap:anywhere}.entry b{color:var(--lime)}
+.note{font-size:10px;color:var(--muted);line-height:1.55;margin-top:10px}.warning{border:1px solid #ffc66d55;background:#ffc66d0b;border-radius:10px;padding:10px;color:#d9c39b;font-size:11px;line-height:1.5;margin:12px 0}
+@media(max-width:850px){.grid{grid-template-columns:1fr}}@media(max-width:520px){header{align-items:flex-start}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.buttons{grid-template-columns:repeat(3,minmax(0,1fr))}.sticks{grid-template-columns:1fr}.device{align-items:flex-start;flex-direction:column}.device select{width:100%;max-width:none}}
+</style>
+</head>
 <body>
-<header><div><div class="brand">CLOUD <span>CHROME</span> · CONTROLLER LAB</div><div class="sub">Local browser input diagnostics · no backend input forwarding</div></div><div class="actions"><button class="action" id="clear">Clear log</button><button class="action" id="back">Back to browser</button></div></header>
-<main><div class="top"><div><h1>Support Game Controller Test</h1><div class="hint">Connect your USB controller to the TV, then press every button and move both sticks.</div></div><div class="status" id="status">WAITING FOR CONTROLLER</div></div>
-<div class="grid">
-<section class="panel"><h2>Controller detection</h2><div class="device"><div><strong id="padname">No gamepad detected</strong><small id="padmeta">Connect a controller and press any button</small></div><span class="status" id="padstate">OFFLINE</span></div>
-<div class="btns" id="buttons"></div><div style="height:14px"></div><h2>Analog axes</h2><div class="axes" id="axes"></div>
-<div class="metrics"><div class="metric"><small>Connected pads</small><strong id="padcount">0</strong></div><div class="metric"><small>Poll rate</small><strong id="pollrate">—</strong></div><div class="metric"><small>Last input</small><strong id="lastinput">—</strong></div></div>
-<div class="note">Standard mapping reference: 0 A · 1 B · 2 X · 3 Y · 4 LB · 5 RB · 6 LT · 7 RT · 8 Back · 9 Start · 10 L3 · 11 R3 · 12–15 D-pad · 16 Guide. Actual index is shown in the event log; non-standard controllers may differ.</div></section>
-<section class="panel"><h2>Mouse and pointer test</h2><div class="mousepad" id="mousepad"><div><strong>Move / click / right-click / scroll here</strong><span>USB mouse or TV pointer</span></div><i class="cross" id="cross"></i></div><div class="mousebuttons"><span class="pill" id="left">LEFT</span><span class="pill" id="middle">MIDDLE</span><span class="pill" id="right">RIGHT</span><span class="pill" id="wheel">WHEEL</span></div>
-<div class="metrics"><div class="metric"><small>Pointer X</small><strong id="mx">0</strong></div><div class="metric"><small>Pointer Y</small><strong id="my">0</strong></div><div class="metric"><small>Wheel delta</small><strong id="mw">0</strong></div></div>
-<div class="note">Mouse events are observed only inside this test area. Right-click is not blocked; browser context menu is suppressed here so the event can be measured.</div>
-<div style="height:18px"></div><h2>Live input event log</h2><div class="log" id="log" aria-live="polite"></div><div class="actions" style="margin-top:10px"><button class="action" id="export">Export diagnostics</button><button class="action" id="reset">Reset values</button></div></section>
-</div></main>
+<header>
+ <div><div class="brand">CLOUD <span>CHROME</span> · CONTROLLER LAB</div><div class="sub">Advanced local input diagnostics · no GFN/backend injection</div></div>
+ <div class="actions"><button class="action" id="clear">Clear log</button><button class="action" id="export">Export JSON</button><button class="action" id="back">Back to browser</button></div>
+</header>
+<main>
+ <div class="top"><div><h1>Controller & Input Diagnostics</h1><div class="hint">Connect your USB controller to the TV. Press buttons, move both sticks, test triggers, then test the mouse and keyboard below.</div></div><div class="status" id="status">WAITING FOR CONTROLLER</div></div>
+ <div class="capabilities" id="capabilities"></div>
+ <div class="grid">
+  <div class="stack">
+   <section class="panel">
+    <h2>Controller detection & device selection</h2>
+    <div class="device"><div><strong id="padname">No gamepad detected</strong><small id="padmeta">Connect the controller, focus this page, then press any controller button.</small></div><select id="padselect" aria-label="Select connected controller"><option value="-1">No controller</option></select></div>
+    <div class="metrics">
+     <div class="metric"><small>Connected pads</small><strong id="padcount">0</strong></div>
+     <div class="metric"><small>Mapping</small><strong id="mapping">—</strong></div>
+     <div class="metric"><small>Buttons / axes</small><strong id="counts">—</strong></div>
+     <div class="metric"><small>Sample rate</small><strong id="samplehz">—</strong></div>
+    </div>
+    <div class="metrics">
+     <div class="metric"><small>Last change</small><strong id="lastinput">—</strong></div>
+     <div class="metric"><small>Input age</small><strong id="age">—</strong></div>
+     <div class="metric"><small>Pad index</small><strong id="padindex">—</strong></div>
+     <div class="metric"><small>Browser focus</small><strong id="focus">—</strong></div>
+    </div>
+    <h2>Button matrix · live pressure</h2><div class="buttons" id="buttons"></div>
+    <div class="note">Standard layout reference: 0 A · 1 B · 2 X · 3 Y · 4 LB · 5 RB · 6 LT · 7 RT · 8 Back · 9 Start · 10 L3 · 11 R3 · 12–15 D-pad · 16 Guide. Extra device buttons are also shown by their raw index.</div>
+    <h2 style="margin-top:16px">Analog trigger pressure</h2>
+    <div class="triggergrid">
+     <div class="trigger"><strong>LT · button 6</strong><div class="meter"><i id="ltbar"></i></div><div class="val"><span>0%</span><span id="ltval">0.00</span></div></div>
+     <div class="trigger"><strong>RT · button 7</strong><div class="meter"><i id="rtbar"></i></div><div class="val"><span>0%</span><span id="rtval">0.00</span></div></div>
+    </div>
+   </section>
+   <section class="panel">
+    <div class="controlsline"><h2 style="margin:0">Analog axes & stick diagnostics</h2><div class="actions"><button class="action" id="calibrate">Capture neutral</button><button class="action" id="clearcal">Clear calibration</button></div></div>
+    <div class="axes" id="axes"></div>
+    <div class="sticks">
+     <div class="stickbox"><div class="stick" id="leftstick"><i id="leftdot"></i></div><div><strong>LEFT STICK</strong><small id="leftdrift">X: 0.000 · Y: 0.000</small><small id="leftcenter">Centre: 0 / 0</small></div></div>
+     <div class="stickbox"><div class="stick" id="rightstick"><i id="rightdot"></i></div><div><strong>RIGHT STICK</strong><small id="rightdrift">X: 0.000 · Y: 0.000</small><small id="rightcenter">Centre: 0 / 0</small></div></div>
+    </div>
+    <div class="note">Neutral calibration records current axis centres. It measures browser-reported drift only; it does not change the controller firmware or alter values sent to GeForce NOW.</div>
+   </section>
+  </div>
+  <div class="stack">
+   <section class="panel">
+    <h2>Mouse, pointer & scroll test</h2>
+    <div class="mousepad" id="mousepad" tabindex="0"><div><strong>Move · left click · right click · middle click · scroll</strong><span>USB mouse / TV pointer area — click here to focus</span></div><i class="cross" id="cross"></i></div>
+    <div class="pills"><span class="pill" id="left">LEFT</span><span class="pill" id="middle">MIDDLE</span><span class="pill" id="right">RIGHT</span><span class="pill" id="wheel">WHEEL</span><span class="pill" id="pointertype">POINTER: —</span></div>
+    <div class="metrics">
+     <div class="metric"><small>Pointer X / Y</small><strong id="xy">0 / 0</strong></div>
+     <div class="metric"><small>Movement Δ</small><strong id="delta">0 / 0</strong></div>
+     <div class="metric"><small>Scroll Δ</small><strong id="mw">0</strong></div>
+     <div class="metric"><small>Pointer ID</small><strong id="pointerid">—</strong></div>
+    </div>
+    <div class="note">Mouse events are measured inside this test area only. Browser context menu is suppressed inside the area to make right-click measurable.</div>
+   </section>
+   <section class="panel">
+    <h2>Keyboard & remote-key test</h2>
+    <div class="keyzone" id="keyzone" tabindex="0"><strong>Click / focus here, then press keyboard or TV remote keys</strong><small>Tests keydown, keyup, key value, physical code and repeat. No key is sent to the remote browser.</small><div class="keychips" id="keychips"><span class="chip">No key pressed</span></div></div>
+    <div class="metrics">
+     <div class="metric"><small>Last key</small><strong id="lastkey">—</strong></div>
+     <div class="metric"><small>Physical code</small><strong id="keycode">—</strong></div>
+     <div class="metric"><small>Held keys</small><strong id="heldkeys">0</strong></div>
+     <div class="metric"><small>Repeat</small><strong id="repeat">—</strong></div>
+    </div>
+   </section>
+   <section class="panel">
+    <div class="controlsline"><h2 style="margin:0">Diagnostic event log</h2><button class="action" id="reset">Reset values</button></div>
+    <div class="log" id="log" aria-live="polite"></div>
+    <div class="warning">This page reads browser Gamepad API values only. It cannot inspect NVIDIA's private APK internals, create a Linux uinput device, or prove that GFN/game input is received.</div>
+    <div class="note">Export JSON to share the exact controller ID, browser mapping, button/axis values, environment capabilities and test events.</div>
+   </section>
+  </div>
+ </div>
+</main>
 <script>
-(()=>{const $=id=>document.getElementById(id), names=["A","B","X","Y","LB","RB","LT","RT","BACK","START","L3","R3","D-UP","D-DOWN","D-LEFT","D-RIGHT","GUIDE"],axisNames=["Left stick X","Left stick Y","Right stick X","Right stick Y","Axis 4","Axis 5","Axis 6","Axis 7"];let activeIndex=-1,lastSig="",lastEvent="—",lastLogAt=0,pollFrames=0,pollStart=performance.now(),pollHz=0,logs=[],lastWheel=0;
-const buttons=$("buttons"),axes=$("axes");names.forEach((n,i)=>{const e=document.createElement("div");e.className="key";e.id="b"+i;e.textContent=n;buttons.append(e)});axisNames.forEach((n,i)=>{const e=document.createElement("div");e.className="axis";e.innerHTML='<strong>'+n+'</strong><div class="track"><i class="dot" id="dot'+i+'"></i></div><div class="val"><span id="av'+i+'">0.000</span><span>−1 … 0 … +1</span></div>';axes.append(e)});
-function log(type,detail){const now=new Date(),line={time:now.toISOString(),type,detail};logs.push(line);if(logs.length>500)logs.shift();const el=document.createElement("div");el.className="entry";el.innerHTML='<b>'+now.toLocaleTimeString()+'</b> '+type+' · '+String(detail).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));$("log").prepend(el);while($("log").children.length>120)$("log").lastChild.remove();lastEvent=type;$("lastinput").textContent=type.slice(0,12)}
-function setStatus(t,live=false){$("status").textContent=t;$("status").classList.toggle("live",live)}
-function renderPad(){const pads= navigator.getGamepads?navigator.getGamepads():[];const list=Array.from(pads||[]).filter(Boolean);$("padcount").textContent=list.length;let pad=list.find(p=>p.index===activeIndex)||list[0];if(!pad){activeIndex=-1;$("padname").textContent="No gamepad detected";$("padmeta").textContent="Connect a controller and press any button";$("padstate").textContent="OFFLINE";$("padstate").classList.remove("live");names.forEach((_,i)=>$("b"+i).classList.remove("on"));axisNames.forEach((_,i)=>{$("dot"+i).style.left="50%";$("av"+i).textContent="0.000"});lastSig="";return}
-activeIndex=pad.index;$("padname").textContent=pad.id;$("padmeta").textContent="Index "+pad.index+" · mapping="+(pad.mapping||"unknown")+" · "+pad.buttons.length+" buttons · "+pad.axes.length+" axes · timestamp "+Math.round(pad.timestamp);$("padstate").textContent="CONNECTED";$("padstate").classList.add("live");let sig=pad.buttons.map(b=>b.pressed?"1":"0").join("")+"|"+pad.axes.map(v=>Math.round(v*100)/100).join(",");pad.buttons.forEach((b,i)=>{if(i<names.length)$("b"+i).classList.toggle("on",b.pressed||b.value>.5)});pad.axes.forEach((v,i)=>{if(i<8){const safe=Math.max(-1,Math.min(1,Number(v)||0));$("dot"+i).style.left=((safe+1)*50)+"%";$("av"+i).textContent=safe.toFixed(3)}});if(sig!==lastSig){if(lastSig){pad.buttons.forEach((b,i)=>{if(b.pressed)$("b"+i).classList.add("on")});log("GAMEPAD STATE", "index="+pad.index+" mapping="+pad.mapping+" buttons=["+pad.buttons.map((b,i)=>b.pressed?i+":"+Number(b.value).toFixed(2):null).filter(Boolean).join(" ")+"] axes=["+pad.axes.map(v=>Number(v).toFixed(2)).join(", ")+"]")}lastSig=sig}}
-function loop(now){pollFrames++;if(now-pollStart>=1000){pollHz=Math.round(pollFrames*1000/(now-pollStart));pollFrames=0;pollStart=now;$("pollrate").textContent=pollHz+" Hz"}renderPad();requestAnimationFrame(loop)}requestAnimationFrame(loop);
-window.addEventListener("gamepadconnected",e=>{activeIndex=e.gamepad.index;setStatus("GAMEPAD CONNECTED",true);log("CONNECTED",e.gamepad.id+" · index="+e.gamepad.index+" · mapping="+e.gamepad.mapping+" · "+e.gamepad.buttons.length+" buttons / "+e.gamepad.axes.length+" axes")});window.addEventListener("gamepaddisconnected",e=>{log("DISCONNECTED",e.gamepad.id+" · index="+e.gamepad.index);setStatus("GAMEPAD DISCONNECTED")});
-const area=$("mousepad"),cross=$("cross");area.addEventListener("pointermove",e=>{const r=area.getBoundingClientRect(),x=Math.round(e.clientX-r.left),y=Math.round(e.clientY-r.top);$("mx").textContent=x;$("my").textContent=y;cross.style.display="block";cross.style.left=x+"px";cross.style.top=y+"px";if(e.movementX||e.movementY)log("MOUSE MOVE","x="+x+" y="+y+" dx="+e.movementX+" dy="+e.movementY+" pointer="+e.pointerType)});area.addEventListener("pointerdown",e=>{const n=e.button===0?"left":e.button===1?"middle":e.button===2?"right":"button-"+e.button;$(n)?.classList.add("on");log("MOUSE DOWN",n+" · buttons="+e.buttons+" · pointer="+e.pointerType)});["pointerup","pointercancel"].forEach(type=>area.addEventListener(type,e=>{["left","middle","right"].forEach(n=>$(n).classList.remove("on"));log(type.toUpperCase(),"button="+e.button+" · buttons="+e.buttons)}));area.addEventListener("contextmenu",e=>{e.preventDefault();log("CONTEXT MENU","right-click detected")});area.addEventListener("wheel",e=>{e.preventDefault();lastWheel=Math.round(e.deltaY);$("mw").textContent=lastWheel; $("wheel").classList.add("on");log("MOUSE WHEEL","deltaX="+Math.round(e.deltaX)+" deltaY="+Math.round(e.deltaY)+" mode="+e.deltaMode);setTimeout(()=>$("wheel").classList.remove("on"),160)},{passive:false});
-window.addEventListener("keydown",e=>{if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key))e.preventDefault();log("KEY DOWN",e.key+" · code="+e.code)});window.addEventListener("keyup",e=>log("KEY UP",e.key+" · code="+e.code));
-$("clear").onclick=()=>{$("log").innerHTML="";logs=[]};$("reset").onclick=()=>{lastSig="";$("mx").textContent=$("my").textContent=$("mw").textContent="0";setStatus("WAITING FOR INPUT")};$("back").onclick=()=>location.href="/";$("export").onclick=()=>{const blob=new Blob([JSON.stringify({userAgent:navigator.userAgent,exportedAt:new Date().toISOString(),events:logs},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="cloud-chrome-controller-diagnostics.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};log("READY","Controller Lab loaded. Press a gamepad button to wake browser Gamepad API.");})();
-</script></body></html>
+(()=>{
+"use strict";
+const $=id=>document.getElementById(id);
+const names=["A","B","X","Y","LB","RB","LT","RT","BACK","START","L3","R3","D-UP","D-DOWN","D-LEFT","D-RIGHT","GUIDE"];
+const state={activeIndex:-1,pads:[],logs:[],lastSignature:"",lastInputAt:0,lastChange:"—",lastFrame:0,frameCount:0,sampleHz:0,calibration:{},heldKeys:new Set(),mouse:{x:0,y:0,dx:0,dy:0,wheel:0,pointerId:null,pointerType:"—"},apiErrors:0,lastMouseLog:0};
+const buttons=$("buttons"),axes=$("axes");
+function escapeText(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function makeButton(i){
+ const box=document.createElement("div");box.className="key";box.id="button-"+i;
+ const head=document.createElement("div");head.className="keyhead";
+ const label=document.createElement("span");label.textContent=(i<names.length?names[i]:"EXTRA")+" · "+i;
+ const value=document.createElement("span");value.id="button-value-"+i;value.textContent="0.00";
+ head.append(label,value);
+ const meter=document.createElement("div");meter.className="meter";
+ const fill=document.createElement("i");fill.id="button-fill-"+i;meter.append(fill);
+ box.append(head,meter);return box;
+}
+function makeAxis(i){
+ const box=document.createElement("div");box.className="axis";
+ const title=document.createElement("strong");title.textContent=(["LEFT X","LEFT Y","RIGHT X","RIGHT Y"][i]||("AXIS "+i))+" · "+i;
+ const track=document.createElement("div");track.className="track";
+ const dot=document.createElement("i");dot.className="dot";dot.id="axis-dot-"+i;track.append(dot);
+ const val=document.createElement("div");val.className="val";
+ const left=document.createElement("span");left.id="axis-value-"+i;left.textContent="0.000";
+ const right=document.createElement("span");right.id="axis-drift-"+i;right.textContent="Δ 0.000";
+ val.append(left,right);box.append(title,track,val);return box;
+}
+function ensureRows(pad){
+ while(buttons.children.length<Math.max(17,pad.buttons.length))buttons.append(makeButton(buttons.children.length));
+ while(axes.children.length<pad.axes.length)axes.append(makeAxis(axes.children.length));
+ for(let i=0;i<buttons.children.length;i++)buttons.children[i].style.display=i<Math.max(17,pad.buttons.length)?"block":"none";
+ for(let i=0;i<axes.children.length;i++)axes.children[i].style.display=i<pad.axes.length?"block":"none";
+}
+function getPads(){
+ if(typeof navigator.getGamepads!=="function")return [];
+ try{return Array.from(navigator.getGamepads()||[]).filter(Boolean);}
+ catch(error){state.apiErrors++;return [];}
+}
+function log(type,detail){
+ const now=new Date();const line={time:now.toISOString(),type,detail:String(detail??"")};
+ state.logs.push(line);if(state.logs.length>1000)state.logs.shift();
+ const el=document.createElement("div");el.className="entry";
+ const time=document.createElement("b");time.textContent=now.toLocaleTimeString();
+ el.append(time,document.createTextNode(" "+type+" · "+line.detail));
+ $("log").prepend(el);while($("log").children.length>140)$("log").lastChild.remove();
+ state.lastChange=type;state.lastInputAt=performance.now();$("lastinput").textContent=type;$("age").textContent="0 ms";
+}
+function setStatus(text,mode){$("status").textContent=text;$("status").className="status"+(mode?" "+mode:"");}
+function renderCapabilities(){
+ const entries=[
+  ["GAMEPAD API",typeof navigator.getGamepads==="function"],
+  ["POINTER EVENTS","onpointerdown" in window],
+  ["KEYBOARD EVENTS","onkeydown" in window],
+  ["WHEEL EVENTS","onwheel" in window],
+  ["SECURE CONTEXT",!!window.isSecureContext],
+  ["PAGE FOCUS",document.hasFocus()]
+ ];
+ $("capabilities").replaceChildren();
+ entries.forEach(([label,ok])=>{const el=document.createElement("span");el.className="chip "+(ok?"good":"bad");el.textContent=(ok?"✓ ":"× ")+label;$("capabilities").append(el)});
+ $("focus").textContent=document.hasFocus()?"YES":"NO";
+}
+function updateButtons(pad){
+ ensureRows(pad);
+ pad.buttons.forEach((b,i)=>{
+  const value=Math.max(0,Math.min(1,Number(b.value)||0));
+  const box=$("button-"+i);if(!box)return;
+  box.classList.toggle("on",!!b.pressed||value>.12);
+  $("button-value-"+i).textContent=value.toFixed(2);
+  $("button-fill-"+i).style.width=(value*100)+"%";
+ });
+}
+function updateAxes(pad){
+ pad.axes.forEach((raw,i)=>{
+  const value=Math.max(-1,Math.min(1,Number(raw)||0));
+  const center=state.calibration[pad.index]?.[i]??0;
+  const drift=value-center;
+  $("axis-dot-"+i).style.left=((value+1)*50)+"%";
+  $("axis-value-"+i).textContent=value.toFixed(3);
+  $("axis-drift-"+i).textContent="Δ "+drift.toFixed(3);
+ });
+ const c=state.calibration[pad.index]||[];
+ const axesValues=pad.axes.map(v=>Number(v)||0);
+ const lx=axesValues[0]??0,ly=axesValues[1]??0,rx=axesValues[2]??0,ry=axesValues[3]??0;
+ const lcX=c[0]??0,lcY=c[1]??0,rcX=c[2]??0,rcY=c[3]??0;
+ const pos=(x,y)=>{const dot=x==="left"?$("leftdot"):$("rightdot");dot.style.left=(50+Math.max(-1,Math.min(1,y))*45)+"%";dot.style.top=(50+Math.max(-1,Math.min(1,x))*45)+"%";};
+ pos("left",ly,lx);pos("right",ry,rx);
+ $("leftdrift").textContent="ΔX: "+(lx-lcX).toFixed(3)+" · ΔY: "+(ly-lcY).toFixed(3);
+ $("rightdrift").textContent="ΔX: "+(rx-rcX).toFixed(3)+" · ΔY: "+(ry-rcY).toFixed(3);
+ $("leftcenter").textContent="Centre: "+lcX.toFixed(2)+" / "+lcY.toFixed(2);
+ $("rightcenter").textContent="Centre: "+rcX.toFixed(2)+" / "+rcY.toFixed(2);
+ const lt=Number(pad.buttons[6]?.value)||0,rt=Number(pad.buttons[7]?.value)||0;
+ $("ltbar").style.width=(Math.max(0,Math.min(1,lt))*100)+"%";$("rtbar").style.width=(Math.max(0,Math.min(1,rt))*100)+"%";
+ $("ltval").textContent=lt.toFixed(2);$("rtval").textContent=rt.toFixed(2);
+}
+function inputChanges(pad){
+ const signature=pad.buttons.map(b=>Math.round((Number(b.value)||0)*20)/20).join(",")+"|"+pad.axes.map(v=>Math.round((Number(v)||0)*20)/20).join(",");
+ if(signature===state.lastSignature)return;
+ if(state.lastSignature){
+  const prev=state.previous||{buttons:[],axes:[]};
+  pad.buttons.forEach((b,i)=>{
+   const before=prev.buttons[i]||0,after=Number(b.value)||0;
+   if((before<.12&&after>=.12)||(before>=.12&&after<.12))log("BUTTON "+(after>=.12?"DOWN":"UP"),names[i]||("INDEX "+i)+" · value="+after.toFixed(2));
+   else if(Math.abs(after-before)>=.18)log("BUTTON PRESSURE","index="+i+" · value="+after.toFixed(2));
+  });
+  pad.axes.forEach((v,i)=>{const before=prev.axes[i]||0,after=Number(v)||0;if(Math.abs(after-before)>=.22)log("AXIS MOVE","axis="+i+" · value="+after.toFixed(3));});
+ }
+ state.previous={buttons:pad.buttons.map(b=>Number(b.value)||0),axes:pad.axes.map(v=>Number(v)||0)};
+ state.lastSignature=signature;
+}
+function updateSelector(pads){
+ const signature=pads.map(p=>p.index+"|"+p.id).join(";");
+ if($("padselect").dataset.signature===signature)return;
+ $("padselect").dataset.signature=signature;$("padselect").replaceChildren();
+ if(!pads.length){const opt=document.createElement("option");opt.value="-1";opt.textContent="No controller";$("padselect").append(opt);return;}
+ pads.forEach(p=>{const opt=document.createElement("option");opt.value=String(p.index);opt.textContent="Pad "+p.index+" · "+p.id.slice(0,54);$("padselect").append(opt);});
+}
+function renderPad(){
+ const pads=getPads();state.pads=pads;$("padcount").textContent=String(pads.length);updateSelector(pads);
+ if(!pads.length){
+  state.activeIndex=-1;$("padselect").value="-1";$("padname").textContent="No gamepad detected";
+  $("padmeta").textContent="Connect the controller, focus this page, then press any controller button.";
+  $("mapping").textContent="—";$("counts").textContent="—";$("padindex").textContent="—";
+  $("padselect").disabled=true;setStatus(typeof navigator.getGamepads==="function"?"WAITING FOR CONTROLLER":"GAMEPAD API UNSUPPORTED","");
+  for(let i=0;i<buttons.children.length;i++){buttons.children[i].classList.remove("on");const v=$("button-value-"+i),f=$("button-fill-"+i);if(v)v.textContent="0.00";if(f)f.style.width="0%";}
+  for(let i=0;i<axes.children.length;i++){const dot=$("axis-dot-"+i),v=$("axis-value-"+i),d=$("axis-drift-"+i);if(dot)dot.style.left="50%";if(v)v.textContent="0.000";if(d)d.textContent="Δ 0.000";}
+  $("ltbar").style.width=$("rtbar").style.width="0%";$("ltval").textContent=$("rtval").textContent="0.00";
+  $("leftdrift").textContent=$("rightdrift").textContent="ΔX: 0.000 · ΔY: 0.000";$("leftcenter").textContent=$("rightcenter").textContent="Centre: 0 / 0";
+  state.lastSignature="";state.previous=null;return;
+ }
+ $("padselect").disabled=false;
+ let pad=pads.find(p=>p.index===state.activeIndex)||pads[0];state.activeIndex=pad.index;$("padselect").value=String(pad.index);
+ const standard=pad.mapping==="standard";
+ $("padname").textContent=pad.id;
+ $("padmeta").textContent="Slot "+pad.index+" · "+(pad.mapping||"unknown mapping")+" · timestamp "+Math.round(pad.timestamp||0)+" · connected="+!!pad.connected;
+ $("mapping").textContent=standard?"STANDARD":"CUSTOM / UNKNOWN";$("mapping").style.color=standard?"var(--lime)":"var(--amber)";
+ $("counts").textContent=pad.buttons.length+" / "+pad.axes.length;$("padindex").textContent=String(pad.index);
+ setStatus(standard?"CONTROLLER · STANDARD MAP":"CONTROLLER · CHECK RAW MAP",standard?"live":"warn");
+ updateButtons(pad);updateAxes(pad);inputChanges(pad);
+}
+function animationFrame(now){
+ state.frameCount++;
+ if(!state.lastFrame)state.lastFrame=now;
+ if(now-state.lastFrame>=1000){state.sampleHz=Math.round(state.frameCount*1000/(now-state.lastFrame));state.frameCount=0;state.lastFrame=now;$("samplehz").textContent=state.sampleHz+" Hz";}
+ renderPad();
+ const age=state.lastInputAt?Math.max(0,Math.round(performance.now()-state.lastInputAt)):-1;
+ $("age").textContent=age<0?"—":age+" ms";
+ $("focus").textContent=document.hasFocus()?"YES":"NO";
+ requestAnimationFrame(animationFrame);
+}
+$("padselect").addEventListener("change",()=>{state.activeIndex=Number($("padselect").value);state.lastSignature="";state.previous=null;log("DEVICE SELECTED","Gamepad index "+state.activeIndex);renderPad();});
+window.addEventListener("gamepadconnected",e=>{state.activeIndex=e.gamepad.index;state.lastSignature="";state.previous=null;log("GAMEPAD CONNECTED",e.gamepad.id+" · index="+e.gamepad.index+" · mapping="+(e.gamepad.mapping||"unknown")+" · "+e.gamepad.buttons.length+" buttons / "+e.gamepad.axes.length+" axes");renderPad();});
+window.addEventListener("gamepaddisconnected",e=>{log("GAMEPAD DISCONNECTED",e.gamepad.id+" · index="+e.gamepad.index);if(state.activeIndex===e.gamepad.index)state.activeIndex=-1;state.lastSignature="";renderPad();});
+$("calibrate").onclick=()=>{const pad=state.pads.find(p=>p.index===state.activeIndex);if(!pad){log("CALIBRATION FAILED","No selected controller");return;}state.calibration[pad.index]=pad.axes.map(v=>Number(v)||0);log("NEUTRAL CAPTURED","pad="+pad.index+" · axes="+state.calibration[pad.index].map(v=>v.toFixed(3)).join(", "));updateAxes(pad);};
+$("clearcal").onclick=()=>{delete state.calibration[state.activeIndex];log("CALIBRATION CLEARED","pad="+state.activeIndex);};
+$("mousepad").addEventListener("pointermove",e=>{
+ const r=$("mousepad").getBoundingClientRect(),x=Math.round(e.clientX-r.left),y=Math.round(e.clientY-r.top);
+ state.mouse.x=x;state.mouse.y=y;state.mouse.dx=e.movementX||0;state.mouse.dy=e.movementY||0;state.mouse.pointerId=e.pointerId;state.mouse.pointerType=e.pointerType;
+ $("xy").textContent=x+" / "+y;$("delta").textContent=state.mouse.dx+" / "+state.mouse.dy;$("pointerid").textContent=String(e.pointerId);
+ $("pointertype").textContent="POINTER: "+String(e.pointerType||"unknown").toUpperCase();
+ $("cross").style.display="block";$("cross").style.left=x+"px";$("cross").style.top=y+"px";
+ const now=performance.now();if(now-state.lastMouseLog>120&&(e.movementX||e.movementY)){state.lastMouseLog=now;log("POINTER MOVE","x="+x+" y="+y+" dx="+state.mouse.dx+" dy="+state.mouse.dy+" type="+e.pointerType);}
+});
+$("mousepad").addEventListener("pointerdown",e=>{
+ const name=e.button===0?"left":e.button===1?"middle":e.button===2?"right":"button-"+e.button;
+ $(name)?.classList.add("on");try{$("mousepad").setPointerCapture(e.pointerId);}catch(_){}
+ log("POINTER DOWN",name+" · buttons="+e.buttons+" · type="+e.pointerType+" · id="+e.pointerId);
+});
+["pointerup","pointercancel","lostpointercapture"].forEach(type=>$("mousepad").addEventListener(type,e=>{
+ ["left","middle","right"].forEach(n=>$(n).classList.remove("on"));
+ log(type.toUpperCase(),"button="+e.button+" · buttons="+e.buttons+" · id="+e.pointerId);
+}));
+$("mousepad").addEventListener("contextmenu",e=>{e.preventDefault();log("CONTEXT MENU","right-click detected inside test zone");});
+$("mousepad").addEventListener("wheel",e=>{
+ e.preventDefault();state.mouse.wheel=Math.round(e.deltaY);$("mw").textContent=state.mouse.wheel;$("wheel").classList.add("on");
+ log("MOUSE WHEEL","deltaX="+Math.round(e.deltaX)+" deltaY="+Math.round(e.deltaY)+" mode="+e.deltaMode);
+ setTimeout(()=>$("wheel").classList.remove("on"),180);
+},{passive:false});
+function renderKeys(){
+ $("keychips").replaceChildren();
+ if(!state.heldKeys.size){const empty=document.createElement("span");empty.className="chip";empty.textContent="No key pressed";$("keychips").append(empty);}
+ state.heldKeys.forEach(k=>{const el=document.createElement("span");el.className="keychip";el.textContent=k;$("keychips").append(el);});
+ $("heldkeys").textContent=String(state.heldKeys.size);
+}
+$("keyzone").addEventListener("keydown",e=>{
+ state.heldKeys.add(e.key);$("lastkey").textContent=e.key;$("keycode").textContent=e.code||"—";$("repeat").textContent=e.repeat?"YES":"NO";
+ log("KEY DOWN","key="+e.key+" · code="+e.code+" · repeat="+e.repeat);renderKeys();
+});
+$("keyzone").addEventListener("keyup",e=>{
+ state.heldKeys.delete(e.key);$("lastkey").textContent=e.key;$("keycode").textContent=e.code||"—";$("repeat").textContent="—";
+ log("KEY UP","key="+e.key+" · code="+e.code);renderKeys();
+});
+$("keyzone").addEventListener("blur",()=>{state.heldKeys.clear();renderKeys();});
+function snapshot(){
+ const pads=getPads();
+ return {
+  product:"Cloud Chrome Controller Lab",mode:"local-browser-diagnostics-only",exportedAt:new Date().toISOString(),
+  environment:{userAgent:navigator.userAgent,platform:navigator.platform||null,language:navigator.language,secureContext:!!window.isSecureContext,visible:document.visibilityState,hasFocus:document.hasFocus(),gamepadApi:typeof navigator.getGamepads==="function",pointerEvents:"onpointerdown" in window,keyboardEvents:"onkeydown" in window,wheelEvents:"onwheel" in window,animationSampleHz:state.sampleHz,gamepadReadErrors:state.apiErrors},
+  selectedGamepad:state.activeIndex,gamepads:pads.map(p=>({index:p.index,id:p.id,mapping:p.mapping,connected:p.connected,timestamp:p.timestamp,buttons:Array.from(p.buttons||[]).map((b,i)=>({index:i,pressed:!!b.pressed,value:Number(b.value)||0,touched:!!b.touched})),axes:Array.from(p.axes||[]).map((v,i)=>({index:i,value:Number(v)||0}))})),
+  calibration:state.calibration,mouse:state.mouse,keyboard:{heldKeys:Array.from(state.heldKeys)},events:state.logs,
+  limitations:["Browser Gamepad API values only","No NVIDIA APK analysis or private GFN protocol inspection","No input is forwarded to the remote browser or GeForce NOW from this page","Browser diagnostics cannot prove a game received a controller event"]
+ };
+}
+function download(text,name){
+ const blob=new Blob([text],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1200);
+}
+$("export").onclick=()=>{const data=JSON.stringify(snapshot(),null,2);download(data,"cloud-chrome-controller-lab-diagnostics.json");log("EXPORTED","Full controller diagnostics JSON downloaded");};
+$("clear").onclick=()=>{state.logs=[];$("log").replaceChildren();};
+$("reset").onclick=()=>{
+ state.calibration={};state.heldKeys.clear();renderKeys();state.mouse={x:0,y:0,dx:0,dy:0,wheel:0,pointerId:null,pointerType:"—"};
+ $("xy").textContent="0 / 0";$("delta").textContent="0 / 0";$("mw").textContent="0";$("pointerid").textContent="—";
+ ["left","middle","right","wheel"].forEach(id=>$(id).classList.remove("on"));
+ state.lastSignature="";state.previous=null;log("RESET","Local measurements and neutral calibration reset");
+};
+$("back").onclick=()=>{location.href="/";};
+document.addEventListener("visibilitychange",()=>{renderCapabilities();log("VISIBILITY",document.visibilityState);});
+window.addEventListener("focus",renderCapabilities);window.addEventListener("blur",renderCapabilities);
+renderCapabilities();
+log("READY","Controller Lab upgraded. Focus this page and press a controller button to wake the Gamepad API.");
+requestAnimationFrame(animationFrame);
+})();
+</script>
+</body>
+</html>
