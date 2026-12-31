@@ -1,93 +1,83 @@
-# Cloud Chrome Threat Model
+# Cloud Chrome threat model
 
-## 1. Purpose and status
+## 1. Scope and deployment
 
-This document records the main assets, trust boundaries, threats, and residual risks for the current experimental Cloud Chrome architecture. It is a design aid, not a penetration-test report, security certification, or guarantee that every listed control has been independently verified.
+The active deployment has four trust domains:
 
-The model should be updated when authentication, session isolation, deployment topology, or data handling changes.
+1. **Firebase Hosting:** public static TV, phone controller, and gamepad test pages.
+2. **Public network edge:** a Cloudflare Quick Tunnel exposing the Colab relay over HTTPS/WSS.
+3. **Google Colab T4 runtime:** existing FastAPI relay, browser agent, Chromium, Xvfb, FFmpeg/NVENC, and audio/gamepad components.
+4. **GitHub:** source code, generated Firebase pages, build scripts, CI workflows, and release artifacts.
+
+Firebase does not host or execute the Python backend. The Firebase frontend build does not modify the existing Colab backend source.
 
 ## 2. Assets to protect
 
-| Asset | Why it matters |
-|---|---|
-| `BROWSER_PASSWORD` | Protects access to the TV browser session. |
-| `RELAY_SECRET` | Authenticates the notebook agent to the relay. |
-| Pairing PIN | Controls which phone may send input to the active session. |
-| Browser session and cookies | May contain accounts, authentication state, and private page content. |
-| Captured frames and audio | Can expose content visible or audible in the remote browser. |
-| Controller/input channel | Can cause actions in the authenticated browser session. |
-| GitHub and deployment credentials | Can modify source, publish images/releases, or change the running service. |
-| Release artifacts and container image | Must correspond to the reviewed source version. |
+- TV access password (\`BROWSER_PASSWORD\`).
+- Agent-to-relay authentication secret (\`RELAY_SECRET\`).
+- Optional TURN username and credential.
+- Active browser session, authenticated websites, cookies, and user-entered content.
+- Phone pairing PIN and connected controller session.
+- GitHub account, Firebase project, and Firebase CLI credentials.
 
 ## 3. Trust boundaries
 
-1. **Public internet ↔ Render relay:** all inbound TV, phone, and agent traffic crosses this boundary.
-2. **TV browser ↔ relay:** the viewer receives page content and sends browser input.
-3. **Phone ↔ relay:** the phone requests pairing and then sends controller events.
-4. **Relay ↔ notebook agent:** an authenticated WebSocket carries control and media data.
-5. **Notebook agent ↔ websites:** Chromium loads arbitrary remote web content inside the notebook runtime.
-6. **GitHub Actions ↔ repository/package registry:** workflows can read source and, for designated jobs, publish releases or container images.
-7. **Maintainer account ↔ repository settings:** account compromise or an unsafe setting change can affect code, releases, secrets, and workflows.
+| Boundary | Data crossing it | Main risks |
+|---|---|---|
+| User device → Firebase Hosting | Static HTML, JavaScript, public backend origin | Frontend tampering, malicious links, stale config |
+| User device → Cloudflare Tunnel → Colab relay | TV password, video bytes, browser input, PIN pairing, diagnostics | Credential guessing, public endpoint abuse, interception without TLS |
+| Colab agent → local relay | Agent secret, commands, encoded frames, readiness state | Secret exposure, unauthorized agent session |
+| Colab Chromium → websites | Cookies, page content, downloads, browser input | Malicious websites, phishing, browser exploit |
+| Developer device → GitHub/Firebase CLI | Source changes, deploy operations, project credentials | Account compromise, accidental secret commits |
 
-## 4. Threat actors
+## 4. Existing controls
 
-- An unauthorised internet user attempting to reach the relay.
-- Someone who obtains a browser password, relay secret, or pairing PIN.
-- A malicious or compromised website loaded inside Chromium.
-- A compromised notebook runtime, Render service, GitHub account, dependency, or GitHub Action.
-- A malicious contributor or an accidental change that weakens authentication or exposes secrets.
+- Firebase publishes only \`firebase/public\`; backend Python source is not part of the Hosting directory.
+- \`backend-config.js\` contains only the public Colab HTTPS origin. It must not contain passwords, relay secrets, TURN credentials, or service-account keys.
+- Firebase clients use HTTPS-hosted pages and connect to the backend using WSS.
+- The TV viewer authenticates with \`BROWSER_PASSWORD\`.
+- The Colab agent authenticates to \`/agent\` with \`RELAY_SECRET\`.
+- Phone pairing uses a six-digit PIN with backend-side rate limiting.
+- TV password attempts are rate-limited by the existing relay.
+- The relay uses bounded frame queues and rejects unsupported stream modes.
+- The current backend keeps a single active viewer/controller/agent session.
 
-## 5. Threats and current mitigations
+## 5. Known gaps and residual risk
 
-| Threat | Potential impact | Current or intended mitigation | Residual risk |
-|---|---|---|---|
-| Guess or bypass TV authentication | Unauthorised viewing/control | TV password protection and login-attempt rate limiting | Weak/reused passwords, configuration mistakes, or an authentication defect can still expose the session. |
-| Guess or steal phone pairing PIN | Unauthorised input | Six-digit pairing and rate limiting | A PIN is not a strong long-term identity credential; protect it and rotate/re-pair after suspected exposure. |
-| Steal the agent secret | Impersonate an agent or connect to the relay | Separate `RELAY_SECRET`, stored in deployment/notebook secret settings | A leaked secret remains valid until rotated; keep logs and notebook outputs redacted. |
-| Malicious website attacks the browser runtime | Abuse browser capabilities or access browser-held state | Separate notebook runtime and browser process | Arbitrary web content is part of the intended workload; the notebook runtime and active browser profile must be treated as sensitive. |
-| Intercept network traffic | Observe or alter credentials, frames, or input | HTTPS/WSS on public deployment | Incorrect TLS termination, unsafe proxies, or a direct unencrypted exposure can defeat this boundary. |
-| Denial of service or resource exhaustion | Interrupt streaming or consume relay/agent resources | Bounded relay buffering, rate limiting, and connection handling | No production multi-tenant quotas or public availability SLA are claimed. |
-| Secret accidentally committed | Credential abuse and account/session compromise | Gitleaks workflow scans repository history and incoming changes | Scanner results require triage; a clean scan does not prove that credentials were never exposed elsewhere. Rotate any exposed credential immediately. |
-| Compromised dependency or GitHub Action | Malicious code during CI/build/release | Dependabot configuration, least-privilege workflow permissions, full-SHA Action pins, SBOMs, and provenance attestations | A pinned Action can still contain a vulnerability; review upstream changes and allow Dependabot to update the pins. |
-| Release artifact substitution | Users download an altered build | SHA-256 checksums and GitHub artifact attestations for newly generated releases | Users must verify the checksum and provenance; checksums alone do not prove who produced an artifact. |
-| Notebook/Render restart or compromise | Session loss or exposure | Independent deployment boundaries and explicit restart procedure | Current prototype does not promise durable sessions, automatic recovery, or hardened multi-tenant isolation. |
+- The Quick Tunnel is public and temporary. Anyone can reach the relay's public network address, even though authenticated control routes require credentials.
+- The current WebSocket routes do not establish Firebase Origin allowlisting as a security boundary. Do not rely on the frontend hostname to protect backend access.
+- \`/healthz\` exposes operational status metadata publicly through the tunnel.
+- The gamepad diagnostics WebSocket is a public diagnostics endpoint with rate limiting; it should not be used to transmit credentials or private content.
+- The backend stores pairing, active connections, and rate-limit counters in process memory. It is not a multi-tenant session platform.
+- Colab may run the agent as root. Chromium's sandbox is disabled in that mode, so a compromised page may have a larger impact on the notebook runtime.
+- The phone WebRTC data channel may fail on restrictive networks. The WebSocket fallback is functional but may have higher latency.
+- A public TV access password is still exposed to the user entering it and should be strong and unique.
 
-## 6. Security controls implemented in the repository
+## 6. Operator requirements
 
-- TV access password and separate notebook-agent shared secret.
-- Six-digit phone pairing with rate limiting.
-- WebSocket connection and stale-agent handling.
-- Gitleaks workflow on pushes, pull requests, and manual runs.
-- Dependabot configuration for Python dependencies, GitHub Actions, and Docker base-image updates.
-- Release SBOM, checksum, and artifact-attestation workflows.
-- Least-privilege permissions declared per publishing/scanning workflow.
-- External GitHub Actions pinned to verified full commit SHAs, with version comments for Dependabot updates.
-- Release source manifests validated against the trigger revision, `VERSION`, and any existing immutable tag before release artifacts are generated.
+- Keep \`BROWSER_PASSWORD\`, \`RELAY_SECRET\`, TURN credentials, Firebase CLI credentials, and service-account keys out of GitHub and Firebase public assets.
+- Use separate values for the TV password and agent secret.
+- Use a strong TV password; rotate it after suspected exposure.
+- Keep the Colab notebook private and do not share runtime secrets in screenshots or logs.
+- Stop the Colab runtime when not using the service.
+- Update the Firebase backend origin whenever the Quick Tunnel hostname changes.
+- Review GitHub Actions changes before merging, pin third-party actions to verified commit SHAs, and keep repository secret scanning enabled.
 
-These are repository-level controls. A workflow file being committed does not prove that its first run passed, that a credential has never leaked, or that the live Render deployment is configured correctly.
+## 7. Recommended future hardening
 
-## 7. Important residual risks
+1. Add backend-side WebSocket Origin allowlisting for the expected Firebase Hosting domains.
+2. Replace Quick Tunnel with a named tunnel and stable custom hostname.
+3. Add session-scoped tokens for TV and controller connections, with short lifetimes and explicit revocation.
+4. Restrict or authenticate the diagnostics endpoint.
+5. Introduce shared state and session routing before any multi-worker or multi-user deployment.
+6. Evaluate a non-root notebook runtime to restore Chromium sandboxing where the GPU environment permits it.
 
-- Do not use the current prototype for banking, medical, highly confidential, or other sensitive sessions.
-- Do not share the browser password, relay secret, or pairing PIN.
-- The browser is expected to visit arbitrary sites; a site can display deceptive content or attempt browser-based attacks.
-- The current design is not certified for multiple unrelated users sharing one service.
-- Render Free and notebook runtimes do not provide a 24/7 availability guarantee.
-- GeForce NOW, Samsung TV, DRM, and physical controller recognition are not security or compatibility certifications.
-- Chromium's sandbox is disabled only when the notebook process runs as root. Root-run notebook runtimes therefore still lack Chromium's normal renderer sandbox; do not use the prototype for sensitive browser sessions.
-- The current Render relay stores session and rate-limit state in process memory and runs one Uvicorn worker. Multiple workers/instances would not share pairing, agent, or rate-limit state; scaling requires shared coordination and session routing.
-- Legacy `auth_server.py` rate-limits failed logins per client address, and legacy `control_server.py` validates input and bounds child processes. These controls do not protect the current relay; the legacy components are not part of its deployment.
+## 8. Incident response
 
-## 8. Incident response checklist
+If a password, agent secret, Firebase credential, or TURN credential is suspected to be exposed:
 
-If a secret or session credential may have leaked:
-
-1. Revoke or rotate the affected credential immediately. Do not wait for a scanner alert.
-2. Replace the value in Render/notebook secret settings and restart the affected service/runtime.
-3. Check relevant provider audit logs and GitHub workflow/repository activity.
-4. Remove the secret from the working tree and, where appropriate, coordinate a history rewrite. Removing a value in a later commit does not make the old value safe.
-5. Preserve only redacted evidence and report security issues privately using [SECURITY.md](SECURITY.md).
-
-## 9. Out of scope
-
-This document does not promise protection against a compromised host provider, a compromised maintainer device/account, unknown browser/OS vulnerabilities, malicious websites that exploit an unpatched browser, or volumetric attacks against public infrastructure. Those risks require host-level controls, patching, monitoring, and operational response beyond this repository alone.
+1. Stop the affected Colab runtime.
+2. Generate new \`BROWSER_PASSWORD\` and \`RELAY_SECRET\` values and replace optional TURN credentials if applicable.
+3. Remove any committed credential from the repository and rotate the credential at its source; deleting a Git file alone does not revoke a secret.
+4. Review GitHub Actions, Firebase Hosting deployments, and runtime logs for unexpected access.
+5. Restart Colab and verify the current tunnel origin before redeploying the Firebase frontend.
