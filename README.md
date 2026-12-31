@@ -42,7 +42,7 @@ Cloud Chrome separates the browser, the relay, and the screen:
 - **Notebook runtime** — launches Playwright Chromium in a virtual display; GeForce NOW is the default start page.
 - **Render relay** — serves the TV interface, authenticates the browser session, pairs the phone, and forwards video and input over WebSockets.
 - **TV browser** — displays the remote browser session in a full-screen interface.
-- **Phone controller** — sends touch-gamepad state to the remote page through a browser-level Gamepad API implementation.
+- **Phone controller** — streams touch-gamepad state through the relay to a native Linux uinput Xbox-style virtual controller when the notebook permits it; otherwise it uses the browser Gamepad API bridge.
 
 > [!IMPORTANT]
 > Cloud Chrome is an experimental remote-browser and streaming project. It is **not** an official NVIDIA GeForce NOW client, a native Xbox controller, or a certified Samsung TV application. Actual TV playback, DRM compatibility, and GeForce NOW controller recognition must be tested on the target device.
@@ -80,8 +80,8 @@ Cloud Chrome separates the browser, the relay, and the screen:
 
 ### 🎞️ Adaptive stream
 
-- H.264 fragmented MP4 through NVIDIA NVENC when available.
-- JPEG compatibility fallback.
+- Direct X11/Xvfb display capture encoded as fragmented MP4 H.264 with NVIDIA NVENC.
+- H.264/MSE is the only viewer transport; startup and playback failures stop/reconnect instead of changing to another image format.
 - Optional AAC audio in the supported MSE path.
 - Bounded relay queues for slow viewers.
 - Auto profile switches between 720p60 and 720p30.
@@ -118,9 +118,9 @@ flowchart LR
         AGENT["🔗 kaggle_agent.py<br/>authenticated agent"]
         CHROME["🌐 Playwright Chromium<br/>persistent app window"]
         GFN["☁️ GeForce NOW page<br/>default destination"]
-        CAPTURE["🪟 CDP page capture"]
-        ENCODE["🎥 FFmpeg<br/>NVENC H.264 or JPEG"]
-        PAD["🎮 Gamepad API injection"]
+        CAPTURE["🪟 Xvfb display<br/>FFmpeg x11grab"]
+        ENCODE["🎥 FFmpeg<br/>NVIDIA NVENC H.264"]
+        PAD["🎮 Linux uinput Xbox pad<br/>browser API compatibility"]
     end
 
     TV <-->|HTTPS + WSS video| GATE
@@ -149,14 +149,13 @@ flowchart LR
 
 ### Video pipeline
 
-1. Playwright starts Chromium inside Xvfb in the notebook runtime.
-2. The persistent Chromium app window opens the GeForce NOW web page without normal tabs or an address bar.
-3. Page-only capture is the default, so Chromium's browser chrome is excluded from the intended TV stream.
-4. If FFmpeg exposes `h264_nvenc` and a real short encode probe succeeds, the agent can use NVIDIA H.264 NVENC and fragmented MP4.
-5. Otherwise, the agent uses the JPEG compatibility stream.
-6. The Render relay forwards the stream to the TV viewer.
+1. The agent starts Xvfb and launches Chromium in a chromeless, full-screen app window.
+2. FFmpeg captures that display directly with `x11grab`; there is no CDP image-frame capture stage.
+3. FFmpeg encodes the captured frames with NVIDIA `h264_nvenc` into fragmented MP4/H.264.
+4. The Render relay forwards H.264 data to the TV; the TV consumes it through Media Source Extensions (MSE).
+5. If Xvfb, `x11grab`, NVENC, or TV MSE support is unavailable, the H.264 stream fails closed and reports an error. It never switches to an image transport.
 
-Full X11 desktop capture is an opt-in diagnostic mode. Set `CAPTURE_MODE=display` only when you explicitly need the complete virtual desktop.
+`CAPTURE_MODE=x11grab` is mandatory. The agent overrides older notebook cells that set `BROWSER_HEADLESS=1`, because this capture method requires Xvfb.
 
 ## 🎚️ Stream profiles
 
@@ -170,15 +169,13 @@ Full X11 desktop capture is an opt-in diagnostic mode. Set `CAPTURE_MODE=display
 | `720p120` / `1080p120` | 720p / 1080p | 120 FPS | Experimental capture targets |
 | `1440p60` / `4k30` | 1440p / 4K | 60 / 30 FPS | Very high-load targets |
 
-**What Auto actually does:** it starts at 720p60 and can move to 720p30 when the MSE playback-buffer and relay-backpressure signals show that the TV is falling behind. It can restore 60 FPS when playback stabilizes. This is playback adaptation—not a direct measurement of raw hotspot or internet bandwidth. JPEG compatibility mode is not auto-adapted.
+**What Auto actually does:** it starts at 720p60 and can move to 720p30 when the MSE playback-buffer and relay-backpressure signals show that the TV is falling behind. It can restore 60 FPS when playback stabilizes. This is playback adaptation—not a direct measurement of raw hotspot or internet bandwidth. The adaptation changes the H.264 capture profile only; the transport remains H.264/MSE.
 
 The listed FPS values are capture targets, not guaranteed display or game frame rates. Resolution and FPS depend on the notebook runtime, encoder, network, TV browser, and GeForce NOW session.
 
 ## 🎮 Controller: what it is—and what it is not
 
-The phone sends 17 button states and four analog axes through the relay. The notebook agent injects those values into the Chromium page through a browser-level Gamepad API implementation with a standard mapping and an Xbox-style controller identifier.
-
-**This does not create a physical USB/Bluetooth HID or native XInput device.** It is not the same as pairing a real Xbox controller with the TV. Whether GeForce NOW detects and accepts the emulated browser gamepad depends on browser and service behavior; this has not been certified by automated tests.
+The phone sends the Standard Gamepad layout (17 buttons and four stick axes) through the relay. When `/dev/uinput` is available and writable, the notebook creates a persistent Linux virtual Xbox 360-compatible device before Chromium launches. Chromium and other evdev consumers can then see a real OS-level virtual input device. Analog triggers use `ABS_Z` and `ABS_RZ`; the D-pad uses hat axes. If the notebook does not expose `/dev/uinput` or `python-evdev`, the browser Gamepad API bridge is used instead. That fallback is not a native device, and GeForce NOW/game recognition still needs testing on the actual TV.
 
 The input acknowledgement shown on the phone measures a sampled phone-to-agent acknowledgement path. It does **not** measure the time until a game reacts or the resulting video frame reaches the TV. A true 0 ms internet round trip is not possible.
 
@@ -263,7 +260,7 @@ Keep the notebook session running. The agent should report:
 Authenticated to Render relay; control channel ready
 ```
 
-The agent probes FFmpeg's H.264 NVENC capability with a short real encode. If the required encoder or GPU path is unavailable, it falls back to JPEG rather than assuming NVENC is working.
+The agent probes FFmpeg's H.264 NVENC capability with a short real encode. If the encoder or X11 capture path is unavailable, the agent reports a clear startup/stream error; no alternate video transport is used.
 
 ### 3. Connect the TV
 
@@ -332,13 +329,12 @@ docker run --rm -p 10000:10000 \
 | `BROWSER_PASSWORD` | Render relay | Protects TV viewer access |
 | `RELAY_SECRET` | Render + notebook | Authenticates the agent connection |
 | `RENDER_URL` | Notebook agent | Base URL of the Render relay |
-| `CAPTURE_MODE` | Notebook browser | `page` by default; `display` enables full X11 capture |
+| `CAPTURE_MODE` | Notebook browser | Must be `x11grab`; direct Xvfb display capture is the only stream capture path |
 | `FORCE_NVIDIA_EGL` | Notebook browser | Defaults to `1`; selects NVIDIA EGL for Chromium when `/dev/nvidia0` and the NVIDIA EGL vendor JSON are available, even without `/dev/dri/renderD128` |
 | `ENABLE_HARDWARE_GPU` | Notebook browser | Legacy/DRM opt-in; NVIDIA EGL detection is preferred on Colab T4 |
 | `ENABLE_AUDIO` | Notebook browser | Enables optional PulseAudio capture when available |
 | `BROWSER_WIDTH` / `BROWSER_HEIGHT` | Notebook browser | Capture viewport dimensions |
 | `STREAM_FPS` | Notebook browser | Capture target used by configured profiles |
-| `STREAM_JPEG_QUALITY` | Notebook browser | JPEG fallback image quality |
 
 On Colab T4, the agent now prefers NVIDIA EGL when `/dev/nvidia0` and `/usr/share/glvnd/egl_vendor.d/10_nvidia.json` are present; it no longer requires `/dev/dri/renderD128`. Startup logs identify the selected Chromium renderer, and the subsequent WebGL/GL diagnostics must report NVIDIA rather than SwiftShader to confirm hardware rendering. NVENC encoding and Chromium rendering are separate GPU capabilities.
 
@@ -349,11 +345,11 @@ On Colab T4, the agent now prefers NVIDIA EGL when `/dev/nvidia0` and `/usr/shar
 | TV says the agent is offline | Start the notebook cell and confirm the agent authentication message. |
 | Agent authentication fails | Verify `RENDER_URL` and that Render and the notebook use the exact same `RELAY_SECRET`. |
 | TV password is rejected | Check `BROWSER_PASSWORD` in Render; it is separate from `RELAY_SECRET`. |
-| Black screen or MSE playback error | Try `720p30`; verify the TV browser supports H.264 Media Source Extensions; allow the JPEG fallback. |
-| No NVENC encoder | Check the notebook GPU and FFmpeg build. The agent probes `h264_nvenc`; JPEG is the compatibility path. |
+| Black screen or MSE playback error | Try `720p30`; verify Xvfb and FFmpeg `x11grab` start, NVENC is available, and the TV browser supports H.264 Media Source Extensions. The stream intentionally stops instead of changing formats. |
+| No NVENC encoder | Check the notebook GPU and FFmpeg build. `h264_nvenc` must pass the encode probe; without it the H.264-only stream cannot start. |
 | Phone PIN rejected | Reconnect the TV to generate a fresh PIN; make sure the TV session is still active. |
 | Phone disconnects | Reconnect and check the notebook/relay connection. Controller state resets on disconnect. |
-| Controller connects but the game does not respond | Browser-level Gamepad API emulation is not native HID/XInput. Test GeForce NOW recognition on the actual TV and game. |
+| Controller connects but the game does not respond | Check the notebook log for `native Linux uinput` or `browser Gamepad API fallback`. If the native backend is expected, verify `/dev/uinput` exists, is writable, and the `evdev` dependency installed before Chromium starts; then check that GeForce NOW/game accepts the detected controller. |
 | Video feels delayed | Try 720p30, use a stable 5 GHz Wi-Fi or Ethernet link where possible, and check notebook/Render logs. No setting can remove internet latency. |
 
 The relay health endpoint is:
