@@ -88,7 +88,7 @@ class ConnectionContractTests(unittest.TestCase):
         controller = (ROOT / "controller.html").read_text(encoding="utf-8")
         padshim = (ROOT / "third_party/padshim/cloud-chrome-shim.js").read_text(encoding="utf-8")
         self.assertIn('"--daemonize=no"', server)
-        self.assertIn('"module-null-sink sink_name=cloudsink', server)
+        self.assertIn('"--load=module-null-sink sink_name=cloudsink', server)
         self.assertIn('"cloudsink.monitor" in sources_result.stdout', server)
         self.assertIn('bitrate = 12_000_000 if fps >= 50 else 7_000_000', encoder)
         self.assertIn('"-preset","p4","-tune","ull"', encoder)
