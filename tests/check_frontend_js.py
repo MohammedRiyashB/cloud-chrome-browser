@@ -32,11 +32,18 @@ def main():
                     )
                 checked += 1
         server_source = (ROOT / "server.py").read_text(encoding="utf-8")
-        match = re.search(r'GAMEPAD_SCRIPT\s*=\s*r"""([\s\S]*?)"""', server_source)
-        if not match:
-            raise SystemExit("server.py: GAMEPAD_SCRIPT was not found")
+        inline_match = re.search(r'GAMEPAD_SCRIPT\s*=\s*r"""([\s\S]*?)"""', server_source)
+        if inline_match:
+            gamepad_script = inline_match.group(1)
+        elif 'GAMEPAD_SCRIPT = padshim_file.read()' in server_source:
+            gamepad_path = ROOT / "third_party" / "padshim" / "cloud-chrome-shim.js"
+            if not gamepad_path.is_file():
+                raise SystemExit(f"PadShim runtime file is missing: {gamepad_path}")
+            gamepad_script = gamepad_path.read_text(encoding="utf-8")
+        else:
+            raise SystemExit("server.py: no inline or vendored GAMEPAD_SCRIPT loader was found")
         candidate = temp / "server-gamepad.js"
-        candidate.write_text(match.group(1), encoding="utf-8")
+        candidate.write_text(gamepad_script, encoding="utf-8")
         result = subprocess.run(
             ["node", "--check", str(candidate)],
             capture_output=True,
