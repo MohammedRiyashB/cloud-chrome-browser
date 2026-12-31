@@ -1,64 +1,111 @@
 # Windows 11 Cloud PC
 
-A TV-first Windows 11 Cloud PC project. The intended setup uses a Linux VM host (initially tested for capability on Google Colab), a TV browser for the desktop view and USB mouse, and a phone browser as a wireless keyboard.
+A self-hosted remote Windows 11 VM system. **Render is the small HTTPS/WSS control plane.** An authorized Linux host runs QEMU/KVM. The TV browser receives the Windows desktop over WebRTC and sends mouse input; the phone sends keyboard and clipboard text.
 
-> **Current status: architecture foundation only.** The repository cleanup removes the previous Chromium browser, streaming agent, and gamepad stack. The Windows VM boot flow and authenticated remote-desktop gateway are not yet complete. The hosted Render service currently provides a health/status endpoint and UI shells only.
+This is not a Chromium browser and not a hosted Windows service. You supply a Windows 11 ISO and a valid Windows license.
 
-## Architecture
+## Components
 
-```mermaid
-flowchart LR
-  TV["TV browser<br/>desktop view + USB mouse"] --> GW["Authenticated desktop gateway<br/>planned"]
-  PHONE["Phone browser<br/>keyboard"] --> GW
-  GW --> VM["Windows 11 VM<br/>QEMU/KVM"]
-  HOST["Linux VM host<br/>Colab capability check"] --- VM
-  RENDER["Render control plane<br/>health + session coordination"] -. metadata .-> GW
-```
+- **Linux VM host:** QEMU/KVM, Secure-Boot OVMF, TPM 2.0 via swtpm, local qcow2 disk, Xvfb desktop capture, WebRTC host agent.
+- **Render:** session creation, independent host/TV/phone tokens, WebSocket signaling and telemetry. Video is not relayed through Render.
+- **TV:** H.264 WebRTC playback, mouse movement, clicks, scroll and monitoring.
+- **Phone:** live typing, special keys, shortcuts and clipboard paste.
+- **TURN:** optional coturn-compatible relay for restrictive NATs.
 
-- **VM host:** QEMU/KVM, UEFI, TPM 2.0, Windows 11 x64 ISO and durable VM disk.
-- **TV client:** desktop video and mouse interaction stay on the TV.
-- **Phone client:** keyboard/text events only; it does not receive a second desktop video stream.
-- **Render:** public control-plane shell. Raw desktop video and QEMU management sockets must never be exposed through it.
+See [ARCHITECTURE.md](ARCHITECTURE.md), [cloudpc/README.md](cloudpc/README.md), and the [authorized Colab launcher notebook](notebooks/Authorized_Colab_Cloud_PC.ipynb).
 
-## Repository map
+## Requirements
 
-- `cloudpc/vm_host/` — host diagnostics and QEMU command builder.
-- `cloudpc/protocol/` — bounded input-event validation.
-- `cloudpc/web/tv/` — TV client shell.
-- `cloudpc/web/phone/` — phone keyboard shell.
-- `cloudpc/control_plane.py` — Render health/status service and static client routes.
-- `cloudpc/tests/` — unit tests.
+A Linux x86_64 host with writable `/dev/kvm`, QEMU system x86 + qemu-img, Secure-Boot OVMF CODE/VARS files, swtpm, SDL display support, Xvfb, xdotool and enough system RAM. Default VM sizing is 8 GiB RAM, 4 vCPUs and a 96 GiB dynamically allocated qcow2 disk. `doctor` fails closed when KVM, firmware or desktop capture prerequisites are missing.
 
-## Start the Render control-plane locally
+## Render setup
 
-```bash
-python -m pip install -r requirements-cloudpc.txt
-uvicorn cloudpc.control_plane:app --host 0.0.0.0 --port 10000
-```
+Deploy the repository's Docker service with health check `/healthz`. In Render Environment set:
 
-Open `/` for the TV shell, `/phone` for the keyboard shell, `/healthz` for process health, and `/api/status` for capability status.
+| Variable | Required | Meaning |
+|---|---:|---|
+| `CLOUDPC_API_KEY` | Yes | Long random key to create/revoke sessions |
+| `CLOUDPC_ALLOWED_ORIGINS` | Yes | Exact client browser origin, e.g. `https://cloud-chrome-browser.onrender.com` |
+| `CLOUDPC_TURN_URLS` | Optional | TURN/TURNS URLs from your coturn service |
+| `CLOUDPC_TURN_SECRET` | Optional | coturn shared secret for temporary credentials |
+| `CLOUDPC_TURN_TTL` | Optional | TURN credential lifetime (seconds) |
 
-## Check a Linux/Colab host
+Do not put real API keys, session tokens or Windows license keys in Git.
 
-Run the diagnostics from the repository root:
+## Linux host installation
 
 ```bash
-python -m cloudpc.vm_host.diagnostics
+git clone https://github.com/MohammedRiyashB/cloud-chrome-browser.git
+cd cloud-chrome-browser
+sudo bash scripts/install_host_deps.sh
+source .venv/bin/activate
+python -m cloudpc.vm_host.cli doctor
 ```
 
-Proceed only when `/dev/kvm` is readable/writable and QEMU, `qemu-img`, `swtpm`, and OVMF firmware are present. A Colab T4 GPU does **not** imply Windows GPU passthrough or KVM availability. Colab sessions are temporary; keep VM data on storage you control and verify that the intended workload is permitted by the provider.
+If `doctor` reports blockers, stop and use a host that actually exposes KVM and the required firmware. An NVIDIA T4 is optional for video encoding; it is not required for software H.264 fallback.
 
-## What is not ready yet
+## Create and start a session
 
-- Creating and booting a complete Windows 11 VM with UEFI, Secure Boot and TPM 2.0.
-- Installing and configuring Windows guest drivers and guest tools.
-- An authenticated, encrypted desktop-stream gateway.
-- TV mouse-to-guest and phone keyboard-to-guest event transport.
-- Clipboard synchronization, reconnect handling, TURN support and per-user isolation.
-- Durable VM disk storage, backups and session lifecycle management.
+Create a session (the command asks for the Render API key securely):
 
-The Render `/healthz` endpoint only confirms that the control-plane process is running. It does not confirm that a Windows VM has booted or that a remote desktop is available.
+```bash
+python -m cloudpc.session_cli --control-plane https://cloud-chrome-browser.onrender.com
+```
 
-## Security
+It prints a session ID and distinct host, TV and phone tokens. Keep these private. On the host:
 
-Never publish VNC, QMP, the VM monitor socket, or an unauthenticated desktop gateway. Use short-lived session credentials, origin checks, input rate limits and isolated VM storage before enabling remote access. See [SECURITY.md](SECURITY.md).
+```bash
+export CLOUDPC_HOST_TOKEN='HOST_TOKEN_FROM_SESSION'
+export CLOUDPC_DATA_DIR=/content/cloudpc-work
+export CLOUDPC_PERSIST_DIR=/content/drive/MyDrive/cloudpc-checkpoints
+export CLOUDPC_MEMORY_MB=8192
+export CLOUDPC_CPUS=4
+export CLOUDPC_WIDTH=1920
+export CLOUDPC_HEIGHT=1080
+export CLOUDPC_FPS=60
+export CLOUDPC_BITRATE_KBPS=16000
+
+# First boot: install from your Windows 11 ISO
+python -m cloudpc.host_runtime --iso /path/to/Windows11.iso \
+  --control-plane https://cloud-chrome-browser.onrender.com --session-id SESSION_ID
+
+# After Windows is installed: omit --iso to boot the existing qcow2 disk
+python -m cloudpc.host_runtime \
+  --control-plane https://cloud-chrome-browser.onrender.com --session-id SESSION_ID
+```
+
+Open `/tv` on the television and `/phone` on the phone. Enter the session ID and the matching role token.
+
+## Storage semantics
+
+Live qcow2 writes stay on fast local storage. After the guest confirms a clean Windows shutdown, disk, UEFI NVRAM and TPM state are copied into an immutable snapshot generation. A `CURRENT` pointer selects the completed generation. The host waits up to `CLOUDPC_CHECKPOINT_TIMEOUT` seconds (default 3600) for the copy. If Windows shutdown is not confirmed or QEMU has to be force-killed, the checkpoint is skipped. Sudden host/runtime deletion can lose changes since the last successful checkpoint.
+
+## Performance and GPU boundary
+
+Default target is 1920×1080 at 60 FPS and 16 Mbps. The host probes an actual PyAV/NVENC encode and selects H.264 NVENC only if it works; otherwise it falls back to software H.264. CPU, RAM, GPU utilization, host capture FPS, client-decoded FPS, bitrate and WebRTC RTT are shown where available.
+
+**T4 NVENC is video encoding, not Windows GPU passthrough.** The guest uses generic VGA; this repository does not configure PCI/vGPU passthrough, so Windows 3D/game rendering is not guaranteed accelerated. Stable 60 FPS is a benchmark target, not a promise. Audio forwarding is not included.
+
+## Colab restrictions
+
+Google-managed Colab runtimes are temporary. Remote desktop / remote control workloads are restricted on free managed runtimes without a positive compute-unit balance. Use only a Colab plan/runtime where Google explicitly permits this workload, or use your own authorized Linux VM. The included notebook asks for an operator eligibility attestation; it does not bypass provider rules.
+
+For an eligible runtime, active VM IO stays in `/content` and Drive is used only for completed checkpoints. Drive/FUSE should not be used as the live qcow2 working disk. A runtime deleted before a checkpoint completes can lose newer writes.
+
+## Security and known limitations
+
+- Session creation/revocation requires the Render API key. Host, TV and phone each get independent high-entropy tokens; only hashes are stored.
+- WSS signaling requires role authentication, expiry, bounded messages/rates and browser-origin allowlisting.
+- WebRTC media/data channels are protected by DTLS-SRTP/DTLS. QMP stays on a local Unix socket; no public VNC/QMP service is exposed.
+- Clipboard text is size-limited and typed only into the VM display.
+- Session registry currently uses single-process memory. A Render restart clears active sessions. Do not horizontally scale until shared Redis/Valkey session storage exists.
+- TURN is optional and not bundled.
+- CI validates code contracts, not actual KVM access, Windows guest installation or 1080p60 performance. Hardware integration remains to be tested on the chosen host.
+
+## Tests
+
+```bash
+python -m compileall -q cloudpc
+python -m unittest discover -s cloudpc/tests -v
+python scripts/check_frontend_js.py
+```
