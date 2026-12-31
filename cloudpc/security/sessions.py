@@ -87,6 +87,16 @@ class SessionRegistry:
                 return pin
         raise RuntimeError("could not allocate a unique phone pairing PIN")
 
+    def find_by_token(self, role: str, token: str) -> SessionState | None:
+        """Find an active session by a high-entropy role token."""
+        if role not in {"host", "tv", "phone"} or not isinstance(token, str) or not token:
+            return None
+        for session_id in list(self.sessions):
+            state = self.get(session_id)
+            if state and self.authenticate(state, role, token):
+                return state
+        return None
+
     def find_by_phone_pin(self, pin: str) -> SessionState | None:
         """Find the active session matching a six-digit pairing PIN."""
         if not isinstance(pin, str) or len(pin) != 6 or not pin.isascii() or not pin.isdigit():
@@ -101,6 +111,8 @@ class SessionRegistry:
         """Replace the current pairing PIN and return the new value once."""
         pin = self._new_phone_pin(excluding_session_id=state.session_id)
         state.phone_pin_hash = token_hash(pin)
+        # A newly displayed PIN invalidates the previously paired phone token.
+        state.token_hashes.pop("phone", None)
         return pin
 
     def authenticate(self, state: SessionState, role: str, token: str) -> bool:

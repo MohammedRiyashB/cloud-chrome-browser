@@ -33,6 +33,19 @@ class SessionTests(unittest.TestCase):
         pins = [registry.create()[2] for _ in range(100)]
         self.assertEqual(len(pins), len(set(pins)))
 
+    def test_tv_login_uses_role_token_and_rotating_pin_revokes_phone_token(self):
+        registry = SessionRegistry()
+        state, tokens, old_pin = registry.create()
+        self.assertIs(registry.find_by_token("tv", tokens["tv"]), state)
+        self.assertIsNone(registry.find_by_token("tv", tokens["host"]))
+        old_phone_token = registry.issue_phone_token(state)
+        self.assertTrue(registry.authenticate(state, "phone", old_phone_token))
+        new_pin = registry.rotate_phone_pin(state)
+        self.assertNotEqual(new_pin, old_pin)
+        self.assertFalse(registry.authenticate(state, "phone", old_phone_token))
+        self.assertIsNone(registry.find_by_phone_pin(old_pin))
+        self.assertIs(registry.find_by_phone_pin(new_pin), state)
+
     def test_expired_session_removed(self):
         registry = SessionRegistry()
         state, _, _ = registry.create()

@@ -21,9 +21,9 @@ def main():
     print(json.dumps(public_data,indent=2))
     print("\nPHONE SETUP")
     print("Open: "+args.control_plane.rstrip("/")+data["clients"]["phone"])
-    print("Enter this six-digit PIN on the phone: "+data["phone_pin"])
+    print("Open the TV page and enter the TV access code shown above.")
+    print("The TV generates a fresh phone pairing PIN automatically after login.")
 
-    print("The phone PIN is displayed once. Keep it private.")
 
 
 if __name__=="__main__":

@@ -1,68 +1,420 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#070b12"><title>Windows Cloud PC · TV</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#080b09">
+<title>Cloud Chrome · Windows PC</title>
 <style>
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#05080e;color:#eef4ff;font:14px system-ui}
-#bar{height:48px;display:flex;align-items:center;gap:12px;padding:0 14px;background:#101827;border-bottom:1px solid #26354c}
-#bar strong{font-size:14px}#state{color:#9db0cc;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-button,input{font:inherit;border:1px solid #354763;border-radius:8px;padding:9px;background:#0a1322;color:#fff}
-button{background:#2865e9;border:0;font-weight:650}main{height:calc(100% - 48px);display:grid;place-items:center;position:relative}
-video{width:100%;height:100%;object-fit:contain;background:#000;touch-action:none}
-#login{position:absolute;z-index:2;display:grid;gap:10px;width:min(380px,90vw);padding:22px;border:1px solid #354763;border-radius:18px;background:#101827;box-shadow:0 18px 70px #000b}
-#login h1{font-size:20px;margin:0}#login p{color:#aabbd3;line-height:1.5;margin:0}#err{color:#ffaaaa;min-height:18px}
-#stats{position:absolute;bottom:10px;left:10px;padding:7px 10px;background:#07101dcc;border:1px solid #26354c;border-radius:8px;color:#c5d5eb;font:11px ui-monospace,monospace;pointer-events:none}
-#mute{position:absolute;right:12px;bottom:12px;z-index:1;background:#16253c}
-</style></head><body>
-<header id="bar"><strong>Windows 11 Cloud PC</strong><span id="state">Disconnected</span><button id="reconnect">Reconnect</button></header>
-<main><video id="screen" autoplay playsinline muted></video><button id="mute">Enable audio</button>
-<section id="login"><h1>Connect to your Windows PC</h1><p>Enter the session ID and TV token. For the lowest latency, keep the TV and host on a stable network. A wired TV connection is preferred.</p><input id="session" placeholder="Session ID" autocomplete="off"><input id="token" placeholder="TV access token" autocomplete="off"><button id="connect">Connect</button><div id="err"></div></section>
-<div id="stats">Waiting for stream…</div></main>
+:root{color-scheme:dark;--lime:#a8e63e;--lime2:#79bd20;--ink:#080b0b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050706;color:#f4f6f2;font-family:Arial,system-ui,sans-serif}
+button,input{font:inherit}button{cursor:pointer}
+#stage{position:fixed;inset:0;background:#000}
+#screen{width:100%;height:100%;object-fit:contain;background:#000;touch-action:none;user-select:none;outline:none}
+#bar{position:fixed;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));z-index:4;display:flex;align-items:center;gap:10px;pointer-events:none}
+#brand{font-size:clamp(13px,1.5vw,19px);font-weight:950;letter-spacing:-.04em;color:#f4f6f2;text-shadow:0 2px 9px #000b}
+#brand span{color:var(--lime)}
+#state{margin-left:auto;max-width:48vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#080d0be8;border:1px solid #ffffff20;border-radius:99px;padding:9px 13px;color:#dce8d7;font-size:10px;letter-spacing:.08em;backdrop-filter:blur(14px);pointer-events:auto}
+#menu-wrap{position:relative;pointer-events:auto}
+#menu-button{width:42px;height:42px;min-height:42px;padding:0;border-radius:50%;background:#111a16ef;color:#f3f7ef;border:1px solid #ffffff30;font-size:23px;line-height:1;backdrop-filter:blur(14px)}
+#menu-button:focus,#menu-button[aria-expanded="true"]{outline:2px solid #b8ee75;outline-offset:2px}
+#quick-menu{position:absolute;top:50px;right:0;display:none;width:205px;padding:7px;border:1px solid #ffffff24;border-radius:16px;background:#101713f5;box-shadow:0 18px 48px #000b;backdrop-filter:blur(22px)}
+#quick-menu.open{display:grid;gap:4px}
+.menu-item{height:42px;min-height:42px;text-align:left;border-radius:10px;background:transparent;color:#edf3e9;font-size:12px;font-weight:700;border:0;padding:0 11px}
+.menu-item:focus,.menu-item:hover{background:#a8e63e18;outline:1px solid #a8e63e55}
+.menu-item:disabled{opacity:.4}
+#pair-pin{position:fixed;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));z-index:3;display:none;padding:11px 15px;border:1px solid #b8ee7566;border-radius:15px;background:#0c140eef;box-shadow:0 6px 24px #0008;backdrop-filter:blur(16px);pointer-events:auto}
+#pair-pin strong{display:block;color:#b8ee75;font-size:clamp(20px,2.6vw,32px);letter-spacing:.22em}
+#pair-pin span{display:block;font-size:9px;color:#e1e8d9;letter-spacing:.12em}
+#pair-pin a{display:block;margin-top:5px;color:#b8ee75;font-size:10px;text-decoration:none}
+#login{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:clamp(14px,3vw,34px);background:radial-gradient(ellipse at 50% 8%,rgba(96,145,37,.24),transparent 42%),radial-gradient(ellipse at 90% 90%,rgba(42,86,58,.16),transparent 40%),#070a09}
+#panel{position:relative;width:min(470px,100%);max-height:94dvh;overflow:auto;padding:clamp(23px,4vw,36px);border:1px solid #ffffff1c;border-radius:26px;background:linear-gradient(155deg,#18211bdc,#0d120ff2 62%);box-shadow:0 30px 100px #000b,0 0 0 1px #a8e63e0b inset;backdrop-filter:blur(24px)}
+#panel:before{content:"";display:block;width:54px;height:4px;border-radius:9px;background:linear-gradient(90deg,var(--lime),#d7ff9c);margin-bottom:24px;box-shadow:0 0 20px #a8e63e55}
+#logo{font-size:clamp(28px,5vw,36px);font-weight:950;letter-spacing:-.055em;line-height:1.05}
+#logo span{color:var(--lime)}
+#panel p{margin:12px 0 25px;color:#a9b5aa;font-size:13px;line-height:1.65}
+#panel label{display:block;margin:18px 0 8px;color:#c3cdbf;font-size:10px;letter-spacing:.16em;font-weight:800}
+#access-code{width:100%;height:52px;border:1px solid #ffffff20;border-radius:13px;background:#080d0b;color:#f5f8f2;padding:0 15px;outline:none;font-size:16px}
+#access-code:focus{border-color:#a8e63eaa;box-shadow:0 0 0 3px #a8e63e18}
+#connect{width:100%;height:54px;margin-top:23px;border:0;border-radius:14px;background:linear-gradient(135deg,#b9f45b,#7cbd24);color:#10170b;font-size:13px;letter-spacing:.06em;font-weight:900;box-shadow:0 9px 28px #8acb3030}
+#connect:disabled{opacity:.65}
+#phone-option{width:100%;height:50px;margin-top:10px;border-radius:14px;background:#ffffff08;border:1px solid #ffffff20;color:#eaf2e6;font-size:12px;letter-spacing:.04em}
+#phone-help{margin-top:12px;padding:14px;border:1px solid #a8e63e35;border-radius:14px;background:#a8e63e09;color:#c8d4c4;font-size:12px;line-height:1.6}
+#phone-help code{color:#baff65;word-break:break-all}
+#err{margin-top:12px;color:#ffaaa0;font-size:12px;min-height:18px;line-height:1.45}
+#stats{position:fixed;left:12px;bottom:max(10px,env(safe-area-inset-bottom));z-index:2;max-width:90vw;padding:7px 10px;background:#07100ecc;border:1px solid #a8e63e25;border-radius:9px;color:#c5d5c0;font:10px ui-monospace,monospace;pointer-events:none}
+#tv-keyboard{position:fixed;z-index:6;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);display:none;width:min(680px,94vw);padding:12px;border:1px solid #a8e63e66;border-radius:16px;background:#0b120ef7;box-shadow:0 20px 70px #000d;backdrop-filter:blur(20px)}
+#tv-keyboard.open{display:flex;gap:8px;align-items:center}
+#tv-text{flex:1;min-width:0;height:46px;border:1px solid #ffffff22;border-radius:10px;background:#080d0b;color:#f5f8f2;padding:0 12px;font-size:16px}
+#tv-send,#tv-close{height:46px;min-width:62px;border:0;border-radius:10px;background:#a8e63e;color:#10170b;font-size:11px;font-weight:900}
+#tv-close{background:#303b32;color:#f2f5ef}
+.hide{display:none!important}
+@media(max-width:520px){#bar{gap:6px}#state{font-size:9px;padding:9px 10px}#quick-menu{width:185px}#pair-pin{padding:9px 12px}#panel{padding:23px;border-radius:22px}}
+</style>
+</head>
+<body>
+<main id="stage">
+ <video id="screen" autoplay playsinline muted tabindex="0"></video>
+ <div id="pair-pin">
+  <span>PHONE KEYBOARD · ENTER THIS PIN</span>
+  <strong id="pair-code">------</strong>
+  <a id="controller-url" href="/controller">OPEN PHONE CONTROLLER ↗</a>
+ </div>
+ <header id="bar">
+  <div id="brand">CLOUD <span>CHROME</span></div>
+  <span id="state">DISCONNECTED</span>
+  <div id="menu-wrap">
+   <button id="menu-button" type="button" aria-label="Open controls menu" aria-expanded="false">⋮</button>
+   <div id="quick-menu" role="menu">
+    <button class="menu-item" id="menu-keyboard" type="button" role="menuitem">⌨&nbsp; On-screen keyboard</button>
+    <button class="menu-item" id="sound" type="button" role="menuitem" disabled>◖&nbsp; Sound off</button>
+    <button class="menu-item" id="full" type="button" role="menuitem">⛶&nbsp; Fullscreen</button>
+    <button class="menu-item" id="new-pin" type="button" role="menuitem" disabled>⌁&nbsp; Generate new phone PIN</button>
+    <button class="menu-item" id="menu-reconnect" type="button" role="menuitem">↻&nbsp; Reconnect</button>
+   </div>
+  </div>
+ </header>
+ <section id="login">
+  <form id="panel" autocomplete="off">
+   <div id="logo">CLOUD <span>CHROME</span></div>
+   <p>Your private Windows cloud PC. Enter the TV access password to connect and continue on the big screen.</p>
+   <label for="access-code">ACCESS PASSWORD</label>
+   <input id="access-code" type="password" placeholder="Enter TV access password" autocomplete="current-password" autocapitalize="off" spellcheck="false">
+   <button id="connect" type="submit">CONNECT TO TV&nbsp; →</button>
+   <button id="phone-option" type="button">⌨&nbsp; SET UP PHONE KEYBOARD</button>
+   <div id="phone-help" class="hide">
+    <strong>PAIR YOUR PHONE</strong><br>
+    Connect to the TV first. A fresh six-digit PIN appears at the top-left. Open <code id="phone-help-url"></code> on your phone and enter that PIN. Your K120-style keyboard opens after pairing.
+   </div>
+   <div id="err" role="status"></div>
+  </form>
+ </section>
+ <form id="tv-keyboard" autocomplete="off">
+  <input id="tv-text" type="text" placeholder="Type a website, email or search…">
+  <button id="tv-send" type="submit">SEND</button>
+  <button id="tv-close" type="button">CLOSE</button>
+ </form>
+ <div id="stats">Waiting for Cloud PC…</div>
+</main>
 <script>
 (()=>{
-const $=id=>document.getElementById(id);let ws=null,pc=null,reliable=null,pointer=null,session="",token="",peerId="",timer=null,closing=false,connected=false,retry=1000,hostMetrics={};
-const status=s=>$("state").textContent=s,error=s=>$("err").textContent=s;
-function sendSignal(message){if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"peer_message",message}))}
-function sendInput(event,fast=false){const ch=fast?pointer:reliable;if(ch&&ch.readyState==="open")ch.send(JSON.stringify(event))}
-function cleanup(){if(timer)clearTimeout(timer);timer=null;if(pc){try{pc.close()}catch(_){}pc=null}if(ws){try{ws.close()}catch(_){}ws=null}reliable=pointer=null}
-function reconnectSoon(reason){if(closing||timer)return;status(reason+" · reconnecting");timer=setTimeout(()=>{timer=null;connect(true)},retry);retry=Math.min(15000,retry*2)}
-async function waitIce(p){if(p.iceGatheringState==="complete")return;await new Promise(resolve=>{const f=()=>{if(p.iceGatheringState==="complete"){p.removeEventListener("icegatheringstatechange",f);resolve()}};p.addEventListener("icegatheringstatechange",f);setTimeout(resolve,7000)})}
-async function connect(automatic=false){
- if(!automatic){session=$("session").value.trim();token=$("token").value.trim()}
- if(!session||!token){error("Session ID and TV token required");return}
- cleanup();closing=false;error("");status("Connecting to session…");$("connect").disabled=true;
+"use strict";
+const $=id=>document.getElementById(id);
+const video=$("screen");
+let ws=null,pc=null,reliable=null,pointer=null;
+let session="",token="",pin="",peerId="",retryTimer=null,retryDelay=1000;
+let closing=false,connected=false,controllerConnected=false,hostOnline=false;
+let pendingPointer=null,raf=0,hostMetrics={};
+let clientStats={fps:0,mbps:0,rtt:0,loss:0,jitter:0};
+let last={bytes:0,frames:0,time:0};
+const phoneUrl=location.origin+"/controller";
+$("controller-url").href=phoneUrl;$("controller-url").textContent=phoneUrl;
+$("phone-help-url").textContent=phoneUrl;
+function setStatus(value){$("state").textContent=String(value).toUpperCase()}
+function showError(value){$("err").textContent=value||""}
+function showPin(value){
+ pin=String(value||"").replace(/\D/g,"").slice(0,6);
+ $("pair-code").textContent=pin||"------";
+ $("pair-pin").style.display=pin&&!controllerConnected?"block":"none";
+ $("new-pin").disabled=!session||!token;
+ if(pin)sessionStorage.setItem("cloudpc_tv_pin",pin);
+}
+function setControllerConnected(value){
+ controllerConnected=!!value;
+ $("pair-pin").style.display=pin&&!controllerConnected?"block":"none";
+ if(controllerConnected)setStatus("PHONE KEYBOARD · CONNECTED");
+ else if(pin)setStatus(hostOnline?"TV CONNECTED · PHONE NOT PAIRED":"WAITING FOR CLOUD PC HOST");
+}
+function setHostOnline(value){
+ hostOnline=!!value;
+ if(!hostOnline){setStatus("CLOUD PC HOST OFFLINE");$("stats").textContent="Host disconnected · waiting for automatic reconnect";}
+ else if(!connected)setStatus("HOST ONLINE · CONNECTING DESKTOP");
+}
+function saveSession(){
+ sessionStorage.setItem("cloudchrome_tv_session",session);
+ sessionStorage.setItem("cloudchrome_tv_token",token);
+}
+function clearSession(message){
+ cleanup();
+ session="";token="";pin="";connected=false;controllerConnected=false;hostOnline=false;
+ sessionStorage.removeItem("cloudchrome_tv_session");
+ sessionStorage.removeItem("cloudchrome_tv_token");
+ sessionStorage.removeItem("cloudchrome_tv_pin");
+ $("pair-pin").style.display="none";$("login").classList.remove("hide");
+ $("connect").disabled=false;$("connect").textContent="CONNECT TO TV  →";
+ $("access-code").value="";showError(message||"");
+ setStatus("DISCONNECTED");
+}
+function requestFullscreen(){
  try{
-  const ice=await fetch("/api/ice",{cache:"no-store"}).then(r=>r.json());
+  if(document.fullscreenElement)return Promise.resolve();
+  if(document.documentElement.requestFullscreen)return document.documentElement.requestFullscreen({navigationUI:"hide"}).catch(()=>{});
+  if(document.documentElement.webkitRequestFullscreen)document.documentElement.webkitRequestFullscreen();
+ }catch(_){}
+ return Promise.resolve();
+}
+function closeMenu(){
+ $("quick-menu").classList.remove("open");
+ $("menu-button").setAttribute("aria-expanded","false");
+}
+$("menu-button").addEventListener("click",()=>{
+ const open=!$("quick-menu").classList.contains("open");
+ $("quick-menu").classList.toggle("open",open);
+ $("menu-button").setAttribute("aria-expanded",String(open));
+});
+document.addEventListener("pointerdown",event=>{
+ if(!event.target.closest("#menu-wrap"))closeMenu();
+});
+document.addEventListener("keydown",event=>{if(event.key==="Escape")closeMenu()});
+$("phone-option").addEventListener("click",()=>$("phone-help").classList.toggle("hide"));
+async function authenticateTV(accessCode){
+ const response=await fetch("/api/tv-auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({access_code:accessCode})});
+ const data=await response.json();
+ if(!response.ok)throw new Error(data.detail||"Invalid TV access password");
+ session=data.session_id;token=data.tv_token;showPin(data.phone_pin);saveSession();
+ controllerConnected=false;setControllerConnected(false);hostOnline=false;
+}
+function cleanup(){
+ if(retryTimer){clearTimeout(retryTimer);retryTimer=null}
+ if(pc){pc.onconnectionstatechange=null;try{pc.close()}catch(_){}pc=null}
+ if(ws){const old=ws;ws=null;try{old.close(1000,"Reconnecting TV")}catch(_){}}
+ reliable=null;pointer=null;connected=false;
+}
+function reconnectSoon(reason){
+ if(closing||retryTimer||!session||!token)return;
+ setStatus(reason+" · RETRYING");
+ const wait=retryDelay;retryDelay=Math.min(15000,retryDelay*2);
+ retryTimer=setTimeout(()=>{retryTimer=null;connectTransport(true)},wait);
+}
+async function waitIce(peer){
+ if(peer.iceGatheringState==="complete")return;
+ await new Promise(resolve=>{
+  let done=false;const finish=()=>{if(done)return;done=true;peer.removeEventListener("icegatheringstatechange",check);resolve()};
+  const check=()=>{if(peer.iceGatheringState==="complete")finish()};
+  peer.addEventListener("icegatheringstatechange",check);setTimeout(finish,9000);
+ });
+}
+async function connectTransport(automatic){
+ if(!session||!token){$("login").classList.remove("hide");return}
+ if(retryTimer){clearTimeout(retryTimer);retryTimer=null}
+ cleanup();closing=false;showError("");setStatus(automatic?"RECONNECTING":"CONNECTING");
+ $("connect").disabled=true;$("connect").textContent=automatic?"RETRYING…":"CONNECTING…";
+ try{
+  const iceResponse=await fetch("/api/ice",{cache:"no-store"});
+  if(!iceResponse.ok)throw new Error("ICE server configuration unavailable");
+  const ice=await iceResponse.json();
   peerId=crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2);
   const scheme=location.protocol==="https:"?"wss:":"ws:";
-  ws=new WebSocket(scheme+"//"+location.host+"/ws/"+encodeURIComponent(session)+"/tv?peer_id="+peerId);
-  await new Promise((ok,no)=>{const t=setTimeout(()=>no(Error("Signaling timeout")),10000);ws.onopen=()=>{clearTimeout(t);ok()};ws.onerror=()=>{clearTimeout(t);no(Error("Signaling failed"))}});
-  ws.send(JSON.stringify({type:"auth",token}));
-  await new Promise((ok,no)=>{const t=setTimeout(()=>no(Error("Session authentication timeout")),7000);const h=e=>{const d=JSON.parse(e.data);if(d.type==="connected"){clearTimeout(t);ws.removeEventListener("message",h);ok()}};ws.addEventListener("message",h);ws.addEventListener("close",()=>{clearTimeout(t);no(Error("Session rejected"))},{once:true})});
+  const socket=new WebSocket(scheme+"//"+location.host+"/ws/"+encodeURIComponent(session)+"/tv?peer_id="+peerId);
+  ws=socket;
+  const authPromise=new Promise((resolve,reject)=>{
+   const timeout=setTimeout(()=>reject(new Error("TV session authentication timed out")),10000);
+   socket.addEventListener("message",function authHandler(event){
+    let data;try{data=JSON.parse(event.data)}catch(_){return}
+    if(data.type==="connected"){
+     clearTimeout(timeout);socket.removeEventListener("message",authHandler);resolve();
+    }
+   });
+   socket.addEventListener("close",event=>{
+    clearTimeout(timeout);
+    if(event.code===1008)reject(new Error("TV access expired. Enter the access password again."));
+    else reject(new Error("Cloud gateway disconnected"));
+   },{once:true});
+  });
+  await new Promise((resolve,reject)=>{
+   const timeout=setTimeout(()=>reject(new Error("Signaling connection timed out")),12000);
+   socket.onopen=()=>{clearTimeout(timeout);socket.send(JSON.stringify({type:"auth",token}));resolve()};
+   socket.onerror=()=>{clearTimeout(timeout);reject(new Error("Cannot reach the Cloud Chrome gateway"))};
+  });
+  await authPromise;
+  if(ws!==socket)return;
   pc=new RTCPeerConnection({iceServers:ice.iceServers||[]});
   pc.addTransceiver("video",{direction:"recvonly"});pc.addTransceiver("audio",{direction:"recvonly"});
   reliable=pc.createDataChannel("tv-input",{ordered:true});
   pointer=pc.createDataChannel("pointer",{ordered:false,maxRetransmits:0});
-  pc.ontrack=e=>{const v=$("screen");if(e.streams&&e.streams[0])v.srcObject=e.streams[0];else{const s=v.srcObject||new MediaStream();s.addTrack(e.track);v.srcObject=s}v.play().catch(()=>status("Tap Unmute audio to start playback"));status("Desktop stream connected")};
-  pc.onconnectionstatechange=()=>{if(!pc)return;const s=pc.connectionState;status("WebRTC "+s);if(s==="connected"){connected=true;retry=1000;$("login").style.display="none"}if(s==="failed"||s==="closed")reconnectSoon("Desktop disconnected");if(s==="disconnected")setTimeout(()=>{if(pc&&pc.connectionState==="disconnected")reconnectSoon("Network interrupted")},1800)};
-  ws.addEventListener("message",async e=>{const d=JSON.parse(e.data);if(d.type==="signal"&&d.message?.type==="answer"&&pc&&!pc.remoteDescription)await pc.setRemoteDescription({type:"answer",sdp:d.message.sdp});if(d.type==="telemetry"){hostMetrics=d.metrics||{};renderStats()}if(d.type==="error"&&d.code==="host_offline")error("Kaggle host is offline. Start the notebook host cell.")});
-  const offer=await pc.createOffer();await pc.setLocalDescription(offer);await waitIce(pc);sendSignal({type:"offer",sdp:pc.localDescription.sdp});
-  status("Negotiating low-latency video, audio and input…");$("screen").muted=false;
- }catch(e){error(e.message||"Unable to connect");status("Connection failed");$("connect").disabled=false;if(automatic)reconnectSoon("Retrying connection");cleanup()}
+  pc.ontrack=event=>{
+   if(event.streams&&event.streams[0])video.srcObject=event.streams[0];
+   else{const stream=video.srcObject||new MediaStream();stream.addTrack(event.track);video.srcObject=stream}
+   video.play().catch(()=>setStatus("TAP ENABLE SOUND"));
+   setStatus("DESKTOP STREAM CONNECTED");
+  };
+  pc.onconnectionstatechange=()=>{
+   if(!pc)return;
+   const state=pc.connectionState;
+   if(state==="connected"){
+    connected=true;retryDelay=1000;$("login").classList.add("hide");
+    $("connect").disabled=false;$("connect").textContent="CONNECT TO TV  →";
+    setStatus(controllerConnected?"PHONE KEYBOARD · CONNECTED":"LIVE · WINDOWS CLOUD PC");
+   }
+   if(state==="failed"||state==="closed"){connected=false;reconnectSoon("DESKTOP DISCONNECTED")}
+   if(state==="disconnected")setTimeout(()=>{
+    if(pc&&pc.connectionState==="disconnected"){connected=false;reconnectSoon("NETWORK INTERRUPTED")}
+   },2500);
+  };
+  socket.addEventListener("message",async event=>{
+   if(ws!==socket)return;
+   let data;try{data=JSON.parse(event.data)}catch(_){return}
+   if(data.type==="signal"&&data.message?.type==="answer"&&pc&&!pc.remoteDescription){
+    await pc.setRemoteDescription({type:"answer",sdp:data.message.sdp});
+   }else if(data.type==="telemetry"){
+    hostMetrics=data.metrics||{};renderStats();
+   }else if(data.type==="controller_status"){
+    setControllerConnected(!!data.connected);
+   }else if(data.type==="host_status"){
+    setHostOnline(!!data.connected);
+    if(!data.connected)reconnectSoon("HOST OFFLINE");
+   }else if(data.type==="pairing"&&data.pin){
+    showPin(data.pin);setControllerConnected(false);
+   }else if(data.type==="error"&&data.code==="host_offline"){
+    setHostOnline(false);reconnectSoon("HOST OFFLINE");
+   }
+  });
+  socket.onclose=event=>{
+   if(ws!==socket)return;
+   ws=null;connected=false;
+   if(event.code===1008){clearSession("TV session expired. Enter the TV access password again.");return}
+   if(!closing)reconnectSoon("CONNECTION LOST");
+  };
+  const offer=await pc.createOffer();await pc.setLocalDescription(offer);await waitIce(pc);
+  if(ws===socket&&socket.readyState===WebSocket.OPEN){
+   socket.send(JSON.stringify({type:"peer_message",message:{type:"offer",sdp:pc.localDescription.sdp}}));
+  }
+  setStatus("NEGOTIATING WINDOWS DESKTOP");
+ }catch(error){
+  if(String(error.message||"").includes("access expired")){clearSession(error.message);return}
+  showError(error.message||"Unable to connect");
+  setStatus("CONNECTION INTERRUPTED");
+  $("connect").disabled=false;$("connect").textContent="RETRYING…";
+  reconnectSoon("RETRYING");
+ }
 }
-const v=$("screen");let pending=null,raf=0;
-function coords(e){const r=v.getBoundingClientRect(),vw=v.videoWidth||16,vh=v.videoHeight||9,s=Math.min(r.width/vw,r.height/vh),w=vw*s,h=vh*s;return{x:Math.max(0,Math.min(1,(e.clientX-(r.left+(r.width-w)/2))/w)),y:Math.max(0,Math.min(1,(e.clientY-(r.top+(r.height-h)/2))/h))}}
-v.addEventListener("pointermove",e=>{pending={type:"pointer",...coords(e)};if(!raf)raf=requestAnimationFrame(()=>{if(pending)sendInput(pending,true);pending=null;raf=0})});
-const buttons=["left","middle","right"];
-v.addEventListener("pointerdown",e=>{v.setPointerCapture?.(e.pointerId);sendInput({type:"button",action:"down",button:buttons[e.button]||"left"});e.preventDefault()});
-v.addEventListener("pointerup",e=>{sendInput({type:"button",action:"up",button:buttons[e.button]||"left"});e.preventDefault()});
-v.addEventListener("contextmenu",e=>e.preventDefault());
-v.addEventListener("wheel",e=>{sendInput({type:"wheel",dx:Math.round(e.deltaX),dy:Math.round(e.deltaY)});e.preventDefault()},{passive:false});
-window.addEventListener("keydown",e=>{if(document.activeElement.tagName==="INPUT")return;sendInput({type:"key",action:"down",code:e.code});e.preventDefault()});
-window.addEventListener("keyup",e=>sendInput({type:"key",action:"up",code:e.code}));
-$("mute").onclick=()=>{v.muted=!v.muted;$("mute").textContent=v.muted?"Enable audio":"Mute audio";v.play().catch(()=>{})};
-$("connect").onclick=()=>connect(false);$("reconnect").onclick=()=>connect(true);
-let last={bytes:0,frames:0,time:0},clientStats={fps:0,mbps:0,rtt:0,loss:0,jitter:0,audioLoss:0};
-function renderStats(){const g=(hostMetrics.gpus||[]).map(x=>x.name+" "+x.utilization_pct+"%").join(", ")||"GPU n/a";$("stats").textContent="TV "+clientStats.fps+" FPS · "+clientStats.mbps.toFixed(1)+" Mbps · RTT "+clientStats.rtt.toFixed(0)+" ms · loss "+clientStats.loss+" · audio jitter "+(clientStats.jitter*1000).toFixed(1)+" ms · "+g+" · host capture "+(hostMetrics.capture_fps||0)+" FPS"}
-setInterval(async()=>{if(!pc)return;try{const stats=await pc.getStats();let bytes=0,frames=0,rtt=0,loss=0,jitter=0,audioLoss=0;stats.forEach(s=>{if(s.type==="inbound-rtp"&&(s.kind==="video"||s.mediaType==="video")){bytes=s.bytesReceived||0;frames=s.framesDecoded||0;loss=s.packetsLost||0}if(s.type==="inbound-rtp"&&(s.kind==="audio"||s.mediaType==="audio")){jitter=s.jitter||0;audioLoss=s.packetsLost||0}if(s.type==="candidate-pair"&&s.state==="succeeded")rtt=(s.currentRoundTripTime||0)*1000});const now=performance.now(),dt=last.time?(now-last.time)/1000:0;clientStats={fps:dt?Math.round((frames-last.frames)/dt):0,mbps:dt?Math.max(0,((bytes-last.bytes)*8/dt)/1e6):0,rtt,loss,jitter,audioLoss};last={bytes,frames,time:now};renderStats()}catch(_){}},1000);
+async function loginTV(event){
+ event.preventDefault();
+ const accessCode=$("access-code").value.trim();
+ if(!accessCode){showError("Enter the TV access password.");$("access-code").focus();return}
+ requestFullscreen();
+ $("connect").disabled=true;$("connect").textContent="SIGNING IN…";showError("");
+ try{
+  await authenticateTV(accessCode);
+  $("login").classList.remove("hide");
+  await connectTransport(false);
+ }catch(error){
+  showError(error.message||"TV sign-in failed");
+  $("connect").disabled=false;$("connect").textContent="CONNECT TO TV  →";
+ }
+}
+$("panel").addEventListener("submit",loginTV);
+async function generateNewPin(){
+ closeMenu();
+ if(!session||!token){showError("Connect to your Cloud PC first.");return}
+ const button=$("new-pin");button.disabled=true;
+ try{
+  const response=await fetch("/api/sessions/"+encodeURIComponent(session)+"/phone-pin",{method:"POST",headers:{"Authorization":"Bearer "+token}});
+  const data=await response.json();if(!response.ok)throw new Error(data.detail||"Could not generate PIN");
+  showPin(data.phone_pin);setControllerConnected(false);
+  $("pair-pin").style.display="block";setStatus("FRESH PHONE PIN GENERATED");
+ }catch(error){showError(error.message||"PIN generation failed")}
+ finally{button.disabled=false}
+}
+$("new-pin").addEventListener("click",generateNewPin);
+$("menu-reconnect").addEventListener("click",()=>{closeMenu();connectTransport(true)});
+$("menu-keyboard").addEventListener("click",()=>{
+ closeMenu();$("tv-keyboard").classList.add("open");$("tv-text").focus();
+});
+$("tv-close").addEventListener("click",()=>{$("tv-keyboard").classList.remove("open");video.focus()});
+$("tv-keyboard").addEventListener("submit",event=>{
+ event.preventDefault();const text=$("tv-text").value;
+ if(text&&reliable&&reliable.readyState==="open")reliable.send(JSON.stringify({type:"text",text}));
+ $("tv-text").value="";$("tv-keyboard").classList.remove("open");video.focus();
+});
+$("sound").addEventListener("click",()=>{
+ video.muted=!video.muted;$("sound").textContent=video.muted?"◖  Sound off":"◖  Sound on";
+ if(!video.muted)video.play().catch(()=>{});
+});
+$("full").addEventListener("click",async()=>{
+ closeMenu();
+ try{
+  if(!document.fullscreenElement)await document.documentElement.requestFullscreen({navigationUI:"hide"});
+  else await document.exitFullscreen();
+ }catch(_){setStatus("FULLSCREEN BLOCKED")}
+});
+function coords(event){
+ const rect=video.getBoundingClientRect(),width=video.videoWidth||16,height=video.videoHeight||9;
+ const scale=Math.min(rect.width/width,rect.height/height),w=width*scale,h=height*scale;
+ return{x:Math.max(0,Math.min(1,(event.clientX-(rect.left+(rect.width-w)/2))/w)),
+        y:Math.max(0,Math.min(1,(event.clientY-(rect.top+(rect.height-h)/2))/h))};
+}
+function sendInput(event,fast){
+ const channel=fast?pointer:reliable;
+ if(channel&&channel.readyState==="open")channel.send(JSON.stringify(event));
+}
+video.addEventListener("pointermove",event=>{
+ pendingPointer={type:"pointer",...coords(event)};
+ if(!raf)raf=requestAnimationFrame(()=>{if(pendingPointer)sendInput(pendingPointer,true);pendingPointer=null;raf=0});
+});
+const mouseButtons=["left","middle","right"];
+video.addEventListener("pointerdown",event=>{
+ video.setPointerCapture?.(event.pointerId);
+ sendInput({type:"button",action:"down",button:mouseButtons[event.button]||"left"});
+ event.preventDefault();
+});
+video.addEventListener("pointerup",event=>{
+ sendInput({type:"button",action:"up",button:mouseButtons[event.button]||"left"});
+ event.preventDefault();
+});
+video.addEventListener("pointercancel",event=>{
+ sendInput({type:"button",action:"up",button:mouseButtons[event.button]||"left"});
+});
+video.addEventListener("contextmenu",event=>event.preventDefault());
+video.addEventListener("wheel",event=>{
+ sendInput({type:"wheel",dx:Math.round(event.deltaX),dy:Math.round(event.deltaY)});
+ event.preventDefault();
+},{passive:false});
+window.addEventListener("keydown",event=>{
+ if(["INPUT","TEXTAREA"].includes(document.activeElement.tagName))return;
+ sendInput({type:"key",action:"down",code:event.code});event.preventDefault();
+});
+window.addEventListener("keyup",event=>{
+ if(["INPUT","TEXTAREA"].includes(document.activeElement.tagName))return;
+ sendInput({type:"key",action:"up",code:event.code});
+});
+video.addEventListener("playing",()=>{$("login").classList.add("hide");setStatus(controllerConnected?"PHONE KEYBOARD · CONNECTED":"LIVE · WINDOWS CLOUD PC")});
+video.addEventListener("waiting",()=>{if(connected)setStatus("BUFFERING")});
+video.addEventListener("error",()=>{if(connected)setStatus("VIDEO PLAYBACK ERROR")});
+let lastStats={bytes:0,frames:0,time:0},clientStats={fps:0,mbps:0,rtt:0,loss:0,jitter:0};
+function renderStats(){
+ const gpu=(hostMetrics.gpus||[]).map(item=>item.name+" "+item.utilization_pct+"%").join(", ")||"GPU n/a";
+ $("stats").textContent="TV "+clientStats.fps+" FPS · "+clientStats.mbps.toFixed(1)+" Mbps · RTT "+clientStats.rtt.toFixed(0)+" ms · loss "+clientStats.loss+" · jitter "+(clientStats.jitter*1000).toFixed(1)+" ms · "+gpu;
+}
+setInterval(async()=>{
+ if(!pc)return;
+ try{
+  const stats=await pc.getStats();let bytes=0,frames=0,rtt=0,loss=0,jitter=0;
+  stats.forEach(item=>{
+   if(item.type==="inbound-rtp"&&(item.kind==="video"||item.mediaType==="video")){
+    bytes=item.bytesReceived||0;frames=item.framesDecoded||0;loss=item.packetsLost||0;
+   }
+   if(item.type==="inbound-rtp"&&(item.kind==="audio"||item.mediaType==="audio"))jitter=item.jitter||0;
+   if(item.type==="candidate-pair"&&item.state==="succeeded")rtt=(item.currentRoundTripTime||0)*1000;
+  });
+  const now=performance.now(),dt=lastStats.time?(now-lastStats.time)/1000:0;
+  clientStats={fps:dt?Math.round((frames-lastStats.frames)/dt):0,mbps:dt?Math.max(0,(bytes-lastStats.bytes)*8/dt/1e6):0,rtt,loss,jitter};
+  lastStats={bytes,frames,time:now};renderStats();
+ }catch(_){}
+},1000);
+function restoreTVSession(){
+ session=sessionStorage.getItem("cloudchrome_tv_session")||"";
+ token=sessionStorage.getItem("cloudchrome_tv_token")||"";
+ pin=sessionStorage.getItem("cloudchrome_tv_pin")||"";
+ if(session&&token){
+  showPin(pin);$("login").classList.remove("hide");setStatus("RECONNECTING TV SESSION");
+  connectTransport(true);
+ }
+}
 window.addEventListener("pagehide",()=>{closing=true;cleanup()});
+restoreTVSession();
 })();
-</script></body></html>
+</script>
+</body>
+</html>
