@@ -61,10 +61,14 @@ PADSHIM_SCRIPT_PATH = os.path.join(BASE_DIR, "third_party", "padshim", "cloud-ch
 with open(PADSHIM_SCRIPT_PATH, "r", encoding="utf-8") as padshim_file:
     GAMEPAD_SCRIPT = padshim_file.read()
 
+PULSE_SOCKET = "/tmp/cloud-chrome-pulse.sock"
+
 def pulse_env():
     env = os.environ.copy()
     env["PULSE_ALLOW_RUNNING_AS_ROOT"] = "1"
-    env["PULSE_SERVER"] = "unix:/run/pulse/native"
+    # Use a private local Unix socket with anonymous local-socket auth. This
+    # avoids the system-daemon cookie mismatch that caused "Access denied".
+    env["PULSE_SERVER"] = "unix:" + PULSE_SOCKET
     return env
 
 async def start_audio():
@@ -77,42 +81,60 @@ async def start_audio():
         )
         return False
     env = pulse_env()
-    os.makedirs("/run/pulse", exist_ok=True)
     try:
         subprocess.run(
-            ["pulseaudio","--system","--daemonize=yes","--disallow-exit","--exit-idle-time=-1","--log-target=stderr"],
-            env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8, check=False
+            [
+                "pulseaudio", "--system", "--daemonize=yes", "--disallow-exit",
+                "--exit-idle-time=-1", "--disable-shm", "--log-target=stderr",
+                "--load=module-native-protocol-unix socket=" + PULSE_SOCKET + " auth-anonymous=1",
+            ],
+            env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=8, check=False,
         )
-        info = subprocess.run(["pactl","info"],env=env,capture_output=True,text=True,timeout=5)
+        info = subprocess.run(
+            ["pactl", "info"], env=env, capture_output=True, text=True, timeout=5
+        )
         if info.returncode != 0:
             detail = (info.stderr or info.stdout or "pactl info failed").strip()
-            print("[audio] PulseAudio server is not reachable: " + detail[:220], flush=True)
+            print("[audio] PulseAudio local socket unavailable: " + detail[:220], flush=True)
             return False
-        sinks = subprocess.run(["pactl","list","short","sinks"],env=env,capture_output=True,text=True,timeout=5).stdout
+        sinks_result = subprocess.run(
+            ["pactl", "list", "short", "sinks"],
+            env=env, capture_output=True, text=True, timeout=5, check=False,
+        )
+        sinks = sinks_result.stdout if sinks_result.returncode == 0 else ""
         if "cloudsink" not in sinks:
             created = subprocess.run(
-                ["pactl","load-module","module-null-sink","sink_name=cloudsink","sink_properties=device.description=CloudChromeAudio"],
-                env=env,capture_output=True,text=True,timeout=5,check=False
+                [
+                    "pactl", "load-module", "module-null-sink",
+                    "sink_name=cloudsink",
+                    "sink_properties=device.description=CloudChromeAudio",
+                ],
+                env=env, capture_output=True, text=True, timeout=5, check=False,
             )
             if created.returncode != 0:
                 detail = (created.stderr or created.stdout or "module-null-sink failed").strip()
                 print("[audio] could not create virtual sink: " + detail[:220], flush=True)
         selected = subprocess.run(
-            ["pactl","set-default-sink","cloudsink"],
-            env=env,capture_output=True,text=True,timeout=5,check=False
+            ["pactl", "set-default-sink", "cloudsink"],
+            env=env, capture_output=True, text=True, timeout=5, check=False,
         )
         if selected.returncode != 0:
             detail = (selected.stderr or selected.stdout or "set-default-sink failed").strip()
             print("[audio] could not select virtual sink: " + detail[:180], flush=True)
-        sinks = subprocess.run(["pactl","list","short","sinks"],env=env,capture_output=True,text=True,timeout=5).stdout
-        ready = "cloudsink" in sinks
+        sinks_result = subprocess.run(
+            ["pactl", "list", "short", "sinks"],
+            env=env, capture_output=True, text=True, timeout=5, check=False,
+        )
+        ready = sinks_result.returncode == 0 and "cloudsink" in sinks_result.stdout
         print(
-            "[audio] PulseAudio virtual sink " + ("ready (cloudsink.monitor)" if ready else "not ready"),
+            "[audio] PulseAudio virtual sink "
+            + ("ready (cloudsink.monitor)" if ready else "not ready"),
             flush=True,
         )
         return ready
     except Exception as exc:
-        print("[audio] unavailable:",str(exc)[:180],flush=True)
+        print("[audio] unavailable:", str(exc)[:180], flush=True)
         return False
 
 def disable_password_manager(profile_dir):
