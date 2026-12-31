@@ -455,6 +455,10 @@ class ConnectionContractTests(unittest.TestCase):
             'profileStickThreshold:.15',
             'triggerThreshold:.9',
             'wireEvents:sources.gfn.wireEvents',
+            'if(!events.length)return;',
+            'SESSION_READY',
+            'MODE_SELECTED',
+            '["our","gfn"].forEach(source=>sendTelemetryBatch(source,[]))',
         ):
             self.assertIn(marker, page)
         self.assertIn('@app.websocket("/gamepad-test/ws")', relay)
