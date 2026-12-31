@@ -206,9 +206,7 @@ class BrowserSession:
         self.diag_frame_count = 0
         self.navigation_started = False
         self.navigation_task = None
-        self.stream_cdp = None
-        self.stream_page = None
-        self.stream_queue = None
+        self.native_gamepad = None
         self.touch_cdp = None
         self.touch_page = None
         self.gamepad_packet = {
@@ -254,7 +252,6 @@ class BrowserSession:
         if self.navigation_task and not self.navigation_task.done():
             self.navigation_task.cancel()
             await asyncio.gather(self.navigation_task, return_exceptions=True)
-        await self.stop_screencast()
         if self.touch_cdp is not None:
             try:
                 await self.touch_cdp.send("Input.dispatchTouchEvent", {
@@ -298,6 +295,12 @@ class BrowserSession:
                     pass
             except ProcessLookupError:
                 pass
+        if self.native_gamepad is not None:
+            try:
+                self.native_gamepad.close()
+            except Exception as exc:
+                print("[gamepad] native device cleanup:", str(exc)[:160], flush=True)
+            self.native_gamepad = None
         self.display_process = None
         self.display_name = None
         self.started = False
@@ -325,32 +328,39 @@ class BrowserSession:
                     await self.playwright.stop()
                     self.playwright = None
                     raise RuntimeError(f"Chromium executable not found: {executable}")
-                # Prefer Chromium's native headless backend: it needs no X server,
-                # avoids Xvfb/NVIDIA EGL-GBM crashes, and still exposes CDP screenshots.
-                # Set BROWSER_HEADLESS=0 only for an explicitly required desktop window.
-                browser_headless = os.getenv("BROWSER_HEADLESS", "1").strip().lower() in ("1", "true", "yes", "on")
-                if not browser_headless:
-                    display_num = 100 + (os.getpid() % 500)
-                    self.display_name = f":{display_num}"
-                    self.display_process = await asyncio.create_subprocess_exec(
-                        "Xvfb", self.display_name, "-screen", "0",
-                        str(WIDTH)+"x"+str(HEIGHT)+"x24",
-                        "-ac", "+extension", "RANDR",
-                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
-                    )
-                    display_socket = f"/tmp/.X11-unix/X{display_num}"
-                    display_deadline = asyncio.get_running_loop().time() + 10
-                    while not os.path.exists(display_socket):
-                        if self.display_process.returncode is not None:
-                            error = await self.display_process.stderr.read()
-                            raise RuntimeError(
-                                "Virtual display failed: " + error.decode(errors="replace")[:300]
-                            )
-                        if asyncio.get_running_loop().time() >= display_deadline:
-                            raise RuntimeError("Virtual display did not become ready within 10 seconds.")
-                        await asyncio.sleep(0.1)
-                else:
-                    print("[display] native Chromium headless enabled; Xvfb is not started.", flush=True)
+                # H.264-only streaming captures Xvfb directly with FFmpeg x11grab.
+                capture_preference = os.getenv("CAPTURE_MODE", "x11grab").strip().lower()
+                if capture_preference not in ("display", "x11", "x11grab"):
+                    raise RuntimeError("H.264-only mode requires CAPTURE_MODE=x11grab; JPEG/CDP capture is disabled.")
+                requested_headless = os.getenv("BROWSER_HEADLESS", "1").strip().lower() in ("1", "true", "yes", "on")
+                browser_headless = False
+                if requested_headless:
+                    print("[display] overriding BROWSER_HEADLESS=1 because direct X11 capture requires Xvfb.", flush=True)
+                if not shutil.which("Xvfb"):
+                    raise RuntimeError("Xvfb is not installed; direct X11 H.264 capture cannot start.")
+                display_num = 100 + (os.getpid() % 500)
+                self.display_name = f":{display_num}"
+                self.display_process = await asyncio.create_subprocess_exec(
+                    "Xvfb", self.display_name, "-screen", "0",
+                    str(WIDTH)+"x"+str(HEIGHT)+"x24",
+                    "-ac", "+extension", "RANDR",
+                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
+                )
+                display_socket = f"/tmp/.X11-unix/X{display_num}"
+                display_deadline = asyncio.get_running_loop().time() + 10
+                while not os.path.exists(display_socket):
+                    if self.display_process.returncode is not None:
+                        error = await self.display_process.stderr.read()
+                        raise RuntimeError("Xvfb failed: " + error.decode(errors="replace")[:300])
+                    if asyncio.get_running_loop().time() >= display_deadline:
+                        raise RuntimeError("Xvfb display socket did not become ready within 10 seconds.")
+                    await asyncio.sleep(0.1)
+                if self.native_gamepad is None:
+                    self.native_gamepad, gamepad_reason = create_virtual_gamepad()
+                    if self.native_gamepad is not None:
+                        print("[gamepad] backend: native Linux uinput Xbox 360-compatible controller", flush=True)
+                    else:
+                        print("[gamepad] backend: browser Gamepad API fallback; " + gamepad_reason, flush=True)
                 # PulseAudio is optional; ENABLE_AUDIO defaults to on and can be set to 0 to skip capture.
                 self.audio_enabled = await start_audio() if ENABLE_AUDIO else False
                 env = os.environ.copy()
