@@ -248,7 +248,7 @@ async def agent_socket(ws: WebSocket):
                     except asyncio.QueueFull:
                         mse_fallback_requested = True
                         blocked_viewer = current_viewer
-                        print("[relay] H.264 queue full; closing slow viewer; JPEG fallback disabled", flush=True)
+                        print("[relay] H.264 queue full; closing slow viewer; alternate transports are disabled", flush=True)
                         asyncio.create_task(close_slow_viewer(current_viewer))
             elif message.get("text") is not None:
                 try:
@@ -262,7 +262,11 @@ async def agent_socket(ws: WebSocket):
                 elif kind == "stream-config":
                     if viewer is not blocked_viewer:
                         blocked_viewer = None
-                    stream_mode = "mse" if payload.get("mode") == "mse" else "jpeg"
+                    if payload.get("mode") != "mse":
+                        print("[relay] rejected non-MSE stream configuration; H.264/MSE is mandatory", flush=True)
+                        await send_viewer({"type": "agent-error", "message": "The agent did not configure the required H.264/MSE stream."})
+                        continue
+                    stream_mode = "mse"
                     mse_fallback_requested = False
                     print("[relay] stream configured:", stream_mode,
                           "capture:", payload.get("capture", "unknown"),
@@ -429,9 +433,9 @@ async def client_socket(ws: WebSocket):
             elif message.get("type") == "stream-mode":
                 requested_mode = str(message.get("mode", "")).lower()
                 requested_profile = str(message.get("profile", "")).lower()
-                if requested_mode == "jpeg":
-                    print("[viewer] rejected JPEG switch request; H.264-only mode is enforced", flush=True)
-                    await send_client(ws, {"type": "error", "message": "H.264-only mode is enabled; JPEG fallback is disabled."})
+                if requested_mode and requested_mode != "mse":
+                    print("[viewer] rejected non-H.264 transport request; H.264/MSE is mandatory", flush=True)
+                    await send_client(ws, {"type": "error", "message": "Only the H.264/MSE stream is supported."})
             elif message.get("type") == "close":
                 break
     except WebSocketDisconnect:
