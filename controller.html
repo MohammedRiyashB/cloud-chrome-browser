@@ -96,6 +96,7 @@ button{font:inherit;cursor:pointer}
   const axes = [0,0,0,0];
   let ws = null, linked = false, dirty = false, raf = 0, pingAt = 0, sequence = 0;
   let savedPin = "", manualDisconnect = false, retryTimer = 0, retryDelay = 1000;
+  let rtc = null, rtcChannel = null;
   let dpadPointer = null;
   const stickResetters = [];
   const status = text => { $("top-status").textContent = text; };
@@ -106,6 +107,96 @@ button{font:inherit;cursor:pointer}
     if(raf){ cancelAnimationFrame(raf); raf = 0; }
   }
   const send = data => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); };
+  const sendInput = data => {
+    if (rtcChannel && rtcChannel.readyState === "open" && rtcChannel.bufferedAmount < 131072) {
+      try { rtcChannel.send(JSON.stringify(data)); return "webrtc"; } catch (_) {}
+    }
+    send(data);
+    return "websocket";
+  };
+  function closeRTC(){
+    const channel = rtcChannel, peer = rtc;
+    rtcChannel = null; rtc = null;
+    try { if(channel && channel.readyState !== "closed") channel.close(); } catch (_) {}
+    try { if(peer && peer.signalingState !== "closed") peer.close(); } catch (_) {}
+  }
+  function waitForIceGathering(peer, timeoutMs=15000){
+    if(peer.iceGatheringState === "complete") return Promise.resolve(true);
+    return new Promise(resolve => {
+      let timer = 0, done = false;
+      const finish = () => {
+        if(done) return;
+        done = true;
+        peer.removeEventListener("icegatheringstatechange", check);
+        if(timer) clearTimeout(timer);
+        resolve(peer.iceGatheringState === "complete");
+      };
+      const check = () => { if(peer.iceGatheringState === "complete") finish(); };
+      peer.addEventListener("icegatheringstatechange", check);
+      timer = setTimeout(finish, timeoutMs);
+    });
+  }
+  async function startWebRTC(socket){
+    if(!window.RTCPeerConnection){
+      status("WEBRTC UNAVAILABLE · WS INPUT ACTIVE");
+      return;
+    }
+    closeRTC();
+    let peer = null;
+    try{
+      peer = new RTCPeerConnection({
+        iceServers:[
+          {urls:"stun:stun.l.google.com:19302"},
+          {urls:"stun:stun.cloudflare.com:3478"}
+        ]
+      });
+      const channel = peer.createDataChannel("gamepad",{ordered:true});
+      rtc = peer; rtcChannel = channel;
+      channel.onopen = () => {
+        if(ws !== socket || rtc !== peer) return;
+        status("WEBRTC INPUT · P2P CONNECTED");
+        markChanged();
+      };
+      channel.onclose = () => {
+        if(rtc === peer) status("WEBRTC LOST · WS BACKUP ACTIVE");
+      };
+      channel.onerror = () => {
+        if(rtc === peer) status("WEBRTC ERROR · WS BACKUP ACTIVE");
+      };
+      channel.onmessage = event => {
+        let message;
+        try { message = JSON.parse(event.data); } catch (_) { return; }
+        if(message.type === "gamepad-ack" && Number.isFinite(Number(message.client_ts))){
+          const ms = Math.max(0,Math.round(performance.now()-Number(message.client_ts)));
+          status("WEBRTC INPUT RTT · "+ms+" ms");
+        }
+      };
+      peer.oniceconnectionstatechange = () => {
+        if(rtc !== peer) return;
+        if(peer.iceConnectionState === "failed" || peer.iceConnectionState === "closed"){
+          status("WEBRTC FAILED · WS BACKUP ACTIVE");
+        }else if(peer.iceConnectionState === "connected" || peer.iceConnectionState === "completed"){
+          status("WEBRTC INPUT · P2P CONNECTED");
+        }
+      };
+      const offer = await peer.createOffer();
+      await peer.setLocalDescription(offer);
+      const gathered = await waitForIceGathering(peer);
+      if(!gathered) throw new Error("ICE candidate gathering timed out");
+      if(ws !== socket || socket.readyState !== WebSocket.OPEN || rtc !== peer) return;
+      const local = peer.localDescription;
+      if(!local || !local.sdp) throw new Error("Local SDP offer is unavailable");
+      socket.send(JSON.stringify({
+        type:"webrtc-signal",
+        signal:{type:local.type,sdp:local.sdp}
+      }));
+      status("WEBRTC NEGOTIATING · WS BACKUP ACTIVE");
+    }catch(error){
+      if(rtc === peer) closeRTC();
+      status("WEBRTC UNAVAILABLE · WS INPUT ACTIVE");
+      console.warn("WebRTC gamepad setup failed; using WebSocket fallback:",error);
+    }
+  }
   function markChanged(){ dirty = true; if(!raf) raf = requestAnimationFrame(flush); }
   function flush(){
     raf = 0;
@@ -113,7 +204,7 @@ button{font:inherit;cursor:pointer}
     dirty = false;
     const now = performance.now();
     const seq = ++sequence;
-    send({type:"gamepad",axes:axes,buttons:buttons,seq,client_ts:now,ack:seq%12===0});
+    sendInput({type:"gamepad",axes:axes,buttons:buttons,seq,client_ts:now,ack:seq%12===0});
   }
   function setButtonValue(index,value){
     const next = Math.max(0,Math.min(1,Number(value)||0));
@@ -216,6 +307,7 @@ button{font:inherit;cursor:pointer}
   bindStick($("left-stick")); bindStick($("right-stick"));
 
   function connect(pin, retry=false){
+    closeRTC();
     savedPin = pin || savedPin;
     if(!savedPin) return;
     resetControls();
@@ -238,6 +330,21 @@ button{font:inherit;cursor:pointer}
       if(m.type==="connected"){
         linked=true;sequence=0;retryDelay=1000;$("pair-screen").classList.add("hide");$("controller-stage").classList.add("live");
         status("PHONE GAMEPAD · CONNECTED");markChanged();
+        startWebRTC(socket);
+      }else if(m.type==="webrtc-signal" && m.signal && m.signal.type==="answer" && rtc){
+        const peer = rtc;
+        peer.setRemoteDescription({type:m.signal.type,sdp:m.signal.sdp}).then(()=>{
+          if(rtc===peer) status("WEBRTC ANSWER ACCEPTED · CONNECTING");
+        }).catch(error=>{
+          if(rtc===peer) status("WEBRTC FAILED · WS BACKUP ACTIVE");
+          console.warn("WebRTC answer rejected:",error);
+        });
+      }else if(m.type==="webrtc-status"){
+        if(m.state==="failed" || m.state==="unavailable" || m.state==="relay-unavailable"){
+          status("WEBRTC UNAVAILABLE · WS INPUT ACTIVE");
+        }else if(m.state==="connected"){
+          status("WEBRTC PEER CONNECTED");
+        }
       }else if(m.type==="gamepad-ack" && Number.isFinite(Number(m.client_ts))){
         const ms=Math.max(0,Math.round(performance.now()-Number(m.client_ts)));
         status("INPUT RTT · "+ms+" ms");
@@ -253,7 +360,7 @@ button{font:inherit;cursor:pointer}
     socket.onclose=()=>{
       if(ws!==socket)return;
       ws=null;
-      linked=false;resetControls();
+      linked=false;closeRTC();resetControls();
       if(manualDisconnect){
         $("controller-stage").classList.remove("live");$("pair-screen").classList.remove("hide");
         $("pair-connect").disabled=false;$("pair-connect").textContent="CONNECT PHONE";
@@ -277,12 +384,19 @@ button{font:inherit;cursor:pointer}
   });
   $("pin").addEventListener("input",()=>{$("pin").value=$("pin").value.replace(/\D/g,"").slice(0,6);});
   $("disconnect").addEventListener("click",()=>{manualDisconnect=true;if(retryTimer){clearTimeout(retryTimer);retryTimer=0;}send({type:"disconnect"});if(ws)ws.close();});
+  // Periodic full-state snapshots recover cleanly after a lost touch event or late browser startup.
+  setInterval(()=>{
+    if(linked && !dirty){
+      dirty = true;
+      if(!raf) raf = requestAnimationFrame(flush);
+    }
+  },50);
   setInterval(()=>{
     if(linked && ws && ws.readyState===WebSocket.OPEN){
       pingAt=performance.now();send({type:"ping",sent_at:pingAt});
     }
   },10000);
-  window.addEventListener("pagehide",()=>{if(linked)send({type:"disconnect"});});
+  window.addEventListener("pagehide",()=>{if(linked)send({type:"disconnect"});closeRTC();});
 })();
 </script>
 </body>
