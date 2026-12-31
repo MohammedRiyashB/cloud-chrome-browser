@@ -310,7 +310,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
   function appendMse(data) {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
     mseQueue.push(bytes); mseQueuedBytes += bytes.byteLength;
-    if (mseQueuedBytes > 1024 * 1024 && autoQuality && activeProfile !== "720p30") {
+    if (mseQueuedBytes > 1024 * 1024 && autoQuality && activeProfile !== "720p30"
+        && performance.now() - lastQualityChange >= 14000) {
       stepAutoProfile(-1);
     }
     if (mseQueuedBytes > 2 * 1024 * 1024) {
@@ -323,6 +324,8 @@ button{min-height:44px;border:0;border-radius:9px;background:#76b900;color:#1015
     if (!canMse || !window.MediaSource || !MediaSource.isTypeSupported(mime)) return false;
     resetVideo(); streamMode = "mse";
     mseFrameSeen = false;
+    qualityLastStallCount = qualityStallCount;
+    qualityLastPlaybackStats = null;
     mediaSource = new MediaSource();
     const activeMediaSource = mediaSource;
     mseUrl = URL.createObjectURL(mediaSource);
