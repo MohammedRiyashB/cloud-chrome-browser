@@ -132,7 +132,8 @@ class ConnectionContractTests(unittest.TestCase):
             "str(RENDER_WIDTH)+\"x\"+str(RENDER_HEIGHT)+\"x24\"",
         ):
             self.assertIn(marker, server)
-        self.assertIn("CAPTURE_WIDTH = max(1280, min(1920", encoder)
+        self.assertIn("CAPTURE_WIDTH = 1920", encoder)
+        self.assertIn("CAPTURE_HEIGHT = 1080", encoder)
         self.assertIn("scale={width}:{height}:flags=fast_bilinear,format=yuv420p", encoder)
         self.assertIn('requested in ("720p30","720p60","1080p60")', agent)
         self.assertIn('if requested in ("720p30", "720p60", "1080p60")', relay)
