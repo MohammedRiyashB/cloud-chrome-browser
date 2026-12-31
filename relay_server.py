@@ -428,11 +428,17 @@ async def client_socket(ws: WebSocket):
                     break
                 forwarded = message
                 if message.get("command") == "gamepad":
+                    connected = message.get("connected") is True
+                    axes = clean_axis_values(message.get("axes"))
+                    buttons = clean_button_values(message.get("buttons"))
+                    if not connected:
+                        axes = [0.0] * 4
+                        buttons = [0.0] * 17
                     forwarded = {
                         **message,
-                        "connected": message.get("connected") is True,
-                        "axes": clean_axis_values(message.get("axes")),
-                        "buttons": clean_button_values(message.get("buttons")),
+                        "connected": connected,
+                        "axes": axes,
+                        "buttons": buttons,
                     }
                 await send_agent(forwarded)
             elif message.get("type") == "ping":
