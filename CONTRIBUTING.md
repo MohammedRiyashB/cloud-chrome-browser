@@ -39,7 +39,7 @@ flowchart LR
   subgraph AGENT["Notebook runtime · Colab / Kaggle"]
     KA["kaggle_agent.py"]
     CHROME["server.py<br/>Playwright + Chromium"]
-    STREAM["nvenc_stream.py<br/>NVENC / JPEG"]
+    STREAM["nvenc_stream.py<br/>x11grab / NVENC H.264 only"]
   end
   TV <-->|"HTTPS / WSS"| RELAY
   PHONE <-->|"Pairing + input"| RELAY
@@ -55,7 +55,7 @@ flowchart LR
 | `login.html` | TV login, playback, quality selection, and TV input handling. |
 | `controller.html` | Phone pairing and touch-gamepad interface. |
 | `kaggle_agent.py` | Authenticated notebook agent, streaming loop, and reconnect logic. |
-| `server.py` | Playwright Chromium lifecycle, browser commands, input, and browser Gamepad API emulation. |
+| `server.py` | Playwright Chromium lifecycle, Xvfb display capture setup, and native/browser gamepad routing. |
 | `nvenc_stream.py` | FFmpeg H.264 NVENC capability probe and streaming path. |
 | `scripts/release_target.py` | Strict parser for release target commit manifests. |
 | `tests/` | Relay, release-manifest, legacy-hardening, and JavaScript syntax checks. |
@@ -164,7 +164,7 @@ Changes to authentication, WebSocket routing, PIN validation, session ownership,
 
 ## 🎮 Compatibility and testing expectations
 
-Cloud Chrome uses a notebook-hosted Chromium session and a browser-level Gamepad API implementation. This is **not** a native USB/Bluetooth HID or XInput device. GeForce NOW controller recognition, TV-specific playback, DRM, and hardware compatibility must be tested on the target device before being described as verified.
+Cloud Chrome prefers a Linux uinput Xbox 360-compatible virtual device when `/dev/uinput` is available; the browser Gamepad API is a compatibility fallback only. The native device is exposed through the Linux input subsystem, not Bluetooth or USB hardware. GeForce NOW controller recognition, TV-specific playback, DRM, and hardware compatibility must still be tested on the target device before being described as verified.
 
 The project currently targets an experimental single active TV viewer and one authenticated notebook agent. Do not describe it as a multi-tenant production service or promise continuous availability or zero latency.
 
