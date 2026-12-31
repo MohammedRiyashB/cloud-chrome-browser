@@ -31,6 +31,8 @@ jobs:
           node-version: "24"
       - name: Compile Python modules
         run: python -m compileall -q server.py relay_server.py kaggle_agent.py nvenc_stream.py virtual_gamepad.py gpu_runtime.py
+      - name: Verify generated Firebase Hosting pages
+        run: python scripts/build_firebase_frontend.py --check
       - name: Parse embedded browser JavaScript
         run: |
           python - <<'PY'
@@ -39,7 +41,7 @@ jobs:
           import subprocess
           import tempfile
 
-          for name in ("login.html", "controller.html", "gamepad-test.html"):
+          for name in ("login.html", "controller.html", "gamepad-test.html", "firebase/public/index.html", "firebase/public/controller.html", "firebase/public/gamepad-test.html"):
               html = Path(name).read_text(encoding="utf-8")
               scripts = re.findall(r"<script\b[^>]*>([\s\S]*?)</script>", html, re.IGNORECASE)
               if not scripts:
@@ -50,6 +52,9 @@ jobs:
                       source.flush()
                       subprocess.run(["node", "--check", source.name], check=True)
               print(f"{name}: {len(scripts)} inline script(s) passed")
+          for name in ("firebase/public/backend.js", "firebase/public/backend-config.js"):
+              subprocess.run(["node", "--check", name], check=True)
+              print(f"{name}: syntax passed")
           PY
 
   agent-dependencies:
