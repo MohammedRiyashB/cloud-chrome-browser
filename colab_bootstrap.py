@@ -101,7 +101,7 @@ def start_cloudflare_tunnel() -> str:
         [binary, "tunnel", "--url", f"http://127.0.0.1:{PORT}", "--no-autoupdate"],
         cwd=str(ROOT), stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
     )
-    pattern = re.compile(r"https://[a-z0-9-]+\\.trycloudflare\\.com", re.I)
+    pattern = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com", re.I)
     deadline = time.monotonic() + 35
     while time.monotonic() < deadline:
         if process.poll() is not None:
@@ -115,7 +115,7 @@ def start_cloudflare_tunnel() -> str:
             return match.group(0)
         time.sleep(0.5)
     try:
-        tail = "\\n".join(log_path.read_text(errors="replace").splitlines()[-12:])
+        tail = "\n".join(log_path.read_text(errors="replace").splitlines()[-12:])
     except Exception:
         tail = "Cloudflare Tunnel log unavailable."
     print("[colab-setup] WARNING: Cloudflare Tunnel URL was not detected.", flush=True)
