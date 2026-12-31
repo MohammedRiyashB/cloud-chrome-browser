@@ -37,6 +37,10 @@ Run Chromium in a Colab or Kaggle notebook, relay it through a lightweight Rende
 
 ---
 
+## Windows 11 Cloud PC rebuild (experimental)
+
+The repository now has an isolated `cloudpc/` architecture track for a Windows 11 VM hosted by a notebook worker. It separates the TV desktop/mouse client, phone keyboard client, VM host diagnostics and Render control plane. This is a staged foundation, not a claim that Windows boots on every Colab runtime: KVM, QEMU, OVMF, TPM support and sufficient persistent storage must be verified first. See [`cloudpc/README.md`](cloudpc/README.md) and [`cloudpc/ARCHITECTURE.md`](cloudpc/ARCHITECTURE.md).
+
 ## ✦ At a glance
 
 Cloud Chrome separates the browser, the relay, and the screen:
