@@ -146,6 +146,7 @@ async def agent_socket(ws: WebSocket):
     registered = False
     frame_queue = asyncio.Queue(maxsize=MSE_FRAME_QUEUE_SIZE)
     stream_mode = "jpeg"
+    mse_fallback_requested = False
     blocked_viewer = None
 
     async def close_slow_viewer(target):
@@ -239,19 +240,32 @@ async def agent_socket(ws: WebSocket):
                 if current_viewer is None or current_viewer is blocked_viewer:
                     continue
                 if stream_mode == "mse":
-                    # MP4 chunks cannot be dropped safely. Reset a slow TV session
-                    # instead of blocking this websocket loop and starving controls.
+                    # MP4 chunks cannot be dropped safely. Ask the agent to switch
+                    # transports in place before disconnecting the TV or Chromium.
+                    if mse_fallback_requested:
+                        continue
                     try:
                         frame_queue.put_nowait(message["bytes"])
                     except asyncio.QueueFull:
-                        blocked_viewer = current_viewer
+                        queued_chunks = frame_queue.qsize()
                         while not frame_queue.empty():
                             try:
                                 frame_queue.get_nowait()
                             except asyncio.QueueEmpty:
                                 break
-                        print("[relay] MSE queue full (", frame_queue.qsize(), "chunks); restarting slow TV viewer", flush=True)
-                        asyncio.create_task(close_slow_viewer(current_viewer))
+                        mse_fallback_requested = True
+                        print(
+                            "[relay] MSE queue full (", queued_chunks,
+                            "chunks); requesting in-place 720p30 JPEG fallback",
+                            flush=True,
+                        )
+                        sent = await send_agent({
+                            "type": "stream-mode", "mode": "jpeg", "profile": "720p30"
+                        })
+                        if not sent:
+                            blocked_viewer = current_viewer
+                            print("[relay] in-place fallback could not reach agent; reconnecting slow TV viewer", flush=True)
+                            asyncio.create_task(close_slow_viewer(current_viewer))
                 else:
                     # JPEG frames are independent: retain only the newest frame.
                     while not frame_queue.empty():
@@ -276,6 +290,7 @@ async def agent_socket(ws: WebSocket):
                     if viewer is not blocked_viewer:
                         blocked_viewer = None
                     stream_mode = "mse" if payload.get("mode") == "mse" else "jpeg"
+                    mse_fallback_requested = False
                     print("[relay] stream configured:", stream_mode,
                           "capture:", payload.get("capture", "unknown"),
                           "bitrate:", payload.get("bitrate", "unknown"), flush=True)
