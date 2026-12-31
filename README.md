@@ -16,7 +16,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md), [cloudpc/README.md](cloudpc/README.md), 
 
 ## Requirements
 
-A Linux x86_64 host with writable `/dev/kvm`, QEMU system x86 + qemu-img, Secure-Boot OVMF CODE/VARS files, swtpm, SDL display support, Xvfb, xdotool and enough system RAM. Default VM sizing is 8 GiB RAM, 4 vCPUs and a 96 GiB dynamically allocated qcow2 disk. `doctor` fails closed when KVM, firmware or desktop capture prerequisites are missing.
+A Linux x86_64 host with writable `/dev/kvm`, QEMU system x86 + qemu-img, Secure-Boot OVMF CODE/VARS files, swtpm, SDL display support, Xvfb, xdotool and enough system RAM. Default VM sizing is 8 GiB RAM, 2 vCPUs and a 96 GiB dynamically allocated qcow2 disk, leaving host CPU capacity for desktop capture and WebRTC. `doctor` fails closed when KVM, firmware or desktop capture prerequisites are missing.
 
 ## Render setup
 
