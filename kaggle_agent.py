@@ -129,7 +129,8 @@ async def stream_session(ws, profile_name, video_mode, audio_mode):
                 print("[nvenc] failed; switching to JPEG fallback:",str(exc)[:220],flush=True)
 
         else:
-            print("[nvenc] not requested or unavailable; using JPEG fallback",flush=True)
+            reason = "not requested" if video_mode != "mse" else "NVENC encoder unavailable"
+            print("[nvenc] H.264 unavailable (" + reason + "); using JPEG compatibility fallback",flush=True)
         await session.start_screencast()
         await send_json(ws,{"type":"stream-config","mode":"jpeg","encoder":"JPEG fallback","profile":profile["profile"]})
         await jpeg_stream(ws)
@@ -148,7 +149,7 @@ async def run_session(ws):
     started = False
     stream_task = None
     profile_name = "720p60"
-    video_mode = "jpeg"
+    video_mode = "mse"
     audio_mode = False
 
     async def heartbeat():
@@ -177,7 +178,7 @@ async def run_session(ws):
             if kind == "start" and not started:
                 started = True
                 profile_name = msg.get("profile","720p60")
-                video_mode = msg.get("videoMode","jpeg")
+                video_mode = msg.get("videoMode","mse")
                 audio_mode = bool(msg.get("audioMode",False))
                 stream_task = asyncio.create_task(
                     stream_session(ws,profile_name,video_mode,audio_mode),
