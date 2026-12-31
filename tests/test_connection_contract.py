@@ -212,6 +212,7 @@ class ConnectionContractTests(unittest.TestCase):
             "tvGamepadConnected",
         ):
             self.assertIn(marker, login)
+        self.assertIn('controllerLinked = false;', login)
         self.assertIn('await send_agent(forwarded)', relay)
         self.assertIn('message.get("command") == "gamepad"', relay)
         self.assertIn("COPY login.html /app/login.html", dockerfile)
