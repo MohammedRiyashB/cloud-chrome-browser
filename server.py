@@ -61,93 +61,10 @@ TURN_URL = os.getenv("TURN_URL", "").strip()
 TURN_USER = os.getenv("TURN_USERNAME", "").strip()
 TURN_SECRET = os.getenv("TURN_CREDENTIAL", "").strip()
 
-GAMEPAD_SCRIPT = r"""
-(() => {
- if(window.__cloudGamepadShimInstalled)return;
- const state={connected:false,axes:[0,0,0,0],buttons:Array(17).fill(0),timestamp:0,signature:"",gamepad:null};
- const makeButton=()=>({value:0,pressed:false,touched:false});
- const noopEffect=()=>Promise.resolve("complete");
- state.gamepad={
-  id:"Xbox 360 Controller (XInput STANDARD GAMEPAD Vendor: 045e Product: 028e)",
-  index:0,connected:false,mapping:"standard",timestamp:0,
-  axes:new Float32Array(4),buttons:Array.from({length:17},makeButton),
-  vibrationActuator:{type:"dual-rumble",playEffect:noopEffect,reset:noopEffect},
-  hapticActuators:[]
- };
- const proto=typeof Navigator!=="undefined"?Navigator.prototype:Object.getPrototypeOf(navigator);
- const nativeGetGamepads=proto&&typeof proto.getGamepads==="function"
-  ?proto.getGamepads.bind(navigator)
-  :(typeof navigator.getGamepads==="function"?navigator.getGamepads.bind(navigator):null);
- const clamp=(v,lo,hi)=>{const n=Number(v);return Number.isFinite(n)?Math.max(lo,Math.min(hi,n)):0;};
- const refresh=()=>{
-  const pad=state.gamepad;
-  pad.connected=state.connected;
-  for(let i=0;i<4;i++)pad.axes[i]=clamp(state.axes[i]??0,-1,1);
-  for(let i=0;i<17;i++){
-   const value=clamp(state.buttons[i]??0,0,1);
-   const trigger=i===6||i===7;
-   pad.buttons[i].value=value;
-   pad.buttons[i].pressed=trigger?value>0.05:value>0.5;
-   pad.buttons[i].touched=trigger?value>0.02:value>0.5;
-  }
-  pad.timestamp=state.timestamp;
- };
- const getPads=()=>{
-  refresh();
-  const pads=new Array(4).fill(null);
-  if(state.connected)pads[0]=state.gamepad;
-  if(nativeGetGamepads){
-   try{
-    const physical=nativeGetGamepads()||[];
-    let slot=1;
-    for(let i=0;i<physical.length&&slot<4;i++){
-     const item=physical[i];
-     if(item&&item.connected)pads[slot++]=item;
-    }
-   }catch(_){}
-  }
-  return pads;
- };
- const installGetter=name=>{
-  for(const target of [proto,navigator]){
-   if(!target)continue;
-   try{Object.defineProperty(target,name,{configurable:true,enumerable:true,writable:true,value:getPads});return true;}catch(_){}
-  }
-  return false;
- };
- const apiInstalled=installGetter("getGamepads");
- installGetter("webkitGetGamepads");
- const dispatchGamepadEvent=type=>{
-  let event;
-  try{event=new GamepadEvent(type,{gamepad:state.gamepad});}
-  catch(_){event=new Event(type);try{Object.defineProperty(event,"gamepad",{value:state.gamepad});}catch(__){}}
-  window.dispatchEvent(event);
- };
- window.__cloudSetGamepad=packet=>{
-  if(!packet||typeof packet!=="object")return;
-  const wasConnected=state.connected;
-  const nextConnected=packet.connected===true;
-  const nextAxes=Array.isArray(packet.axes)?packet.axes.slice(0,4):[0,0,0,0];
-  const nextButtons=Array.isArray(packet.buttons)?packet.buttons.slice(0,17):Array(17).fill(0);
-  const signature=(nextConnected?"1":"0")+"|"+nextAxes.map(v=>clamp(v,-1,1).toFixed(4)).join(",")+"|"+nextButtons.map(v=>clamp(v,0,1).toFixed(4)).join(",");
-  state.connected=nextConnected;
-  state.axes=nextAxes;
-  state.buttons=nextButtons;
-  if(signature!==state.signature){state.signature=signature;state.timestamp=performance.now();}
-  refresh();
-  if(nextConnected&&!wasConnected)dispatchGamepadEvent("gamepadconnected");
-  else if(!nextConnected&&wasConnected)dispatchGamepadEvent("gamepaddisconnected");
- };
- refresh();
- window.__cloudGamepadStatus=()=>({
-  connected:state.connected,id:state.gamepad.id,index:state.gamepad.index,
-  mapping:state.gamepad.mapping,axes:state.gamepad.axes.length,
-  buttons:state.gamepad.buttons.length,apiInstalled,
-  vendorId:"045e",productId:"028e",triggerThreshold:0.05
- });
- window.__cloudGamepadShimInstalled=true;
-})();
-"""
+PADSHIM_SCRIPT_PATH = os.path.join(BASE_DIR, "third_party", "padshim", "cloud-chrome-shim.js")
+with open(PADSHIM_SCRIPT_PATH, "r", encoding="utf-8") as padshim_file:
+    GAMEPAD_SCRIPT = padshim_file.read()
+
 
 def get_ice_servers():
     servers = [RTCIceServer(urls="stun:stun.l.google.com:19302")]
