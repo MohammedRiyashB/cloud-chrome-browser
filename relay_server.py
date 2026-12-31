@@ -23,6 +23,32 @@ AGENT_STALE_SECONDS = max(15, int(os.getenv("AGENT_STALE_SECONDS", "30")))
 # Keep the MSE queue deliberately short: stale video is worse than a clean reconnect.
 # 24 x 16 KiB chunks ~= 384 KiB, limiting avoidable TV-side backlog.
 MSE_FRAME_QUEUE_SIZE = 24
+
+def public_ice_servers():
+    """Return public ICE server settings; TURN is optional and secret-backed."""
+    servers = [
+        {"urls": "stun:stun.l.google.com:19302"},
+        {"urls": "stun:stun.cloudflare.com:3478"},
+    ]
+    raw_urls = os.getenv("TURN_URLS", os.getenv("TURN_URL", "")).strip()
+    username = os.getenv("TURN_USERNAME", "").strip()
+    credential = os.getenv("TURN_CREDENTIAL", "").strip()
+    turn_urls = [
+        item.strip() for item in raw_urls.replace(";", ",").split(",")
+        if item.strip() and item.strip().lower().startswith(("turn:", "turns:"))
+    ]
+    if turn_urls and username and credential:
+        servers.append({
+            "urls": turn_urls,
+            "username": username,
+            "credential": credential,
+        })
+    return servers
+
+
+def turn_is_configured():
+    return any(item.get("urls") and isinstance(item["urls"], list) for item in public_ice_servers()[2:])
+
 pin_attempts = {}
 browser_login_attempts = {}
 
@@ -128,7 +154,8 @@ async def health():
         "agent_age_seconds": None if not agent_last_seen else round(max(0.0, time.monotonic() - agent_last_seen), 1),
         "viewer_connected": viewer is not None,
         "controller_connected": controller is not None,
-        "pairing_active": bool(pair_pin and time.time() < pair_expires)
+        "pairing_active": bool(pair_pin and time.time() < pair_expires),
+        "turn_configured": turn_is_configured()
     })
 
 @app.get("/")
@@ -400,8 +427,7 @@ async def client_socket(ws: WebSocket):
         print("[viewer] TV client authenticated; preparing browser session", flush=True)
         profile = str(auth.get("profile", "720p60")).lower()
         allowed_profiles = (
-            "720p30", "720p60", "720p120", "1080p30", "1080p60",
-            "1080p120", "1440p60", "4k30"
+            "720p30", "720p60", "1080p30", "1080p60"
         )
         if profile not in allowed_profiles:
             profile = "720p60"
@@ -464,7 +490,7 @@ async def client_socket(ws: WebSocket):
                 await send_client(ws, {"type": "pong"})
             elif message.get("type") == "quality":
                 requested = str(message.get("profile", "")).lower()
-                if requested in ("720p30", "720p60"):
+                if requested in ("720p30", "720p60", "1080p60"):
                     await send_agent({"type": "quality", "profile": requested})
             elif message.get("type") == "stream-mode":
                 requested_mode = str(message.get("mode", "")).lower()
@@ -548,7 +574,8 @@ async def controller_socket(ws: WebSocket):
             except Exception:
                 pass
 
-        await ws.send_json({"type": "connected", "message": "Phone controller connected"})
+        await ws.send_json({"type": "connected", "message": "Phone controller connected",
+            "ice_servers": public_ice_servers()})
         await send_viewer({"type": "controller-status", "connected": True})
         await send_agent({
             "type": "command", "command": "gamepad", "connected": True,
@@ -574,6 +601,7 @@ async def controller_socket(ws: WebSocket):
                     forwarded = await send_agent({
                         "type": "webrtc-signal",
                         "signal": {"type": "offer", "sdp": signal["sdp"]},
+                        "ice_servers": public_ice_servers(),
                     })
                     if not forwarded:
                         await ws.send_json({
